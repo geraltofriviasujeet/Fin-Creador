@@ -86,6 +86,10 @@ test("old screens stay reachable from Plan: Recurring, Settings and Sign out", a
   await expect(page.getByRole("heading", { name: "Recurring", exact: true })).toHaveCount(1);
   await page.goBack();
 
+  // Back on Plan its sections and the bell reload; let them finish first, or a session check
+  // still in flight when Sign out ends the session comes back 403 (logged as a console error).
+  await page.waitForLoadState("networkidle");
+
   // Settings is one tap from every tab's header; Sign out is on it.
   await screen(page, "Plan").getByRole("button", { name: "Settings" }).click();
   await page.getByRole("button", { name: "Sign out" }).click();
