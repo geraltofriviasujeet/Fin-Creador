@@ -23,6 +23,16 @@ export const LIABILITY_ACCOUNT_KINDS = ["loan", "card", "borrowing"] as const;
 export type LiabilityKind = (typeof LIABILITY_ACCOUNT_KINDS)[number];
 export const isLiabilityKind = (kind: string): kind is LiabilityKind => (LIABILITY_ACCOUNT_KINDS as readonly string[]).includes(kind);
 export const LIABILITY_KIND_LABELS: Record<LiabilityKind, string> = { loan: "loan", card: "card", borrowing: "borrowed" };
+
+/**
+ * Money lent (migration 20261129120000): each lending's own account, whose balance is what is
+ * still owed to you. Neither a money account nor a liability: never in Total available, account
+ * pickers, the Income page or Safe to spend; net worth shows it only as "Owed to you". Every
+ * money-account read filters by MONEY_ACCOUNT_KINDS, which is what keeps it out.
+ */
+export const LENT_ACCOUNT_KIND = "lent" as const;
+export type LentKind = typeof LENT_ACCOUNT_KIND;
+export const isLentKind = (kind: string): kind is LentKind => kind === LENT_ACCOUNT_KIND;
 export type BankType = "savings" | "current";
 
 export interface AccountWithActivity {

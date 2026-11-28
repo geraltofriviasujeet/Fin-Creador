@@ -1137,6 +1137,140 @@ export type Database = {
         }
         Relationships: []
       }
+      lending_events: {
+        Row: {
+          created_at: string
+          id: string
+          idempotency_key: string
+          kind: string
+          lending_id: string
+          transaction_id: string
+          user_id: string
+          void_idempotency_key: string | null
+          void_reason: string | null
+          voided_at: string | null
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          idempotency_key: string
+          kind: string
+          lending_id: string
+          transaction_id: string
+          user_id?: string
+          void_idempotency_key?: string | null
+          void_reason?: string | null
+          voided_at?: string | null
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          idempotency_key?: string
+          kind?: string
+          lending_id?: string
+          transaction_id?: string
+          user_id?: string
+          void_idempotency_key?: string | null
+          void_reason?: string | null
+          voided_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "lending_events_lending_owned"
+            columns: ["lending_id", "user_id"]
+            isOneToOne: false
+            referencedRelation: "lending_progress"
+            referencedColumns: ["lending_id", "user_id"]
+          },
+          {
+            foreignKeyName: "lending_events_lending_owned"
+            columns: ["lending_id", "user_id"]
+            isOneToOne: false
+            referencedRelation: "lendings"
+            referencedColumns: ["id", "user_id"]
+          },
+          {
+            foreignKeyName: "lending_events_transaction_owned"
+            columns: ["transaction_id", "user_id"]
+            isOneToOne: false
+            referencedRelation: "transactions"
+            referencedColumns: ["id", "user_id"]
+          },
+        ]
+      }
+      lendings: {
+        Row: {
+          account_id: string
+          created_at: string
+          currency: string
+          expected_on: string | null
+          id: string
+          idempotency_key: string
+          lend_transaction_id: string
+          note: string | null
+          person: string
+          updated_at: string
+          user_id: string
+          void_idempotency_key: string | null
+          void_reason: string | null
+          voided_at: string | null
+        }
+        Insert: {
+          account_id: string
+          created_at?: string
+          currency: string
+          expected_on?: string | null
+          id?: string
+          idempotency_key: string
+          lend_transaction_id: string
+          note?: string | null
+          person: string
+          updated_at?: string
+          user_id?: string
+          void_idempotency_key?: string | null
+          void_reason?: string | null
+          voided_at?: string | null
+        }
+        Update: {
+          account_id?: string
+          created_at?: string
+          currency?: string
+          expected_on?: string | null
+          id?: string
+          idempotency_key?: string
+          lend_transaction_id?: string
+          note?: string | null
+          person?: string
+          updated_at?: string
+          user_id?: string
+          void_idempotency_key?: string | null
+          void_reason?: string | null
+          voided_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "lendings_account_owned"
+            columns: ["account_id", "user_id"]
+            isOneToOne: false
+            referencedRelation: "account_balances"
+            referencedColumns: ["account_id", "user_id"]
+          },
+          {
+            foreignKeyName: "lendings_account_owned"
+            columns: ["account_id", "user_id"]
+            isOneToOne: false
+            referencedRelation: "accounts"
+            referencedColumns: ["id", "user_id"]
+          },
+          {
+            foreignKeyName: "lendings_lend_transaction_owned"
+            columns: ["lend_transaction_id", "user_id"]
+            isOneToOne: false
+            referencedRelation: "transactions"
+            referencedColumns: ["id", "user_id"]
+          },
+        ]
+      }
       liability_payments: {
         Row: {
           account_id: string
@@ -2134,6 +2268,29 @@ export type Database = {
         }
         Relationships: []
       }
+      lending_progress: {
+        Row: {
+          account_id: string | null
+          created_at: string | null
+          currency: string | null
+          expected_on: string | null
+          from_account_id: string | null
+          last_received_on: string | null
+          lending_id: string | null
+          lent_minor: number | null
+          lent_on: string | null
+          note: string | null
+          owed_minor: number | null
+          person: string | null
+          received_count: number | null
+          received_minor: number | null
+          status: string | null
+          user_id: string | null
+          written_off_minor: number | null
+          written_off_on: string | null
+        }
+        Relationships: []
+      }
       recurring_rule_progress: {
         Row: {
           last_posted_on: string | null
@@ -2579,6 +2736,65 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      edit_lending_money: {
+        Args: {
+          p_allow_shortfall?: boolean
+          p_amount_minor: number
+          p_from_account_id: string
+          p_idempotency_key: string
+          p_lending_id: string
+          p_lent_on: string
+        }
+        Returns: {
+          account_id: string
+          created_at: string
+          currency: string
+          expected_on: string | null
+          id: string
+          idempotency_key: string
+          lend_transaction_id: string
+          note: string | null
+          person: string
+          updated_at: string
+          user_id: string
+          void_idempotency_key: string | null
+          void_reason: string | null
+          voided_at: string | null
+        }
+        SetofOptions: {
+          from: "*"
+          to: "lendings"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      edit_lent_receipt: {
+        Args: {
+          p_account_id: string
+          p_amount_minor: number
+          p_event_id: string
+          p_idempotency_key: string
+          p_received_on: string
+        }
+        Returns: {
+          created_at: string
+          id: string
+          idempotency_key: string
+          kind: string
+          lending_id: string
+          transaction_id: string
+          user_id: string
+          void_idempotency_key: string | null
+          void_reason: string | null
+          voided_at: string | null
+        }
+        SetofOptions: {
+          from: "*"
+          to: "lending_events"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
       edit_liability_payment: {
         Args: {
           p_account_id: string
@@ -2737,6 +2953,40 @@ export type Database = {
         Returns: number
       }
       is_liability_kind: { Args: { p_kind: string }; Returns: boolean }
+      lend_money: {
+        Args: {
+          p_allow_shortfall?: boolean
+          p_amount_minor: number
+          p_expected_on?: string
+          p_from_account_id: string
+          p_idempotency_key: string
+          p_lent_on: string
+          p_note?: string
+          p_person: string
+        }
+        Returns: {
+          account_id: string
+          created_at: string
+          currency: string
+          expected_on: string | null
+          id: string
+          idempotency_key: string
+          lend_transaction_id: string
+          note: string | null
+          person: string
+          updated_at: string
+          user_id: string
+          void_idempotency_key: string | null
+          void_reason: string | null
+          voided_at: string | null
+        }
+        SetofOptions: {
+          from: "*"
+          to: "lendings"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
       liability_owed: {
         Args: { p_account_id: string; p_as_of?: string }
         Returns: number
@@ -3000,6 +3250,33 @@ export type Database = {
         }
       }
       profile_display_name: { Args: { meta: Json }; Returns: string }
+      receive_lent_money: {
+        Args: {
+          p_account_id: string
+          p_amount_minor: number
+          p_idempotency_key: string
+          p_lending_id: string
+          p_received_on: string
+        }
+        Returns: {
+          created_at: string
+          id: string
+          idempotency_key: string
+          kind: string
+          lending_id: string
+          transaction_id: string
+          user_id: string
+          void_idempotency_key: string | null
+          void_reason: string | null
+          voided_at: string | null
+        }
+        SetofOptions: {
+          from: "*"
+          to: "lending_events"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
       record_entry_with_repeat: {
         Args: {
           p_account_id: string
@@ -3145,6 +3422,35 @@ export type Database = {
         Returns: undefined
       }
       rename_default_expense_categories: { Args: never; Returns: number }
+      remove_lending: {
+        Args: {
+          p_idempotency_key: string
+          p_lending_id: string
+          p_reason?: string
+        }
+        Returns: {
+          account_id: string
+          created_at: string
+          currency: string
+          expected_on: string | null
+          id: string
+          idempotency_key: string
+          lend_transaction_id: string
+          note: string | null
+          person: string
+          updated_at: string
+          user_id: string
+          void_idempotency_key: string | null
+          void_reason: string | null
+          voided_at: string | null
+        }
+        SetofOptions: {
+          from: "*"
+          to: "lendings"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
       repay_borrowing: {
         Args: {
           p_account_id: string
@@ -3757,6 +4063,36 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      update_lending: {
+        Args: {
+          p_expected_on?: string
+          p_lending_id: string
+          p_note?: string
+          p_person: string
+        }
+        Returns: {
+          account_id: string
+          created_at: string
+          currency: string
+          expected_on: string | null
+          id: string
+          idempotency_key: string
+          lend_transaction_id: string
+          note: string | null
+          person: string
+          updated_at: string
+          user_id: string
+          void_idempotency_key: string | null
+          void_reason: string | null
+          voided_at: string | null
+        }
+        SetofOptions: {
+          from: "*"
+          to: "lendings"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
       update_loan: {
         Args: {
           p_emi_minor: number
@@ -3910,6 +4246,31 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      void_lending_event: {
+        Args: {
+          p_event_id: string
+          p_idempotency_key: string
+          p_reason?: string
+        }
+        Returns: {
+          created_at: string
+          id: string
+          idempotency_key: string
+          kind: string
+          lending_id: string
+          transaction_id: string
+          user_id: string
+          void_idempotency_key: string | null
+          void_reason: string | null
+          voided_at: string | null
+        }
+        SetofOptions: {
+          from: "*"
+          to: "lending_events"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
       void_liability_payment: {
         Args: {
           p_idempotency_key: string
@@ -3971,6 +4332,31 @@ export type Database = {
         SetofOptions: {
           from: "*"
           to: "transactions"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      write_off_lending: {
+        Args: {
+          p_idempotency_key: string
+          p_lending_id: string
+          p_on?: string
+        }
+        Returns: {
+          created_at: string
+          id: string
+          idempotency_key: string
+          kind: string
+          lending_id: string
+          transaction_id: string
+          user_id: string
+          void_idempotency_key: string | null
+          void_reason: string | null
+          voided_at: string | null
+        }
+        SetofOptions: {
+          from: "*"
+          to: "lending_events"
           isOneToOne: true
           isSetofReturn: false
         }
