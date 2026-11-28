@@ -61,7 +61,7 @@ select hasnt_function('public', 'lending_account_balance', 'no lending_account_b
 select hasnt_function('public', 'lending_write_on', 'no lending_write_on helper');
 select results_eq(
   $$ select p.proname::text from pg_proc as p
-     where p.pronamespace = 'public'::regnamespace and p.proname ~ '(lend|lent)'
+     where p.pronamespace = 'public'::regnamespace and p.proname::text ~ '(lend|lent)'
        and has_function_privilege('authenticated', p.oid, 'EXECUTE')
      order by 1 $$,
   $$ values ('edit_lending_money'), ('edit_lent_receipt'), ('lend_money'), ('receive_lent_money'), ('remove_lending'),
@@ -69,7 +69,7 @@ select results_eq(
   'authenticated can call exactly the eight Money lent functions');
 select ok(not exists (
   select 1 from pg_proc as p
-  where p.pronamespace = 'public'::regnamespace and p.proname ~ '(lend|lent)' and has_function_privilege('anon', p.oid, 'EXECUTE')
+  where p.pronamespace = 'public'::regnamespace and p.proname::text ~ '(lend|lent)' and has_function_privilege('anon', p.oid, 'EXECUTE')
 ), 'anon can call none of them');
 select ok(not has_function_privilege('authenticated', 'public.transactions_lent_guard()', 'EXECUTE')
           and not has_function_privilege('authenticated', 'public.accounts_lent_guard()', 'EXECUTE')
