@@ -67,7 +67,9 @@ const styles = StyleSheet.create({
   symbol: { fontFamily: fontFamily.bodySemibold, fontSize: fontSize.base, color: colors.ink },
   input: { flex: 1, minHeight: 44, fontFamily: fontFamily.body, fontSize: fontSize.base, color: colors.ink, fontVariant: ["tabular-nums"] },
   // The box draws the focus (2px border); the browser's own ring inside it would be a second one.
-  noWebOutline: { outlineWidth: 0 },
+  // React Native Web passes "none" through to CSS (Chrome's "auto" ring ignores outline-width);
+  // RN's types list only the native styles, hence the cast.
+  noWebOutline: { outlineStyle: "none" as unknown as "solid" },
   error: { flexDirection: "row", alignItems: "center", gap: 6 },
   errorText: { color: colors.danger, fontFamily: fontFamily.bodyMedium },
 });
