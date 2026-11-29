@@ -5,7 +5,8 @@ import { useCallback, useState } from "react";
 import { RefreshControl, StyleSheet, Text, View } from "react-native";
 import { Button, Card } from "@/components/ds";
 import { OwedToYouSection } from "@/components/loans/money-lent";
-import { LOANS_WEB_PATH, LOAN_IMPORT_WEB_PATH, LoanCard, NOT_IN_TOTAL, OpenOnWebSheet } from "@/components/loans/parts";
+import { BorrowedSection, CardDuesSection, StatutorySection } from "@/components/loans/dues";
+import { LOAN_IMPORT_WEB_PATH, LoanCard, NOT_IN_TOTAL, OpenOnWebSheet } from "@/components/loans/parts";
 import { PageHeader } from "@/components/page-header";
 import { SectionProblem, SectionSkeleton, SectionUnavailable } from "@/components/plan/section-state";
 import { Screen } from "@/components/screen";
@@ -20,8 +21,8 @@ import { colors, dsText, fontFamily, mobile, spacing } from "@/theme";
 // owes, its next EMI with Pay, and the EMIs paid bar; Add loan; loan statement import on the web;
 // archived loans with Restore and Delete permanently. Same view as the web Loans & Liabilities
 // page (buildLoansView), read on each visit, so a payment saved in a sheet shows on return. Money
-// lent ("Owed to you", 13c PR 4b) below the loans. Cards, money borrowed and statutory dues come
-// next; until then they open the web.
+// lent ("Owed to you", 13c PR 4b) and card dues, money borrowed, and tax and other dues (13c PR 5)
+// below the loans; card statement PDF and loan statement import stay on the web.
 export default function LoansScreen() {
   const { state, refresh } = useLoansView();
   const [pulling, setPulling] = useState(false);
@@ -64,9 +65,8 @@ function Loans({ view, refresh }: { view: LoansView; refresh: () => Promise<void
   const router = useRouter();
   const toast = useToast();
   const [showArchived, setShowArchived] = useState(false);
-  const [web, setWeb] = useState<"import" | "other" | null>(null);
+  const [web, setWeb] = useState(false);
   const [busy, setBusy] = useState(false);
-  const others = otherDuesCount(view);
 
   async function restore(item: LoanItem) {
     if (busy) return;
@@ -94,7 +94,7 @@ function Loans({ view, refresh }: { view: LoansView; refresh: () => Promise<void
           <Button label="Add loan" icon={Plus} fullWidth onPress={() => router.push(loanSheet("add"))} />
         </View>
         <View style={styles.flex}>
-          <Button label="Import statement" variant="secondary" icon={FileUp} fullWidth onPress={() => setWeb("import")} />
+          <Button label="Import statement" variant="secondary" icon={FileUp} fullWidth onPress={() => setWeb(true)} />
         </View>
       </View>
 
@@ -108,20 +108,6 @@ function Loans({ view, refresh }: { view: LoansView; refresh: () => Promise<void
       ) : (
         view.loans.map((item) => <LoanCard key={item.loan.id} item={item} today={view.today} />)
       )}
-
-      {view.lent ? <OwedToYouSection view={view.lent} today={view.today} /> : null}
-
-      {others > 0 ? (
-        <Card>
-          <Text style={dsText.bodyStrong}>Cards, money borrowed and tax dues</Text>
-          <Text style={dsText.caption}>
-            You have {others} {others === 1 ? "item" : "items"} of these. They come to the app in the next update; until then, see and pay them on the web.
-          </Text>
-          <View style={styles.start}>
-            <Button label="Open on the web" variant="secondary" size="small" onPress={() => setWeb("other")} />
-          </View>
-        </Card>
-      ) : null}
 
       {view.archived.length > 0 ? (
         <View style={styles.archived}>
@@ -158,29 +144,21 @@ function Loans({ view, refresh }: { view: LoansView; refresh: () => Promise<void
         </View>
       ) : null}
 
+      <CardDuesSection view={view} refresh={refresh} />
+      <BorrowedSection view={view} refresh={refresh} />
+      <StatutorySection view={view} refresh={refresh} />
+      {view.lent ? <OwedToYouSection view={view.lent} today={view.today} /> : null}
+
       <OpenOnWebSheet
-        visible={web === "import"}
-        onClose={() => setWeb(null)}
+        visible={web}
+        onClose={() => setWeb(false)}
         title="Import statement"
         heading="Loan statement import is on the web for now"
         body="Upload your lender's statement PDF on the FinCreador website to fill in a loan's figures. The loan then shows here."
         path={LOAN_IMPORT_WEB_PATH}
       />
-      <OpenOnWebSheet
-        visible={web === "other"}
-        onClose={() => setWeb(null)}
-        title="Loans & Liabilities"
-        heading="These are on the web for now"
-        body="Credit cards, money borrowed, and tax and other statutory dues are on the website's Loans & Liabilities page."
-        path={LOANS_WEB_PATH}
-      />
     </>
   );
-}
-
-/** Cards, borrowing and statutory dues: shown on the web for now. */
-function otherDuesCount(view: LoansView): number {
-  return (view.shortTerm?.cards.length ?? 0) + (view.shortTerm?.borrowings.length ?? 0) + (view.statutory?.dues.length ?? 0);
 }
 
 const styles = StyleSheet.create({

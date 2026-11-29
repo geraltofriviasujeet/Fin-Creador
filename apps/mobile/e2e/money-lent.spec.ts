@@ -81,9 +81,9 @@ test("Money lent: Due back, the bell, Owed to you and its sheets, Activity, and 
   await owedLine.click();
   await expect(loans(page)).toBeVisible();
 
-  // 3. Owed to you: Rahul due soon, still owed ₹5,000.
+  // 3. Owed to you: Rahul due today, still owed ₹5,000.
   await expect(owed(page).getByText(inr(5_000_00), { exact: true }).first()).toBeVisible();
-  await expect(owed(page).getByText("Due soon", { exact: true })).toBeVisible();
+  await expect(owed(page).getByText("Due today", { exact: true })).toBeVisible();
   await expect(owed(page).getByText("Not in Total available; counted in net worth", { exact: true })).toBeVisible();
   await owed(page).screenshot({ path: `${SHOTS}/13c-lent-01-owed-to-you.png` });
 

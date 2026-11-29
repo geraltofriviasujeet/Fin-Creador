@@ -2,16 +2,18 @@ import { describe, expect, it } from "vitest"
 import { buildLoansView } from "../loans/view"
 import type { LendingsData } from "./load"
 import { lending } from "./test-lending"
-import { LENDING_DUE_SOON_DAYS, dueBack, lendingReminders, lendingTag } from "./view"
+import { LENDING_DUE_SOON_DAYS, LENDING_TAG_LABEL, dueBack, lendingReminders, lendingTag } from "./view"
 
 // Money lent's tags, reminders and Coming up rows (web PR). Demo figures only: Rahul ₹5,000.
 const today = "2026-11-29"
 
 
 describe("lendingTag", () => {
-  it("is Overdue after the return date and Due soon from 7 days before it", () => {
+  it("is Overdue after the return date, Due today on it and Due soon 1 to 7 days before it", () => {
     expect(lendingTag(lending({ expectedOn: "2026-11-28" }), today)).toBe("overdue")
-    expect(lendingTag(lending({ expectedOn: today }), today)).toBe("due_soon")
+    expect(lendingTag(lending({ expectedOn: today }), today)).toBe("due_today")
+    expect(LENDING_TAG_LABEL.due_today).toBe("Due today")
+    expect(lendingTag(lending({ expectedOn: "2026-11-30" }), today)).toBe("due_soon")
     expect(lendingTag(lending({ expectedOn: "2026-12-06" }), today)).toBe("due_soon")
     expect(LENDING_DUE_SOON_DAYS).toBe(7)
     expect(lendingTag(lending({ expectedOn: "2026-12-07" }), today)).toBeNull()

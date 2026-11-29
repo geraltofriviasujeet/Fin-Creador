@@ -119,7 +119,7 @@ export type DueItem = DueRecord & {
   plannedAccountName: string | null
 }
 
-/** Paid: nothing due this month. Due: the next EMI is this month. Not due yet: nothing has fallen due. */
+/** Paid: this month's EMI is paid (recorded, or said paid when added). Due: the next EMI is this month. Not due yet: neither. */
 export type LoanBadge = "paid" | "due" | "overdue" | "not_due_yet" | "closed"
 
 export type LoanItem = {
@@ -161,7 +161,7 @@ export type LoansView = {
 }
 
 export const LOAN_BADGE_LABEL: Record<LoanBadge, string> = {
-  paid: "Paid",
+  paid: "Paid this month",
   due: "Due",
   overdue: "Overdue",
   not_due_yet: "Not due yet",
@@ -246,7 +246,9 @@ function buildLoan(loan: LoanRecord, items: DueRecord[], payments: Map<string, P
       ? "overdue"
       : next && next.dueDate <= month.end
         ? "due"
-        : dueItems.some((d) => d.dueDate <= today)
+        : // This month's EMI (or interest) is paid: recorded here, or said to be paid when the loan
+          // was added (before tracking, so not in the EMIs paid count; hence "Paid this month").
+          dueItems.some((d) => d.status !== "pending" && d.dueDate >= month.start && d.dueDate <= month.end)
           ? "paid"
           : "not_due_yet"
 

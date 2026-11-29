@@ -2,7 +2,10 @@ import {
   type Database,
   type HomeData,
   type UserClient,
+  addBorrowing,
+  addCard,
   addLoan,
+  addStatutoryDue,
   lendMoney,
   loadHomeData,
   newRequestKey,
@@ -231,7 +234,7 @@ export async function seedLoans(demo: Demo) {
 
 /**
  * Money lent (13c PR 4b): HDFC Bank ₹50,000 and Cash ₹500; ₹5,000 lent to Rahul from HDFC Bank
- * today, expected back today (Due soon, the bell and Home's Due back). HDFC Bank then holds
+ * today, expected back today (Due today, the bell and Home's Due back). HDFC Bank then holds
  * ₹45,000; Owed to you ₹5,000.
  */
 export async function seedLent(demo: Demo) {
@@ -243,6 +246,39 @@ export async function seedLent(demo: Demo) {
       person: "Rahul", amount: "5000", accountId: account("HDFC Bank"), lentOn: demo.today, expectedOn: demo.today, note: "", allowShortfall: "", idempotencyKey: newRequestKey(),
     }),
     "Lend to Rahul",
+  );
+}
+
+/**
+ * Card dues, money borrowed and a fine (13c PR 5): HDFC Bank ₹50,000; an HDFC Freedom card
+ * (limit ₹1,00,000, statement day 10, due day 28) owing ₹12,000 when added; ₹3,000 borrowed from
+ * Ravi (Friends, "Bike repair") into HDFC Bank today, to be returned at once in 10 days; a
+ * ₹1,000 traffic fine "Signal jump" (two-wheeler, Pune) due today, paid from HDFC Bank. HDFC Bank
+ * then holds ₹53,000.
+ */
+export async function seedDues(demo: Demo) {
+  await addBank(demo, "50000");
+  const { account } = await ids(demo.client);
+  const hdfc = account("HDFC Bank");
+  ok(
+    await addCard(demo.client, {
+      issuer: "HDFC Bank", product: "HDFC Freedom", productOther: "", nickname: "", limit: "100000", statementDay: "10", dueDay: "28", openingOwed: "12000", idempotencyKey: newRequestKey(),
+    }),
+    "Add card",
+  );
+  ok(
+    await addBorrowing(demo.client, {
+      lender: "Ravi", relationship: "friends", reason: "Bike repair", amount: "3000", received: "into_account", accountId: hdfc, receivedOn: demo.today,
+      sameAsBorrowed: "true", amountToReturn: "", returnOn: addDays(demo.today, 10), returnPlan: "once", instalments: "", payFromAccountId: hdfc, idempotencyKey: newRequestKey(),
+    }),
+    "Add borrowing",
+  );
+  ok(
+    await addStatutoryDue(demo.client, {
+      dueType: "fine", amount: "1000", dueDate: demo.today, description: "Signal jump", vehicleKind: "two_wheeler", issuedState: "Maharashtra", issuedCity: "Pune",
+      payFromAccountId: hdfc, idempotencyKey: newRequestKey(),
+    }),
+    "Add fine",
   );
 }
 

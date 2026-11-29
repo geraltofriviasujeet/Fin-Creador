@@ -52,3 +52,57 @@ export function lentSheet(action: LentAction, lendingId?: string, eventId?: stri
   if (eventId) params.event = eventId;
   return { pathname: "/sheets/lent" as const, params };
 }
+
+/** Cards (13c PR 5): add, edit, enter or delete a statement, archive, delete. */
+export type CardAction = "add" | "edit" | "statement" | "deleteStatement" | "archive" | "delete";
+
+export function cardSheet(action: CardAction, cardId?: string, statementId?: string) {
+  const params: Record<string, string> = { action };
+  if (cardId) params.id = cardId;
+  if (statementId) params.statement = statementId;
+  return { pathname: "/sheets/card" as const, params };
+}
+
+/** Money borrowed (13c PR 5): add, details, return plan, archive, delete. */
+export type BorrowingAction = "add" | "details" | "returnPlan" | "archive" | "delete";
+
+export function borrowingSheet(action: BorrowingAction, borrowingId?: string) {
+  return { pathname: "/sheets/borrowing" as const, params: borrowingId ? { action, id: borrowingId } : { action } };
+}
+
+/** Tax and other statutory dues (13c PR 5): add, edit, archive, delete. */
+export type StatutoryAction = "add" | "edit" | "archive" | "delete";
+
+export function statutorySheet(action: StatutoryAction, statutoryDueId?: string) {
+  return { pathname: "/sheets/statutory" as const, params: statutoryDueId ? { action, id: statutoryDueId } : { action } };
+}
+
+/** What the shared Pay sheet pays besides a loan EMI (13c PR 5). */
+export type PayKind = "card" | "borrowing" | "statutory";
+
+/**
+ * The shared Pay sheet for a card bill, a borrowing repayment or a statutory due: pay, will pay
+ * later, change or void a payment. `id` is the card, borrowing or statutory due; `due` a
+ * borrowing instalment; `payment` the payment to change or void.
+ */
+export function duePaySheet(kind: PayKind, action: "pay" | "later" | "edit" | "void", id: string, extra: { due?: string; payment?: string } = {}) {
+  const params: Record<string, string> = { kind, action, id };
+  if (extra.due) params.due = extra.due;
+  if (extra.payment) params.payment = extra.payment;
+  return { pathname: "/sheets/loan-pay" as const, params };
+}
+
+export function findCard(view: LoansView, cardId: string | undefined) {
+  const st = view.shortTerm;
+  return cardId && st ? [...st.cards, ...st.archivedCards].find((c) => c.card.id === cardId) : undefined;
+}
+
+export function findBorrowing(view: LoansView, borrowingId: string | undefined) {
+  const st = view.shortTerm;
+  return borrowingId && st ? [...st.borrowings, ...st.archivedBorrowings].find((b) => b.borrowing.id === borrowingId) : undefined;
+}
+
+export function findStatutory(view: LoansView, statutoryDueId: string | undefined) {
+  const s = view.statutory;
+  return statutoryDueId && s ? [...s.dues, ...s.archived].find((d) => d.due.id === statutoryDueId) : undefined;
+}
