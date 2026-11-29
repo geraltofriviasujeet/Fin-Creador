@@ -1,6 +1,6 @@
 import { type Page, expect, test } from "@playwright/test";
 import { type InvestmentsView, buildInvestmentsView, fullDate, loadInvestmentsData } from "@fin-creador/api";
-import { formatMoney, formatPriceScaled } from "@fin-creador/domain";
+import { formatMoney, formatMoneyWhole, formatPriceScaled } from "@fin-creador/domain";
 import { type Demo, demoClient, seedInvestments } from "./demo-data";
 import { createConfirmedUser } from "./demo-user";
 
@@ -45,6 +45,8 @@ const tab = (page: Page, name: string) => page.getByRole("tablist", { name: "Mai
 const plan = (page: Page) => page.getByTestId("plan-screen");
 const screen = (page: Page) => page.getByTestId("investments-screen");
 const inr = (minor: number) => formatMoney(minor, { currency: "INR" });
+/** Value headlines (Current value, Worth today) show whole rupees. */
+const inrWhole = (minor: number) => formatMoneyWhole(minor, { currency: "INR" });
 const toast = (page: Page, text: string) => expect(page.getByText(text, { exact: true })).toBeVisible();
 
 async function view(demo: Demo): Promise<InvestmentsView> {
@@ -69,7 +71,7 @@ test("Investments: the Plan card, the screen by type and the holding sheet", asy
 
   // 1. Plan → Investments: the total value and a line per type.
   const card = plan(page).getByTestId("plan-investments");
-  await expect(card.getByText(inr(before.totals.valueMinor), { exact: true })).toBeVisible();
+  await expect(card.getByText(inrWhole(before.totals.valueMinor), { exact: true })).toBeVisible();
   await expect(card.getByText("Not included in Total available", { exact: true })).toBeVisible();
   for (const label of ["Shares", "Mutual funds", "ETFs", "Fixed deposits"]) await expect(card.getByText(label, { exact: true })).toBeVisible();
 
