@@ -65,9 +65,10 @@ function order(a: Lending, b: Lending): number {
 }
 
 export async function loadLendings(supabase: UserClient): Promise<LendingsLoad> {
-  const { data: auth } = await supabase.auth.getUser()
+  // RLS returns only the signed-in person's profile; no separate auth call (one less request
+  // in flight on every Loans, Overview and bell load).
   const [profile, progress, events] = await Promise.all([
-    supabase.from("profiles").select("currency").eq("id", auth.user?.id ?? "").maybeSingle(),
+    supabase.from("profiles").select("currency").maybeSingle(),
     supabase.from("lending_progress").select("*"),
     supabase.from("lending_events").select("id, lending_id, kind, transaction_id").is("voided_at", null),
   ])

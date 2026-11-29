@@ -185,7 +185,7 @@ test("Money lent: lend, receive, won't get it back and undo, edit, remove; Overv
   await expect(edit.getByLabel("Amount lent (₹)")).toHaveValue("1,500")
   await edit.getByLabel("Note (optional)").fill("For the rent")
   await edit.getByRole("button", { name: "Save changes" }).click()
-  await expect(toast(page, "Saved.")).toBeVisible()
+  await expect(page.getByRole("region", { name: "Notifications" }).getByText("Saved.", { exact: true })).toBeVisible()
   await expect(row(page, "Meera")).toContainText("For the rent")
   // Still open after the edit.
   await row(page, "Meera").getByRole("button", { name: "Remove the money lent to Meera" }).click()
@@ -293,10 +293,14 @@ test("statement import: a lending is the existing entry for its bank line, and l
     .getByLabel(/statement \(PDF or CSV\)$/)
     .setInputFiles({ name: "statement.pdf", mimeType: "application/pdf", buffer: Buffer.from(syntheticPdf(pnbSavingsPages({ rows }))) })
   const review = page.getByRole("region", { name: "Review the statement" })
-  const line = review.getByRole("list", { name: "Statement lines" }).getByRole("listitem").filter({ hasText: /^IMPS\/TRANSFER TO OWN ACCOUNT/ })
-  await expect(line).toContainText("Possible duplicate")
-  await line.getByRole("combobox", { name: /^What is / }).selectOption({ label: "Transfer to my own account" })
-  const to = line.getByRole("combobox", { name: /^To account for / })
+  const lineOf = (start: RegExp) => review.getByRole("list", { name: "Statement lines" }).getByRole("listitem").filter({ hasText: start })
+  // The lending is the bank's ₹5,000 debit: already recorded, so it is never imported twice.
+  await expect(lineOf(/^IMPS\/TRANSFER TO OWN ACCOUNT/)).toContainText("recorded as a transfer")
+  await expect(lineOf(/^IMPS\/TRANSFER TO OWN ACCOUNT/)).toContainText("Already imported")
+  // Any other debit as a transfer: Rahul is never offered as the account it went to.
+  const fresh = lineOf(/^UPI\/DR\/412345678901\/FRESH BASKET|^FRESH BASKET/)
+  await fresh.getByRole("combobox", { name: /^What is / }).selectOption({ label: "Transfer to my own account" })
+  const to = fresh.getByRole("combobox", { name: /^To account for / })
   await expect(to).toBeVisible()
   await expect(to.locator("option", { hasText: "Rahul" })).toHaveCount(0)
 })
