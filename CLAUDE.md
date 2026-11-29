@@ -499,7 +499,27 @@ A feature is done only when:
 -   If this file conflicts with the actual repository, inspect evidence
     and explain the discrepancy before making a structural change.
 
-## 14. Sprint completion response format
+## 14. Usage rules (owner, 2026-11-29; override other sections)
+
+1.  After pushing a PR, do not watch or poll CI. Stop and report; the
+    owner checks CI and says if something fails.
+2.  Screenshots only when the owner asks, and only of screens the PR
+    changed. Do not open screenshots from earlier runs.
+3.  Locally, run only the tests for the files you changed, plus
+    typecheck and lint. Leave the full suite and E2E to CI. Ignore the 6
+    known `local-time.test.ts` failures on Node 26; do not investigate
+    them.
+4.  Keep `docs/sprint-plan.md` short: only the status table, the
+    current sprint's decisions and detail, and the backlog. Move
+    completed sprints' decisions older than the current sprint into
+    `docs/decisions-archive.md`. Read only the sections you need.
+5.  Reports: at most 10 lines: what changed, anything the owner must
+    decide, next step. No file lists unless asked. This replaces the
+    format in section 15.
+6.  Do not re-read files already read in this session; do not explore
+    the repo beyond what the task needs.
+
+## 15. Sprint completion response format
 
 At the end of each task, report:
 
