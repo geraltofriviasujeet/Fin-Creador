@@ -155,7 +155,7 @@ test("conversations: follow up, reopen, start a new one, delete one, delete all 
   await expect(page.getByText(/^Good (morning|afternoon|evening), Kabir\.$/)).toBeVisible()
   await box.fill("Find my entries this month")
   await box.press("Enter")
-  await expect(answers.getByText(/^I found 1 entries\./)).toBeVisible()
+  await expect(answers.getByText(/^I found 1 entry\./)).toBeVisible()
   await expect(history.getByRole("link")).toHaveCount(2)
 
   // Open the first one from the list, then delete it (asked once more first).
