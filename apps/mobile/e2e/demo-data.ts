@@ -2,6 +2,7 @@ import {
   type Database,
   type HomeData,
   type UserClient,
+  addLoan,
   loadHomeData,
   newRequestKey,
   saveAccount,
@@ -199,6 +200,32 @@ export async function seedPlan(demo: Demo) {
   await addExpense(demo, { amount: "3600", categoryId: id.shopping, accountId: hdfc, note: "Shoes" });
   ok(await setCategoryBudget(demo.client, { categoryId: id.travel, month, amount: "4000" }), "Set travel budget");
   await addExpense(demo, { amount: "500", categoryId: id.travel, accountId: hdfc, note: "Train ticket" });
+}
+
+/**
+ * Loans & dues (13c PR 4a): HDFC Bank ₹50,000 and Cash ₹500; a car loan from State Bank of India
+ * (₹6,00,000 taken at 9% for 60 months, ₹4,50,000 owed with 45 EMIs left, this month's EMI due
+ * today, EMI the estimate) and a Bajaj Finance consumer loan "Laptop" (₹30,000 owed, 6 EMIs left
+ * at 14%, this month's paid, the next in 10 days). Cash can't cover the car EMI (the shortfall).
+ */
+export async function seedLoans(demo: Demo) {
+  await addBank(demo, "50000");
+  ok(await saveAccount(demo.client, { kind: "cash", name: "Cash", currency: "INR", openingBalance: "500", openingBalanceDate: demo.today }), "Add cash");
+  const loan = { typeOther: "", rateKind: "fixed", startMode: "ongoing", firstEmiDate: "", moratoriumMonths: "", moratoriumInterest: "", emi: "" };
+  ok(
+    await addLoan(demo.client, {
+      ...loan, loanType: "vehicle", lender: "State Bank of India", nickname: "Car loan", sanctioned: "600000", disbursed: "600000", rate: "9",
+      tenureMonths: "60", outstanding: "450000", remainingMonths: "45", thisMonthPaid: "due", nextDueDate: demo.today, idempotencyKey: newRequestKey(),
+    }),
+    "Add car loan",
+  );
+  ok(
+    await addLoan(demo.client, {
+      ...loan, loanType: "consumer", lender: "Bajaj Finance", nickname: "Laptop", sanctioned: "60000", disbursed: "60000", rate: "14",
+      tenureMonths: "12", outstanding: "30000", remainingMonths: "6", thisMonthPaid: "paid", nextDueDate: addDays(demo.today, 10), idempotencyKey: newRequestKey(),
+    }),
+    "Add laptop loan",
+  );
 }
 
 /**
