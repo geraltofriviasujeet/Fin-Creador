@@ -1,6 +1,5 @@
-import { z } from "zod"
 import { AMOUNT_ERROR_MESSAGES, type IsoDate, formatMoney, monthStart, parseAmount } from "@fin-creador/domain"
-import { VEHICLE_CATALOGUE, tripPlaceScope, vehicleMakes } from "@fin-creador/schemas"
+import { type RomaLookupsLeft, VEHICLE_CATALOGUE, romaLookupsLeftSchema, tripPlaceScope, vehicleMakes } from "@fin-creador/schemas"
 import { PURCHASE_USES, type PurchaseUse, TRIP_STYLES } from "../search/query"
 import { type PlanRequest, type PurchasePlanRequest, type TripPlanRequest, planRequest } from "./types"
 
@@ -312,13 +311,9 @@ export function buildPlan(draft: PlanRequest, answers: Readonly<Record<string, s
   return { field, error: `${q?.label ?? "An answer"} This answer can't be used (${issue.message.toLowerCase()}). Change it, or skip it.` }
 }
 
-/** Web lookups left for the caller (roma_search_remaining): advice for the intake, read before the form is filled in. */
-export const lookupsLeft = z.object({
-  outcome: z.enum(["ok", "disabled", "monthly_cap", "daily_limit"]),
-  credits: z.number().int().min(0),
-  limitedBy: z.enum(["day", "month"]).nullable(),
-})
-export type LookupsLeft = z.infer<typeof lookupsLeft>
+/** Web lookups left for the caller (roma_search_remaining): advice for the intake, read before the form is filled in. Shared with the phone. */
+export const lookupsLeft = romaLookupsLeftSchema
+export type LookupsLeft = RomaLookupsLeft
 
 /** The most lookups a plan of this kind sends (run.ts): a trip's 8 (6 cost lines, airlines, hotels); a bike or car's 2; a house's none. */
 export function lookupsNeeded(draft: PlanRequest): number {
