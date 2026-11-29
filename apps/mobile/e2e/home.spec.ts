@@ -303,7 +303,8 @@ test("avatar menu: Accounts, Recurring and Settings open, coming soon items say 
 
   await menu();
   await page.getByRole("button", { name: /^Investments/ }).click();
-  await expect(page.getByText("Investments is coming in a later update.")).toBeVisible();
+  await expect(page.getByTestId("investments-screen")).toBeVisible();
+  await page.goBack();
   await menu();
   await page.getByRole("button", { name: /^Reports/ }).click();
   await expect(page.getByText("Reports is coming in a later update.")).toBeVisible();

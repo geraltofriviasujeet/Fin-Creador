@@ -41,6 +41,7 @@ export default function AppLayout() {
       <Stack.Screen name="goals" options={{ title: "Goals" }} />
       <Stack.Screen name="loans" options={{ title: "Loans & dues" }} />
       <Stack.Screen name="loan" options={{ title: "Loan" }} />
+      <Stack.Screen name="investments" options={{ title: "Investments" }} />
       <Stack.Screen name="add" options={ADD} />
       <Stack.Screen name="sheets/entry" options={SHEET} />
       <Stack.Screen name="sheets/recurring-rule" options={SHEET} />
@@ -59,6 +60,8 @@ export default function AppLayout() {
       <Stack.Screen name="sheets/card" options={SHEET} />
       <Stack.Screen name="sheets/borrowing" options={SHEET} />
       <Stack.Screen name="sheets/statutory" options={SHEET} />
+      <Stack.Screen name="sheets/holding" options={SHEET} />
+      <Stack.Screen name="sheets/deposit" options={SHEET} />
     </Stack>
     </TransactionsProvider>
     </IncomeDataProvider>

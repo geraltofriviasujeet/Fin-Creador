@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { type DueRecord, type LoanRecord, type LoansData, LOAN_BADGE_LABEL, buildLoansView, reminderText } from "./view"
+import { type DueRecord, type LoanRecord, type LoansData, LOAN_BADGE_LABEL, buildLoansView, emisPaid, reminderText } from "./view"
 
 const TODAY = "2026-10-27"
 
@@ -86,10 +86,12 @@ describe("buildLoansView", () => {
   })
 
   it("is Paid this month only for this month's EMI, including one said paid when the loan was added", () => {
-    // Today 27 Oct. The October EMI was paid before tracking (not in the EMIs paid count).
+    // Today 27 Oct. The October EMI was paid before tracking.
     const added = buildLoansView(data({ dueItems: [emi(1, "2026-10-05", { status: "before_tracking" }), ITEMS[1]!, ITEMS[2]!] })).loans[0]!
     expect(added.badge).toBe("paid")
     expect(LOAN_BADGE_LABEL[added.badge]).toBe("Paid this month")
+    // It counts in the EMIs paid bar too, so the bar never contradicts "Paid this month".
+    expect(emisPaid(added)).toEqual({ paid: 1, total: 3 })
     // Nothing due or paid in October (the last EMI was in September): not "Paid".
     const gap = buildLoansView(data({ dueItems: [emi(1, "2026-09-05", { status: "before_tracking" }), ITEMS[1]!, ITEMS[2]!] })).loans[0]!
     expect(gap.badge).toBe("not_due_yet")

@@ -126,6 +126,10 @@ jobs:
           eval "$(supabase status -o env | grep -E '^DB_URL=')"
           echo "E2E_DB_URL=${DB_URL}" >> "$GITHUB_ENV"
 
+      # Fictional funds and shares for the Investments E2E (13c PR 6), as the web E2E loads them.
+      - name: Load E2E instruments
+        run: psql "$E2E_DB_URL" -f apps/web/e2e/fixtures/instruments.sql
+
       - name: Export the app for web (development build)
         run: npm run preview:web -w @fin-creador/mobile
         env:
