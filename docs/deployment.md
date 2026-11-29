@@ -263,6 +263,16 @@ unavailable) on a database without it. Order: CI green on PR 1, apply to dev, te
 prod (section 4), apply to prod, then merge PR 1 and later PR 2. Run `npm run db:types` after
 applying to dev: the types for this table were written by hand in the generated format.
 
+## 4f. Money lent (before 13c PR 4)
+
+Migration `20261129120000_money_lent.sql` (account kind `lent`, tables `lendings` and
+`lending_events`, view `lending_progress`, eight functions, the "Money not returned" system
+category) comes in the Money lent DB PR. Nothing reads it until the web PR, but **apply it to
+prod before the web PR is merged**: from then on the Loans & Liabilities page, the bell and
+Overview read `lending_progress`. Order: CI green on the DB PR, back up dev, apply to dev, test,
+back up prod (section 4), apply to prod, then merge. Run `npm run db:types` after applying to
+dev: the types for these tables and functions were written by hand in the generated format.
+
 ## 5. Upgrade before any commercial launch
 
 Do all of these before payments, paying customers or a public launch, and only once the

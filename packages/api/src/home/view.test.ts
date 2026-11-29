@@ -347,3 +347,20 @@ describe("buildHome: spending and the daily spend limit", () => {
     expect(buildHome({ ...example1(), spendLimit: week({ currency: "USD" }) }).limit).toBeNull()
   })
 })
+
+// Money lent (migration 20261129120000): a lent account holds what someone owes you. Loaders
+// never pass one in (they filter money kinds), and even if one slipped through, Home must not
+// count it. Demo: Rahul owes ₹5,000.
+describe("buildHome: a lent account never counts as money", () => {
+  it("leaves Safe to spend, Your money and Total available as they are", () => {
+    const plain = buildHome(example1())
+    const withLent = example1()
+    const rahul = account("rahul-lent", { kind: "lent" as never, bankType: null, label: "Rahul", openingBalanceDate: "1970-01-01", inflowMinor: R(5_000) })
+    withLent.context = { ...withLent.context, accounts: [...withLent.context.accounts, rahul] }
+    const home = buildHome(withLent)
+    expect(home.safe.moneyLeftMinor).toBe(plain.safe.moneyLeftMinor)
+    expect(home.safe.dailyMinor).toBe(plain.safe.dailyMinor)
+    expect(home.money.totalMinor).toBe(plain.money.totalMinor)
+    expect(home.money.accounts.map((a) => a.id)).not.toContain("rahul-lent")
+  })
+})
