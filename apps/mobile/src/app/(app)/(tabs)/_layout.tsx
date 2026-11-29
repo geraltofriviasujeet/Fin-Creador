@@ -1,6 +1,5 @@
 import { Tabs, useRouter } from "expo-router";
 import type { ComponentProps } from "react";
-import { AppHeader } from "@/components/app-header";
 import { TabBar } from "@/components/ds";
 import { ADD_ENTRY, TAB_ROUTES, tabForRoute } from "@/navigation";
 import { colors } from "@/theme";
@@ -25,11 +24,11 @@ export default function TabsLayout() {
     />
   );
   return (
-    <Tabs tabBar={renderTabBar} screenOptions={{ header: () => <AppHeader />, sceneStyle: { backgroundColor: colors.canvas } }}>
-      {/* Home, Activity and Plan draw their own headers (Home: avatar menu, greeting, bell; Activity: Search and Import UPI; Plan: bell and Settings). */}
-      <Tabs.Screen name="index" options={{ title: "Home", headerShown: false }} />
-      <Tabs.Screen name="activity" options={{ title: "Activity", headerShown: false }} />
-      <Tabs.Screen name="plan" options={{ title: "Plan", headerShown: false }} />
+    <Tabs tabBar={renderTabBar} screenOptions={{ headerShown: false, sceneStyle: { backgroundColor: colors.canvas } }}>
+      {/* Every tab draws its own header (Home: avatar menu, greeting, bell; Activity: Search and Import UPI; Plan and Roma: bell and Settings). */}
+      <Tabs.Screen name="index" options={{ title: "Home" }} />
+      <Tabs.Screen name="activity" options={{ title: "Activity" }} />
+      <Tabs.Screen name="plan" options={{ title: "Plan" }} />
       <Tabs.Screen name="roma" options={{ title: "Roma" }} />
     </Tabs>
   );

@@ -1,6 +1,7 @@
 import { type DateRange, currencyMinorDigits } from "@fin-creador/domain"
 import { type ChatHistory, NO_HISTORY } from "./history"
 import { allowedNumbers, checkAnswer, checkSubjects, literalStrings, normalizeNumber, saidNumbers } from "./output"
+import { readableAnswer } from "@fin-creador/api"
 import { figureId, fillPlaceholders, formatFigure, webAmounts, withoutPlaceholders } from "./placeholders"
 import { type Citation, NOT_ADVICE, NO_PRODUCT_PICKS, knowledgeAnswer } from "./knowledge/citations"
 import { isProductPick } from "./knowledge/picks"
@@ -249,7 +250,7 @@ export async function runChat({
         descriptionsSent: found.descriptionsSent,
       })
     }
-    const stated = whatIfAnswer(withVerdict(filled.text, found.checks), found.checks)
+    const stated = whatIfAnswer(withVerdict(readableAnswer(filled.text), found.checks), found.checks)
     const answer = pick ? `${NO_PRODUCT_PICKS}\n\n${stated}` : stated
     // A tax estimate always ends with the not-advice line, cited or not (once).
     const tail = [known.tail, found.tax && known.tail !== NOT_ADVICE ? NOT_ADVICE : null].filter(Boolean).join("\n\n")

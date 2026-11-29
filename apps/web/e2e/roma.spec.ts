@@ -54,8 +54,8 @@ test("turn Roma on, ask what I spent this month, find entries, allow description
   await box.press("Enter")
 
   const answers = page.getByRole("list", { name: "Roma's answers" })
-  await expect(answers.getByText(/^You spent ₹1,634\.50 from \d{4}-\d{2}-01 to \d{4}-\d{2}-\d{2}, across 2 expenses\./)).toBeVisible()
-  await expect(answers.getByText(/^From your records · \d{4}-\d{2}-01 to \d{4}-\d{2}-\d{2}$/)).toBeVisible()
+  await expect(answers.getByText(/^You spent ₹1,634\.50 from 1 [A-Z][a-z]{2}(?: to \d{1,2} [A-Z][a-z]{2})? \d{4}, across 2 expenses\./)).toBeVisible()
+  await expect(answers.getByText(/^From your records · 1 [A-Z][a-z]{2}(?: to \d{1,2} [A-Z][a-z]{2})? \d{4}$/)).toBeVisible()
   await expect(answers.getByText("From your records", { exact: true })).toBeVisible()
   await expect(answers.getByText("From the knowledge base", { exact: true })).toHaveCount(0)
   // The figures are a table, with where they came from and the period under it.
@@ -73,14 +73,14 @@ test("turn Roma on, ask what I spent this month, find entries, allow description
   // Search (10.2): descriptions stay out until she is allowed to send them, asked once in Roma.
   await box.fill("Find my entries this month")
   await box.press("Enter")
-  await expect(answers.getByText(/^I found 2 entries\. The newest is ₹400 on \d{4}-\d{2}-\d{2}\./)).toBeVisible()
+  await expect(answers.getByText(/^I found 2 entries\. The newest is ₹400 on \d{1,2} [A-Z][a-z]{2} \d{4}\./)).toBeVisible()
   await expect(answers.getByText(/Roma left out the descriptions of these entries\./)).toBeVisible()
   await answers.getByRole("button", { name: "Allow descriptions" }).click()
   await expect(answers.getByRole("status").getByText(/^Descriptions allowed\./)).toBeVisible()
   await box.fill("Find my entries this month")
   await box.press("Enter")
   // Sent cleaned: the long number in the note never leaves the app.
-  await expect(answers.getByText(/^I found 2 entries\. The newest is ₹400 for Auto to office, ride on \d{4}-\d{2}-\d{2}\./)).toBeVisible()
+  await expect(answers.getByText(/^I found 2 entries\. The newest is ₹400 for Auto to office, ride on \d{1,2} [A-Z][a-z]{2} \d{4}\./)).toBeVisible()
   await expect(page.getByText("98765432")).toHaveCount(0)
   await expect(answers.getByRole("button", { name: "Allow descriptions" })).toHaveCount(0)
 
@@ -147,7 +147,7 @@ test("conversations: follow up, reopen, start a new one, delete one, delete all 
   await page.reload()
   await expect(answers.getByRole("listitem")).toHaveCount(2)
   await expect(answers.getByRole("listitem").first()).toContainText("And what did I spend last month?")
-  await expect(answers.getByText(/^Answered on \d{4}-\d{2}-\d{2}\. Ask again for today’s figures\.$/).first()).toBeVisible()
+  await expect(answers.getByText(/^Answered on \d{1,2} [A-Z][a-z]{2} \d{4}\. Ask again for today’s figures\.$/).first()).toBeVisible()
 
   // A new conversation, then a third question: two in the list.
   await history.getByRole("button", { name: "New conversation" }).click()
@@ -155,7 +155,7 @@ test("conversations: follow up, reopen, start a new one, delete one, delete all 
   await expect(page.getByText(/^Good (morning|afternoon|evening), Kabir\.$/)).toBeVisible()
   await box.fill("Find my entries this month")
   await box.press("Enter")
-  await expect(answers.getByText(/^I found 1 entries\./)).toBeVisible()
+  await expect(answers.getByText(/^I found 1 entry\./)).toBeVisible()
   await expect(history.getByRole("link")).toHaveCount(2)
 
   // Open the first one from the list, then delete it (asked once more first).

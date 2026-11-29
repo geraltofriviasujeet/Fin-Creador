@@ -25,7 +25,7 @@ describe("Roma's chat loop", () => {
     const run = await runChat({ provider: mockProvider(), tools, context, question: "What did I spend last month?" })
     expect(run.result).toMatchObject({
       kind: "answer",
-      text: "You spent ₹12,345.50 from 2026-10-01 to 2026-10-31, across 17 expenses. (Test answer.)",
+      text: "You spent ₹12,345.50 from 1 Oct to 31 Oct 2026, across 17 expenses. (Test answer.)",
       periods: [{ start: "2026-10-01", end: "2026-10-31" }],
     })
     expect(run.calls).toBe(2)
@@ -150,7 +150,7 @@ describe("Roma's chat loop", () => {
       context,
       question: "When did I last order food?",
     })
-    expect(run.result).toMatchObject({ kind: "answer", text: "You paid ₹450 on 2026-10-17.", descriptionsWithheld: true })
+    expect(run.result).toMatchObject({ kind: "answer", text: "You paid ₹450 on 17 Oct 2026.", descriptionsWithheld: true })
   })
 
   describe("with conversation history (10.3)", () => {

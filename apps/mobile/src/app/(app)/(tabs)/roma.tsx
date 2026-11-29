@@ -2,26 +2,31 @@ import { ROMA_DATA_NOTICE } from "@fin-creador/api";
 import { MAX_QUESTION_CHARS, type RomaChatAnswer, type RomaStatus } from "@fin-creador/schemas";
 import { useFocusEffect } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
-import { ArrowUp, CloudOff, MessageSquarePlus, Sparkles } from "lucide-react-native";
+import type { RomaConversationSummary } from "@fin-creador/api";
+import { ArrowUp, CloudOff, History, MessageSquarePlus, Sparkles } from "lucide-react-native";
 import { type ReactNode, useCallback, useRef, useState } from "react";
 import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, type ScrollViewInstance, StyleSheet, Text, TextInput, View } from "react-native";
 import { Button, Chip, EmptyState, OfflineBanner, RAISED_ADD_OVERLAP } from "@/components/ds";
 import { FormMessage } from "@/components/form-message";
 import { QuestionBubble, RomaAnswer, RomaMark } from "@/components/roma/answer";
+import { RomaHistorySheet } from "@/components/roma/history-sheet";
 import { BellAndSettings, HeaderIconButton, TabHeader } from "@/components/tab-header";
 import { signOut } from "@/lib/auth-actions";
 import { askRoma, readRomaStatus } from "@/lib/roma-client";
 import { romaDeps, romaWebUrl } from "@/lib/roma-data";
+import { openRomaConversation } from "@/lib/roma-history";
 import { type RomaProblem, lookupsText, problemFor, romaFollowUps } from "@/lib/roma-text";
 import { dsText, fontFamily, mobile, spacing } from "@/theme";
 
 // Roma on the phone (Sprint 13d PR 3; design-spec §5 Roma). The header is Activity's and Plan's
-// (title, bell, Settings), with New chat once there is one. Each visit reads GET /api/ai/status
+// (title, bell, Settings; no app top bar), with History, and New chat once there is one. Each visit reads GET /api/ai/status
 // (the person's opt-in, the server's switch, web lookups left); off, the tab explains Roma and
 // where to turn her on. On, one question at a time goes to POST /api/ai/chat with the session's
 // bearer token (lib/roma-client.ts: one session refresh on a 401, 65 s timeout). Answers show
 // the verdict first, the working table, tags and follow-up chips; every failure keeps the
-// question in the box. Offline, Send is off and the tab says so. History is 13d PR 4.
+// question in the box. Offline, Send is off and the tab says so. History (13d PR 4) lists past
+// conversations from Supabase (RLS); opening one shows its questions and answers' text, and a
+// new question continues it. The chat keeps the newest answer and the chips above the composer.
 
 type Turn = { id: string; question: string; answer: RomaChatAnswer };
 
@@ -42,8 +47,17 @@ export default function RomaScreen() {
   const [pending, setPending] = useState(false);
   const [problem, setProblem] = useState<RomaProblem | null>(null);
   const [offline, setOffline] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [opening, setOpening] = useState(false);
   const scroll = useRef<ScrollViewInstance>(null);
   const busy = useRef(false);
+  // Keep the end of the chat in view after a question, an answer or an opened conversation, until
+  // the person scrolls; the scroll follows the content's size, so the chips are measured first.
+  const followEnd = useRef(false);
+  const toEnd = useCallback(() => {
+    followEnd.current = true;
+    requestAnimationFrame(() => scroll.current?.scrollToEnd({ animated: true }));
+  }, []);
 
   const readStatus = useCallback(async () => {
     const outcome = await readRomaStatus(romaDeps());
@@ -75,13 +89,14 @@ export default function RomaScreen() {
     setPending(true);
     setProblem(null);
     setQuestion(q);
+    toEnd();
     try {
       const outcome = await askRoma({ question: q, conversationId }, romaDeps());
       if (outcome.kind === "answer") {
         setTurns((t) => [...t, { id: `t${++turnSeq}`, question: q, answer: outcome.answer }]);
         setQuestion("");
         if (outcome.answer.saved && outcome.answer.conversationId) setConversationId(outcome.answer.conversationId);
-        requestAnimationFrame(() => scroll.current?.scrollToEnd({ animated: true }));
+        toEnd();
         return;
       }
       if (outcome.kind === "offline") setOffline(true);
@@ -103,9 +118,37 @@ export default function RomaScreen() {
     setProblem(null);
   }
 
+  async function openConversation(c: RomaConversationSummary) {
+    setHistoryOpen(false);
+    if (busy.current) return;
+    busy.current = true;
+    setOpening(true);
+    setProblem(null);
+    try {
+      const stored = await openRomaConversation(c.id);
+      if (stored === "error") return setProblem({ tone: "error", message: "We couldn't open that conversation. Check your connection and try again." });
+      if (stored === null) return setProblem({ tone: "info", message: "That conversation was deleted." });
+      setTurns(stored.map((t) => ({ id: t.id, question: t.question, answer: t.answer })));
+      setConversationId(c.id);
+      setQuestion("");
+      toEnd();
+    } finally {
+      busy.current = false;
+      setOpening(false);
+    }
+  }
+
+  function deleted(id: string | null) {
+    // The open conversation is gone: a new question starts a new one.
+    if (id === null || id === conversationId) startNew();
+  }
+
+  const chatReady = load.kind === "ok" && load.status.enabled && load.status.available;
+
   const header = (
     <TabHeader title="Roma">
-      {turns.length > 0 && load.kind === "ok" ? <HeaderIconButton icon={MessageSquarePlus} label="New chat" onPress={startNew} /> : null}
+      {turns.length > 0 && chatReady ? <HeaderIconButton icon={MessageSquarePlus} label="New chat" onPress={startNew} /> : null}
+      {chatReady ? <HeaderIconButton icon={History} label="History" onPress={() => setHistoryOpen(true)} /> : null}
       <BellAndSettings />
     </TabHeader>
   );
@@ -150,8 +193,26 @@ export default function RomaScreen() {
     const canSend = !pending && !offline && question.trim() !== "";
     body = (
       <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === "ios" ? "padding" : undefined}>
-        <ScrollView ref={scroll} style={styles.flex} contentContainerStyle={styles.chat} keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive">
-          {turns.length === 0 ? (
+        <ScrollView
+          ref={scroll}
+          style={styles.flex}
+          contentContainerStyle={styles.chat}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="interactive"
+          onContentSizeChange={() => {
+            if (followEnd.current) scroll.current?.scrollToEnd({ animated: true });
+          }}
+          onScrollBeginDrag={() => {
+            followEnd.current = false;
+          }}
+          testID="roma-chat"
+        >
+          {opening ? (
+            <View style={styles.thinking} accessibilityLiveRegion="polite">
+              <ActivityIndicator color={mobile.colors.ink} />
+              <Text style={dsText.body}>Opening the conversation…</Text>
+            </View>
+          ) : turns.length === 0 ? (
             <View style={styles.opening}>
               <RomaMark size={44} />
               <Text style={dsText.cardTitle}>I’m Roma, your Intelligent Finance Analyst. What do you want to know?</Text>
@@ -235,6 +296,7 @@ export default function RomaScreen() {
       {header}
       <Text style={[dsText.caption, styles.subtitle]}>Your Intelligent Finance Agent</Text>
       {body}
+      {chatReady && historyOpen ? <RomaHistorySheet onClose={() => setHistoryOpen(false)} onOpen={(c) => void openConversation(c)} onDeleted={deleted} /> : null}
     </View>
   );
 }
@@ -286,7 +348,8 @@ const styles = StyleSheet.create({
   centerScroll: { flexGrow: 1, justifyContent: "center", padding: spacing[4], paddingBottom: RAISED_ADD_OVERLAP + spacing[6] },
   inner: { width: "100%", maxWidth: 560, alignSelf: "center" },
   offCard: { gap: spacing[3], backgroundColor: mobile.colors.surface, borderRadius: mobile.radius.card, borderWidth: 1, borderColor: mobile.colors.line, padding: spacing[5] },
-  chat: { flexGrow: 1, padding: spacing[4], gap: spacing[4], maxWidth: 560, width: "100%", alignSelf: "center" },
+  // Room under the chips, so the last line never sits against the composer.
+  chat: { flexGrow: 1, padding: spacing[4], paddingBottom: spacing[6], gap: spacing[4], maxWidth: 560, width: "100%", alignSelf: "center" },
   opening: { gap: spacing[3], paddingTop: spacing[4] },
   turns: { gap: spacing[5] },
   turn: { gap: spacing[3] },

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import type { UserClient } from "../income/client"
-import { deleteAllRomaConversations, deleteRomaConversation, loadRomaConversations, loadRomaLookupsLeft } from "./history"
+import { deleteAllRomaConversations, deleteRomaConversation, loadRomaConversationTurns, loadRomaConversations, loadRomaLookupsLeft } from "./history"
 
 const USER = "11111111-1111-4111-8111-111111111111"
 const C1 = "c1000000-0000-4000-8000-000000000001"
@@ -20,6 +20,7 @@ function fakeClient(o: { signedIn?: boolean; answer?: (call: Call) => Answer; rp
       select: () => builder,
       delete: () => ((call.op = "delete"), builder),
       order: () => builder,
+      maybeSingle: () => builder,
       limit: (n: number) => (call.filters.push(["limit", n]), builder),
       not: (column: string) => (call.filters.push([`not ${column}`, null]), builder),
       in: (column: string, values: unknown) => (call.filters.push([`in ${column}`, values]), builder),
@@ -108,5 +109,43 @@ describe("loadRomaLookupsLeft", () => {
     expect(await loadRomaLookupsLeft(fakeClient({ rpc: { data: null, error: { code: "x", message: "x" } } }).client)).toBeNull()
     expect(await loadRomaLookupsLeft(fakeClient({ rpc: { data: [{ outcome: "weird", credits: -1, limited_by: null }], error: null } }).client)).toBeNull()
     expect(await loadRomaLookupsLeft(fakeClient({ signedIn: false }).client)).toBeNull()
+  })
+})
+
+describe("loadRomaConversationTurns", () => {
+  const rows = [
+    { id: "m1", question: "What did I spend this month?", answer: "You spent ₹400 from 2026-11-01 to 2026-11-29, across 1 expenses.", periods: ["[2026-11-01,2026-11-30)"], tools: ["spending_summary"] },
+    { id: "m2", question: "What is a PPF?", answer: "A PPF is a savings scheme.", periods: [], tools: ["knowledge_search"] },
+  ]
+
+  it("reads the caller's turns oldest first, in readable words, with periods and basis", async () => {
+    const { client, calls } = fakeClient({ answer: (c) => ({ data: c.table === "ai_conversations" ? { id: C1 } : rows, error: null }) })
+    const turns = await loadRomaConversationTurns(client, C1)
+    expect(turns).not.toBe("error")
+    expect(turns).toEqual([
+      {
+        id: "m1",
+        question: "What did I spend this month?",
+        answer: expect.objectContaining({
+          answer: "You spent ₹400 from 1 Nov to 29 Nov 2026, across 1 expense.",
+          periods: [{ from: "2026-11-01", to: "2026-11-29" }],
+          basis: { records: true, knowledge: false, calculated: false },
+          conversationId: C1,
+          saved: true,
+        }),
+      },
+      { id: "m2", question: "What is a PPF?", answer: expect.objectContaining({ periods: [], basis: { records: false, knowledge: true, calculated: false } }) },
+    ])
+    expect(calls.find((c) => c.table === "ai_messages")?.filters).toContainEqual(["conversation_id", C1])
+  })
+
+  it("is null for a conversation that isn't the caller's (or a bad id), and \"error\" when unreadable", async () => {
+    const none = fakeClient({ answer: (c) => ({ data: c.table === "ai_conversations" ? null : [], error: null }) })
+    expect(await loadRomaConversationTurns(none.client, C2)).toBeNull()
+    const bad = fakeClient()
+    expect(await loadRomaConversationTurns(bad.client, "not-a-uuid")).toBeNull()
+    expect(bad.calls).toHaveLength(0)
+    const broken = fakeClient({ answer: () => ({ data: null, error: { code: "500", message: "down" } }) })
+    expect(await loadRomaConversationTurns(broken.client, C1)).toBe("error")
   })
 })
