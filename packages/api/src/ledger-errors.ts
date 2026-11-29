@@ -56,6 +56,8 @@ const BY_CODE: Record<string, LedgerMessage> = {
   FC065: { message: "A transfer's other account opens after the transfer. Leave it out, or move that account's opening date first." },
   FC066: { message: "Opening dates move only through the statement import." },
   FC067: { message: "The account's balance would have changed, so nothing was saved. Please try again." },
+  // An entry posted by Money lent, changed from anywhere else (Activity, a refund, a recurring item).
+  FC068: { message: "This changes only from Money lent on Loans & Liabilities." },
 }
 
 /** `dateField` names the date input on the current form (occurredOn or openingBalanceDate). */

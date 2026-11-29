@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { AccountKind, LiabilityKind } from "./holdings";
+import type { AccountKind, AccountWithActivity, LiabilityKind } from "./holdings";
 import { summarizeHoldings } from "./holdings";
 import { type NetWorthAccount, type NetWorthInput, netWorth } from "./net-worth";
 
@@ -77,7 +77,7 @@ describe("netWorth", () => {
     const accounts = [acct("a", "bank", 1_000_00), acct("b", "cash", -200_00), acct("c", "other", 50_00), acct("usd", "bank", 9_00, { currency: "USD" }), acct("old", "bank", 7_00, { archived: true }), acct("card", "card", -400_00)];
     const r = netWorth(input({ accounts: { accounts, pendingCapitalised: [] } }));
     const holdings = summarizeHoldings(
-      accounts.map((a) => ({ ...a, bankType: null, openingBalanceMinor: a.balanceMinor, openingBalanceDate: TODAY, inflowMinor: 0, outflowMinor: 0 })),
+      accounts.map((a) => ({ ...a, kind: a.kind as AccountWithActivity["kind"], bankType: null, openingBalanceMinor: a.balanceMinor, openingBalanceDate: TODAY, inflowMinor: 0, outflowMinor: 0 })),
       "INR",
     );
     expect(line(r, "available")?.amountMinor).toBe(holdings.totalAvailableMinor);

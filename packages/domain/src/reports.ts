@@ -15,7 +15,7 @@
 import { type CategorySpend, topCategories } from "./dashboard";
 import { type DateRange, type IsoDate, monthRange, parseIsoDate } from "./dates";
 import { type FixedDeposit, fdValueOn } from "./fixed-deposits";
-import type { AccountKind, LiabilityKind } from "./holdings";
+import type { AccountKind, LentKind, LiabilityKind } from "./holdings";
 import { savingsRateBasisPoints } from "./ledger";
 import { addMinor } from "./money";
 import { type NetWorth, netWorth } from "./net-worth";
@@ -114,7 +114,8 @@ export function cashFlowReport(months: readonly MonthCashFlow[], today: IsoDate)
 
 export interface SeriesAccount {
   id: string;
-  kind: AccountKind | LiabilityKind;
+  /** A lent account adds to "Owed to you" while something is owed (migration 20261129120000). */
+  kind: AccountKind | LiabilityKind | LentKind;
   name: string;
   currency: string;
 }

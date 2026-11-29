@@ -262,6 +262,20 @@ describe("search_transactions", () => {
     expect(passes("On 2026-10-11 you paid ₹450.01 at Swiggy.", out)).toBe(true)
   })
 
+  it("never names a person money was lent to, nor sends Money lent's own notes", async () => {
+    const lentTables = { ...tables, accounts: [...tables.accounts, { id: "lent-1", kind: "lent", name: "Rahul" }] }
+    const lend = { ...entry(1, "Lent · Rahul"), type: "transfer", category_id: null, counter_account_id: "lent-1" }
+    const back = { ...entry(2, "Received back · Rahul"), type: "transfer", category_id: null, account_id: "lent-1", counter_account_id: "acc-1" }
+    const out = await searchTransactionsTool.run(ctx(fakeClient({ list_transactions: [lend, back, entry(3, "Swiggy")] }, lentTables), true), { period: "last_month" })
+    const rows = out.data.entries as { account: string; to_account: string | null; description: string | null }[]
+    expect(rows.map((r) => [r.account, r.to_account, r.description])).toEqual([
+      ["HDFC Savings", null, "Swiggy"],
+      ["Money lent", "HDFC Savings", null],
+      ["HDFC Savings", "Money lent", null],
+    ])
+    expect(JSON.stringify(out)).not.toContain("Rahul")
+  })
+
   it("leaves descriptions out until the person agrees, and says so", async () => {
     const out = await searchTransactionsTool.run(ctx(fakeClient({ list_transactions: [entry(1, "Swiggy"), entry(2, null)] }, tables)), { period: "last_month" })
     expect((out.data.entries as { description: unknown }[]).map((e) => e.description)).toEqual([null, null])

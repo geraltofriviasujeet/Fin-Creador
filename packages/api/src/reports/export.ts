@@ -1,4 +1,4 @@
-import { type CsvCell, type IsoDate, currencyMinorDigits, csvText, isIsoDate, minorUnitsToDecimalString, toCsv } from "@fin-creador/domain"
+import { type CsvCell, type IsoDate, currencyMinorDigits, csvText, isIsoDate, isLentKind, minorUnitsToDecimalString, toCsv } from "@fin-creador/domain"
 import { z } from "zod"
 import { type UserClient, userToday } from "../income/client"
 import { paymentModeLabel } from "../transactions/format"
@@ -87,7 +87,7 @@ export async function exportTransactionsCsv(supabase: UserClient, raw: Record<st
   const day = await userToday(supabase)
   if (!day.ok) return day.reason === "unauthenticated" ? { ok: false, status: 401, message: EXPORT_MESSAGES.signedOut } : { ok: false, status: 503, message: EXPORT_MESSAGES.unavailable }
 
-  const [accounts, categories] = await Promise.all([supabase.from("accounts").select("id, name"), supabase.from("categories").select("id, name")])
+  const [accounts, categories] = await Promise.all([supabase.from("accounts").select("id, kind, name"), supabase.from("categories").select("id, name")])
   if (accounts.error || categories.error) return { ok: false, status: 503, message: EXPORT_MESSAGES.unavailable }
 
   const rows: Row[] = []
@@ -116,7 +116,8 @@ export async function exportTransactionsCsv(supabase: UserClient, raw: Record<st
     for (const r of data) if (r.replaces_id) replaced.add(r.replaces_id)
   }
 
-  const accountName = new Map(accounts.data.map((a) => [a.id, a.name]))
+  // A money-lent account is the person, never an account of yours: "Rahul (lent)", as in Activity.
+  const accountName = new Map(accounts.data.map((a) => [a.id, isLentKind(a.kind) ? `${a.name} (lent)` : a.name]))
   const categoryName = new Map(categories.data.map((c) => [c.id, c.name]))
   const lines: CsvCell[][] = rows
     .filter((r) => !replaced.has(r.id))

@@ -1,4 +1,16 @@
-import { type AccountKind, type IsoDate, type LiabilityKind, type NetWorthAccounts, type NetWorthInput, type NetWorthInvestments, type NetWorthDue, isLiabilityKind, isMoneyAccountKind } from "@fin-creador/domain"
+import {
+  type AccountKind,
+  type IsoDate,
+  type LentKind,
+  type LiabilityKind,
+  type NetWorthAccounts,
+  type NetWorthInput,
+  type NetWorthInvestments,
+  type NetWorthDue,
+  isLentKind,
+  isLiabilityKind,
+  isMoneyAccountKind,
+} from "@fin-creador/domain"
 import { type UserClient, userToday } from "../income/client"
 import { buildInvestmentsView } from "../investments/view"
 import { loadInvestmentsData } from "../investments/load"
@@ -34,11 +46,12 @@ async function loadAccountsPart(supabase: UserClient): Promise<NetWorthAccounts 
   const byId = new Map(sums.data.map((b) => [b.account_id, b]))
   return {
     accounts: accounts.data.flatMap((a) =>
-      isMoneyAccountKind(a.kind) || isLiabilityKind(a.kind)
+      // Lent accounts too: what they hold is "Owed to you" (money lent, still owed).
+      isMoneyAccountKind(a.kind) || isLiabilityKind(a.kind) || isLentKind(a.kind)
         ? [
             {
               id: a.id,
-              kind: a.kind as AccountKind | LiabilityKind,
+              kind: a.kind as AccountKind | LiabilityKind | LentKind,
               name: a.name,
               currency: a.currency,
               balanceMinor: a.opening_balance_minor + (byId.get(a.id)?.inflow_minor ?? 0) - (byId.get(a.id)?.outflow_minor ?? 0),

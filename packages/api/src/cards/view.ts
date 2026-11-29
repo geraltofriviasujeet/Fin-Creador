@@ -1,3 +1,5 @@
+import type { Lending } from "../lending/load"
+import { lendingReminders } from "../lending/view"
 import {
   type BorrowingReturnPlan,
   type CardBillState,
@@ -228,7 +230,7 @@ export type ShortTermView = {
 /** One reminder line for Due soon and the bell: a loan EMI, a card bill, a borrowing or a statement to add. */
 export type ReminderEntry = {
   id: string
-  source: "loan" | "card" | "borrowing" | "statutory"
+  source: "loan" | "card" | "borrowing" | "statutory" | "lent"
   name: string
   label: string
   dueDate: IsoDate | null
@@ -244,6 +246,8 @@ export type ReminderEntry = {
   billId: string | null
   borrowingId: string | null
   statutoryDueId: string | null
+  /** Money lent (due back): the lending to record money received on. */
+  lendingId?: string | null
 }
 
 export const CARD_BADGE_LABEL: Record<Exclude<CardBadge, "part_paid">, string> = {
@@ -458,6 +462,7 @@ export function buildReminders(
   view: ShortTermView | null,
   today: IsoDate,
   statutory: StatutoryView | null = null,
+  lendings: readonly Lending[] = [],
 ): ReminderEntry[] {
   const out: ReminderEntry[] = loanReminders.map(({ item, reason, daysOverdue }) => ({
     id: item.id,
@@ -566,6 +571,29 @@ export function buildReminders(
         statutoryDueId: d.due.id,
       })
     }
+  }
+  // Money lent: due back today or tomorrow, or overdue. Money coming in, labelled as such.
+  for (const r of lendingReminders(lendings, today)) {
+    const l = r.item.lending
+    out.push({
+      id: r.item.id,
+      source: "lent",
+      name: l.person,
+      label: "Money lent",
+      dueDate: r.item.dueDate,
+      plannedOn: null,
+      plannedAccountName: null,
+      amountMinor: l.owedMinor,
+      currency: l.currency,
+      reason: r.reason,
+      daysOverdue: r.daysOverdue,
+      loanItem: null,
+      cardId: null,
+      billId: null,
+      borrowingId: null,
+      statutoryDueId: null,
+      lendingId: l.id,
+    })
   }
   return out.sort(
     (a, b) => RANK.indexOf(a.reason) - RANK.indexOf(b.reason) || (a.dueDate ?? "9999-12-31").localeCompare(b.dueDate ?? "9999-12-31") || a.id.localeCompare(b.id),

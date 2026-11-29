@@ -9,6 +9,10 @@ import { Badge } from "@/components/ui/badge"
 
 export const LOANS_PATH = "/loans-liabilities"
 
+/** The Money lent box's id on Loans & Liabilities (links from Coming up and Activity). */
+export const MONEY_LENT_ID = "money-lent"
+export const MONEY_LENT_HREF = `${LOANS_PATH}#${MONEY_LENT_ID}`
+
 export const LOANS_HEADER = {
   eyebrow: "Owe",
   title: "Loans & Liabilities",

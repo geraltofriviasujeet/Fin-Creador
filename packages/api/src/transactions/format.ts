@@ -18,6 +18,15 @@ export function accountName(id: string | null, lookup: Lookup): string {
   return a ? `${a.label}${a.archived ? " (archived)" : ""}` : "Unknown account"
 }
 
+/**
+ * An entry posted by Money lent (lending, money back, "won't get it back"): it changes only
+ * from Money lent on Loans & Liabilities (the database refuses other edits, FC068).
+ */
+export function isLentEntry(entry: Pick<LedgerItem, "accountId" | "counterAccountId">, lookup: Lookup): boolean {
+  const lent = (id: string | null) => Boolean(id && lookup.accounts.get(id)?.lent)
+  return lent(entry.accountId) || lent(entry.counterAccountId)
+}
+
 export const paymentModeLabel = (mode: PaymentModeValue | null) => PAYMENT_MODES.find((m) => m.value === mode)?.label ?? null
 
 /** "UPI · Savings ··1234", "Cash", or "Savings ··1234 → Cash". */

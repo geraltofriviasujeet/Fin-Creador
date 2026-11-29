@@ -1,9 +1,10 @@
 import Link from "next/link"
-import { CalendarClock, ChevronRight, CircleAlert, CreditCard, FileText, HandCoins, Info, Landmark, type LucideIcon } from "lucide-react"
+import { ArrowDownLeft, CalendarClock, ChevronRight, CircleAlert, CreditCard, FileText, HandCoins, Info, Landmark, type LucideIcon } from "lucide-react"
 import { type HomeBill, type HomeData, type SpendLimit, UPCOMING_DAYS, billDisplayMinor, heroText, shortWarnings } from "@fin-creador/api"
 import { formatDayMonth, formatMoneyWhole, formatPercentFromBasisPoints } from "@fin-creador/domain"
 import { Badge } from "@/components/ui/badge"
 import { Card, CardDescription, CardTitle } from "@/components/ui/card"
+import { MONEY_LENT_HREF } from "@/components/loans/display"
 import { SpendLimitButton } from "@/components/spend-limit/spend-limit-dialog"
 
 // Safe to spend and Coming up on the web Overview (Sprint 13a PR 5). Every figure and every
@@ -185,6 +186,52 @@ export function ComingUpCard({ home }: { home: HomeData }) {
           {home.comingUpMore} more in the next {UPCOMING_DAYS} days
         </p>
       )}
+      {home.dueBack.length > 0 && <DueBackList home={home} />}
     </Card>
+  )
+}
+
+/** At most this many "Due back" rows; the rest are on Loans & Liabilities. */
+const DUE_BACK_LIMIT = 3
+
+/**
+ * Money lent expected back (decisions log 2026-11-29 "Money lent"): money coming in, so it is
+ * listed under the bills and never subtracted from Safe to spend.
+ */
+function DueBackList({ home }: { home: HomeData }) {
+  const rows = home.dueBack.slice(0, DUE_BACK_LIMIT)
+  const more = home.dueBack.length - rows.length
+  return (
+    <div className="mt-3 border-t border-line pt-3">
+      <p className="px-5 text-xs font-semibold text-muted-foreground md:px-6">Money lent, due back · not counted in Safe to spend</p>
+      <ul aria-label="Money due back" className="mt-1">
+        {rows.map((d) => (
+          <li key={d.lendingId} className="flex items-center gap-3 border-b border-line px-5 py-3 last:border-b-0 md:gap-4 md:px-6">
+            <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-chip-mint text-ink">
+              <ArrowDownLeft aria-hidden="true" className="size-5" />
+            </span>
+            <div className="min-w-0 flex-1">
+              <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-semibold">
+                <span className="truncate">{d.person}</span>
+                {d.overdue ? <Badge tone="negative">Overdue</Badge> : <Badge tone="info">Due back</Badge>}
+              </p>
+              <p className="truncate text-xs text-muted-foreground">{formatDayMonth(d.expectedOn)} · money lent</p>
+            </div>
+            <p className="shrink-0 text-right text-sm font-semibold text-success tabular-nums">
+              <span className="sr-only">Money in, </span>
+              <span aria-hidden="true">+</span>
+              {whole(d.owedMinor, d.currency)}
+            </p>
+          </li>
+        ))}
+      </ul>
+      <Link
+        href={MONEY_LENT_HREF}
+        className="mx-5 mt-2 inline-flex min-h-10 items-center gap-1 text-sm font-semibold text-ink underline-offset-4 hover:underline md:mx-6"
+      >
+        {more > 0 ? `${more} more on Money lent` : "Open Money lent"}
+        <ChevronRight aria-hidden="true" className="size-4" />
+      </Link>
+    </div>
   )
 }

@@ -26,6 +26,7 @@ import {
 import type { GoalsView } from "../goals/view"
 import { type BellReminder, bellReminders } from "../loans/load"
 import type { LoansView } from "../loans/view"
+import { type DueBack, dueBack } from "../lending/view"
 import { type RecurringData, UPCOMING_DAYS } from "../recurring"
 import type { SpendLimit } from "../spend-limit/load"
 import type { LedgerAccount, LedgerCategory, TransactionsContext } from "../transactions/types"
@@ -102,6 +103,11 @@ export type HomeData = {
   comingUp: HomeBill[]
   /** How many more are due in that time than comingUp shows. */
   comingUpMore: number
+  /**
+   * Money lent expected back from now to UPCOMING_DAYS ahead, overdue first (decisions log
+   * 2026-11-29 "Money lent"): shown on Coming up as "Due back" / "Overdue", never subtracted.
+   */
+  dueBack: DueBack[]
   /** This month: spending in the profile currency by category (top HOME_CATEGORY_LIMIT) with budgets. */
   where: { spentMinor: number; categories: HomeCategory[] }
   /** Active money accounts (largest balance first) and Total available. */
@@ -315,6 +321,35 @@ export function homeGoals(goals: GoalsView): SafeToSpendGoal[] {
     .map((g) => ({ id: g.goal.id, name: g.goal.name, monthlySavingMinor: g.plan.monthlyMinor, currency: g.goal.currency, contributions: [] }))
 }
 
+/**
+ * Money lent today from a counted money account (not voided, profile currency): the live
+ * lending entries, transfers into a lent account. Lowers "left today" at once without being
+ * spending; a lending edited today counts once (the replaced entry is voided).
+ */
+export function lentTodayMinor(
+  context: Pick<TransactionsContext, "accounts" | "currency">,
+  lendings: readonly { accountId: string }[],
+  todayEntries: readonly TodayEntry[],
+  today: IsoDate,
+): number {
+  const lent = new Set(lendings.map((l) => l.accountId))
+  const money = new Set(context.accounts.filter((a) => a.kind !== "card" && !a.archived).map((a) => a.id))
+  return addMinor(
+    ...todayEntries
+      .filter(
+        (e) =>
+          e.type === "transfer" &&
+          !e.voided &&
+          e.occurredOn === today &&
+          e.currency === context.currency &&
+          money.has(e.accountId) &&
+          e.counterAccountId !== null &&
+          lent.has(e.counterAccountId),
+      )
+      .map((e) => e.amountMinor),
+  )
+}
+
 export function buildHome(input: HomeInput): HomeData {
   const { context, recurring, loans, goals, todayEntries, now } = input
   const { currency, timeZone } = context
@@ -331,7 +366,12 @@ export function buildHome(input: HomeInput): HomeData {
   const until = candidates.at(-1) ?? upcomingEnd
   const bills = homeBills({ recurring, loans, context, today, until })
 
-  const spentTodayMinor = everydaySpendingMinor(todayEntries, { start: today, end: today }, currency)
+  const lendings = loans.lent?.lendings ?? []
+  // "Won't get it back" is an expense on a lent account: spending in the month's figures, but
+  // never today's spending or the daily limit (it took no money out of an account today).
+  const lentIds = new Set(lendings.map((l) => l.accountId))
+  const everyday = (entries: readonly TodayEntry[]) => entries.filter((e) => !lentIds.has(e.accountId))
+  const spentTodayMinor = everydaySpendingMinor(everyday(todayEntries), { start: today, end: today }, currency)
   const safe = safeToSpend({
     now,
     timeZone,
@@ -341,11 +381,12 @@ export function buildHome(input: HomeInput): HomeData {
     bills,
     goals: homeGoals(goals),
     spentTodayMinor,
+    lentTodayMinor: lentTodayMinor(context, lendings, todayEntries, today),
   })
 
   // A limit saved in another currency is not used (the profile currency changed since).
   const rule = input.spendLimit && input.spendLimit.currency === currency ? input.spendLimit : null
-  const limitToday = rule ? spendLimitToday(rule, [...input.earlierEntries, ...todayEntries], today, currency) : null
+  const limitToday = rule ? spendLimitToday(rule, everyday([...input.earlierEntries, ...todayEntries]), today, currency) : null
   const limit: HomeSpendLimit | null =
     rule && limitToday
       ? { ...rule, today: limitToday, exceedsMoneyAfterBills: limitExceedsMoneyAfterBills(limitToday.dailyMinor, safe.days, safe.availableMinor) }
@@ -382,6 +423,11 @@ export function buildHome(input: HomeInput): HomeData {
     limit,
     comingUp: upcoming.slice(0, HOME_COMING_UP_LIMIT),
     comingUpMore: Math.max(0, upcoming.length - HOME_COMING_UP_LIMIT),
+    dueBack: dueBack(
+      lendings.filter((l) => l.currency === currency),
+      today,
+      upcomingEnd,
+    ),
     where: { spentMinor: addMinor(...categories.map((c) => c.spentMinor)), categories: categories.slice(0, HOME_CATEGORY_LIMIT) },
     money: { totalMinor: holdings.totalAvailableMinor, accounts },
     reminders: bellReminders(loans),

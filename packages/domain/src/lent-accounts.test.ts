@@ -92,25 +92,71 @@ describe("Safe to spend", () => {
 });
 
 describe("net worth", () => {
-  it("never counts a lent account as money available or as something owed", () => {
-    const acct = (id: string, kind: NetWorthAccount["kind"], balanceMinor: number): NetWorthAccount => ({
-      id,
-      kind,
-      name: id,
-      currency: "INR",
-      balanceMinor,
-      archived: false,
-    });
-    const r = netWorth({
-      currency: "INR",
-      today: "2026-11-29",
-      accounts: { accounts: [acct("hdfc", "bank", 95_000_00), acct("rahul", lent, 5_000_00)], pendingCapitalised: [] },
-      investments: { holdings: [], deposits: [] },
-      statutory: [],
-    });
+  const acct = (id: string, kind: NetWorthAccount["kind"], balanceMinor: number, extra: Partial<NetWorthAccount> = {}): NetWorthAccount => ({
+    id,
+    kind,
+    name: id,
+    currency: "INR",
+    balanceMinor,
+    archived: false,
+    ...extra,
+  });
+  const worth = (accounts: NetWorthAccount[]) =>
+    netWorth({ currency: "INR", today: "2026-11-29", accounts: { accounts, pendingCapitalised: [] }, investments: { holdings: [], deposits: [] }, statutory: [] });
+
+  it("adds what is still owed as \"Owed to you\", an asset, never as money available or a liability", () => {
+    const r = worth([acct("hdfc", "bank", 95_000_00), acct("rahul", lent, 5_000_00)]);
     expect(r.lines.find((l) => l.key === "available")?.amountMinor).toBe(95_000_00);
+    expect(r.lines.find((l) => l.key === "owed")).toMatchObject({ side: "asset", amountMinor: 5_000_00, count: 1 });
     expect(r.lines.filter((l) => l.side === "liability")).toEqual([]);
-    // "Owed to you" is added with the web PR; until then nothing else picks the lent account up.
-    expect(r.totalMinor).toBe(95_000_00);
+    // Lending moved ₹5,000 out of HDFC into "Owed to you": net worth is unchanged by lending.
+    expect(r.totalMinor).toBe(1_00_000_00);
+  });
+
+  it("sums every lending still owed and leaves out settled, written-off and removed ones", () => {
+    const r = worth([
+      acct("hdfc", "bank", 90_000_00),
+      acct("rahul", lent, 3_000_00),
+      acct("asha", lent, 2_000_00),
+      acct("settled", lent, 0),
+      acct("removed", lent, 4_000_00, { archived: true }),
+    ]);
+    expect(r.lines.find((l) => l.key === "owed")).toMatchObject({ amountMinor: 5_000_00, count: 2 });
+    expect(worth([acct("hdfc", "bank", 1_00_00), acct("settled", lent, 0)]).lines.map((l) => l.key)).toEqual(["available"]);
+  });
+
+  it("never names the person when a lent account is in another currency", () => {
+    const r = worth([acct("hdfc", "bank", 100_00), acct("Rahul", lent, 5_000_00, { currency: "USD" })]);
+    expect(r.notIncluded).toEqual([{ name: "Money lent", reason: "currency", currency: "USD" }]);
+    expect(r.lines.find((l) => l.key === "owed")).toBeUndefined();
+  });
+});
+
+describe("Safe to spend: money lent today", () => {
+  const base = {
+    now: new Date("2026-11-29T06:30:00Z"),
+    timeZone: "Asia/Kolkata",
+    currency: "INR",
+    accounts: [{ id: "hdfc", name: "HDFC", kind: "bank" as const, currency: "INR", archived: false, startOfTodayMinor: 31_000_00 }],
+    incomes: [],
+    bills: [],
+    goals: [],
+    spentTodayMinor: 200_00,
+  };
+
+  it("lowers what is left today at once, not the daily figure, and isn't spending", () => {
+    const without = safeToSpend(base);
+    const lent = safeToSpend({ ...base, lentTodayMinor: 5_000_00 });
+    // 29 Nov to 30 Nov: ₹31,000 ÷ 2 days = ₹15,500 a day.
+    expect(lent.dailyMinor).toBe(15_500_00);
+    expect(lent.dailyMinor).toBe(without.dailyMinor);
+    expect(lent.lentTodayMinor).toBe(5_000_00);
+    expect(lent.leftTodayMinor).toBe(15_500_00 - 200_00 - 5_000_00);
+    expect(without.leftTodayMinor).toBe(15_500_00 - 200_00);
+  });
+
+  it("defaults to nothing lent and refuses a negative amount", () => {
+    expect(safeToSpend(base).lentTodayMinor).toBe(0);
+    expect(() => safeToSpend({ ...base, lentTodayMinor: -1 })).toThrow(RangeError);
   });
 });

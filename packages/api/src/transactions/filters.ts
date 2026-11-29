@@ -113,12 +113,14 @@ export function previousPeriod(f: Pick<Filters, "period">, today: IsoDate): Date
   return null
 }
 
-export type Lookup = { accounts: Map<string, Pick<LedgerAccount, "label" | "archived">>; categories: Map<string, LedgerCategory> }
+export type LookupAccount = Pick<LedgerAccount, "label" | "archived"> & { lent?: boolean }
 
-/** Names for entries: money accounts and the loan accounts of loan payments. */
+export type Lookup = { accounts: Map<string, LookupAccount>; categories: Map<string, LedgerCategory> }
+
+/** Names for entries: money accounts, the loan accounts of loan payments and money-lent accounts. */
 export function ledgerLookup(context: Pick<TransactionsContext, "accounts" | "loanAccounts" | "categories">): Lookup {
   return {
-    accounts: new Map<string, Pick<LedgerAccount, "label" | "archived">>([
+    accounts: new Map<string, LookupAccount>([
       ...context.accounts.map((a) => [a.id, a] as const),
       ...(context.loanAccounts ?? []).map((a) => [a.id, a] as const),
     ]),

@@ -29,6 +29,9 @@ export type HeroText = {
 
 /** Under the no-limit figure (owner, decisions log 2026-11-24 "Daily spend limit: final rule"). */
 export const AFTER_BILLS_LINE = "After you pay your bills, you can spend this much each day."
+/** "Includes ₹5,000 you lent today (not spending)": under "left today" on a day money was lent. */
+export const lentTodayLine = (minor: number, currency: string) => `Includes ${money(up(minor, currency), currency)} you lent today (not spending)`
+
 /** The safety note with a limit set. */
 export const LIMIT_NOTE = "Your limit is more than you have left after bills"
 
@@ -112,6 +115,8 @@ export function heroText(home: Pick<HomeData, "safe" | "currency" | "spentTodayM
     lines.push(AFTER_BILLS_LINE)
     if (safe.leftTodayMinor >= 0) lines.push(`${money(down(safe.leftTodayMinor, currency), currency)} left today`)
     else lines.push(`${money(up(-safe.leftTodayMinor, currency), currency)} over today's figure`)
+    // Money lent today lowers what is left, but it isn't spending (not on the spent bar).
+    if (safe.lentTodayMinor > 0) lines.push(lentTodayLine(safe.lentTodayMinor, currency))
   }
   if (safe.paydayPending) lines.push("Income due today isn't counted until you record it.")
   const suffix = `a day, until ${until}`

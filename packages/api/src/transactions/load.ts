@@ -1,4 +1,4 @@
-import { type BankType, LIABILITY_KIND_LABELS, type LiabilityKind, isLiabilityKind, isMoneyAccountKind } from "@fin-creador/domain"
+import { type BankType, LIABILITY_KIND_LABELS, type LiabilityKind, isLentKind, isLiabilityKind, isMoneyAccountKind } from "@fin-creador/domain"
 import { type UserClient, userToday } from "../income/client"
 import { accountLabel } from "../income/load"
 import type { AccountLabel, LedgerAccount, LedgerCategory, TransactionsContext } from "./types"
@@ -61,6 +61,10 @@ export async function loadTransactionsContext(supabase: UserClient): Promise<Tra
   const loanAccounts: AccountLabel[] = accountsRes.data
     .filter((a) => isLiabilityKind(a.kind))
     .map((a) => ({ id: a.id, label: `${accountLabel(a)} (${LIABILITY_KIND_LABELS[a.kind as LiabilityKind]})`, archived: a.archived_at !== null }))
+  // Money lent: "HDFC → Rahul (lent)". Entries on a lent account change only from Money lent.
+  const lentAccounts: AccountLabel[] = accountsRes.data
+    .filter((a) => isLentKind(a.kind))
+    .map((a) => ({ id: a.id, label: `${a.name} (lent)`, archived: false, lent: true }))
   const ledgerAccount = (a: (typeof accountsRes.data)[number], label: string): LedgerAccount => {
     const b = balances.get(a.id)
     return {
@@ -99,7 +103,7 @@ export async function loadTransactionsContext(supabase: UserClient): Promise<Tra
       currency: profileRes.data.currency,
       timeZone: profileRes.data.time_zone,
       accounts,
-      loanAccounts,
+      loanAccounts: [...loanAccounts, ...lentAccounts],
       cardAccounts,
       categories,
       // Capitalised loan interest is an expense on a loan account: never offered as a default.

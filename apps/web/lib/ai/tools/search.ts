@@ -1,6 +1,6 @@
 import { z } from "zod"
 import { loadTransactionPage } from "@fin-creador/api"
-import { formatMoney, stripDigitRuns } from "@fin-creador/domain"
+import { formatMoney, isLentKind, stripDigitRuns } from "@fin-creador/domain"
 import { matchCategories } from "./categories"
 import { periodData, periodFields, periodRangeOrThrow } from "./period"
 import { type FinanceTool, type Figure, ToolError } from "./types"
@@ -37,6 +37,9 @@ const input = z
 
 export type SearchInput = z.infer<typeof input>
 
+/** How Roma names a money-lent account: never the person. */
+export const LENT_ACCOUNT_LABEL = "Money lent"
+
 /** A description as Roma may send it, or null when nothing is left. */
 export function cleanDescription(note: string | null): string | null {
   if (!note) return null
@@ -54,11 +57,13 @@ export const searchTransactionsTool: FinanceTool<SearchInput> = {
     const range = periodRangeOrThrow(p, ctx.today)
     const [categories, accounts] = await Promise.all([
       ctx.supabase.from("categories").select("id, name, archived_at"),
-      ctx.supabase.from("accounts").select("id, name"),
+      ctx.supabase.from("accounts").select("id, kind, name"),
     ])
     if (categories.error || accounts.error) throw new ToolError("The entries couldn't be searched.")
     const categoryName = new Map(categories.data.map((c) => [c.id, c.name]))
-    const accountName = new Map(accounts.data.map((a) => [a.id, a.name]))
+    // Money lent is never named to the provider (a lent account is named after the person).
+    const accountName = new Map(accounts.data.map((a) => [a.id, isLentKind(a.kind) ? LENT_ACCOUNT_LABEL : a.name]))
+    const lentIds = new Set(accounts.data.filter((a) => isLentKind(a.kind)).map((a) => a.id))
 
     const matched = p.category ? matchCategories(categories.data, p.category) : null
     if (matched && matched.length > MAX_MATCHED_CATEGORIES) {
@@ -82,7 +87,9 @@ export const searchTransactionsTool: FinanceTool<SearchInput> = {
     const more = found.length > SEARCH_LIMIT || pages.some((page) => page.ok && page.nextCursor !== null)
 
     const rows = found.slice(0, SEARCH_LIMIT).map((e) => {
-      const description = cleanDescription(e.note)
+      // Money lent's own notes name the person ("Lent · Rahul"): never sent.
+      const lent = lentIds.has(e.accountId) || (e.counterAccountId !== null && lentIds.has(e.counterAccountId))
+      const description = lent ? null : cleanDescription(e.note)
       return {
         date: e.occurredOn,
         type: e.type,

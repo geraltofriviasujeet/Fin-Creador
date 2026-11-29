@@ -8,7 +8,7 @@ import { buttonVariants } from "@/components/ui/button-variants"
 import { Card, CardTitle } from "@/components/ui/card"
 import { LOANS_PATH } from "./display"
 
-// "Due soon" (Sprint 8a, 8b, 8d): loan EMIs, card bills, borrowing and statutory due dates overdue, due today
+// "Due soon" (Sprint 8a, 8b, 8d, money lent): loan EMIs, card bills, borrowing, statutory and money-lent due dates overdue, due today
 // or tomorrow, or planned for today or tomorrow, and card statements to add; from stored dates
 // (packages/domain/src/due-items.ts, cards.ts). On the Loans page each row has its action; on
 // the Overview it links to the page.
@@ -16,14 +16,15 @@ import { LOANS_PATH } from "./display"
 /** Loans & Liabilities with this reminder's pay dialog open (the bell and the Overview link here). */
 export const payLink = (id: string) => `${LOANS_PATH}?pay=${encodeURIComponent(id)}`
 
-const ACTION: Record<ReminderEntry["source"], string> = { loan: "Pay", card: "Pay", borrowing: "Repay", statutory: "Pay" }
+const ACTION: Record<ReminderEntry["source"], string> = { loan: "Pay", card: "Pay", borrowing: "Repay", statutory: "Pay", lent: "Received money" }
 
 export function DueSoonList({ reminders, onAction }: { reminders: ReminderEntry[]; onAction?: (entry: ReminderEntry) => void }) {
   return (
     <ul className="grid">
       {reminders.map((r) => {
         const action = r.reason === "statement" ? "Enter statement" : ACTION[r.source]
-        const name = r.reason === "statement" ? `Enter the ${r.name} statement` : `${action} ${r.label} of ${r.name}`
+        const name =
+          r.reason === "statement" ? `Enter the ${r.name} statement` : r.source === "lent" ? `Received money from ${r.name}` : `${action} ${r.label} of ${r.name}`
         return (
           <li key={r.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-line py-2 last:border-b-0">
             <div className="grid min-w-0 flex-1 basis-48 gap-0.5">
@@ -59,7 +60,12 @@ export function DueSoonList({ reminders, onAction }: { reminders: ReminderEntry[
 /** Whether the person has anything on Loans & Liabilities (the Due soon cards show then). */
 export function hasLiabilities(view: LoansView): boolean {
   const s = view.shortTerm
-  return view.loans.length > 0 || (s !== null && (s.cards.length > 0 || s.borrowings.length > 0)) || (view.statutory?.dues.length ?? 0) > 0
+  return (
+    view.loans.length > 0 ||
+    (s !== null && (s.cards.length > 0 || s.borrowings.length > 0)) ||
+    (view.statutory?.dues.length ?? 0) > 0 ||
+    (view.lent?.lendings.some((l) => l.status === "open") ?? false)
+  )
 }
 
 /** The Overview card: shown once the person has a loan, card or borrowing. */

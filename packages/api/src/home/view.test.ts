@@ -4,6 +4,8 @@ import { type DueRecord, type LoanRecord, buildLoansView } from "../loans/view"
 import type { RecurringRule } from "../recurring/view"
 import type { SpendLimit } from "../spend-limit/load"
 import type { LedgerAccount, LedgerCategory, TransactionsContext } from "../transactions/types"
+import { lending } from "../lending/test-lending"
+import { heroText, lentTodayLine } from "./text"
 import { HOME_COMING_UP_LIMIT, type HomeInput, type TodayEntry, buildHome, startOfTodayAccounts } from "./view"
 
 // Worked examples from docs/sprint-plan.md, "Safe to spend rule (approved 2026-11-23)",
@@ -362,5 +364,72 @@ describe("buildHome: a lent account never counts as money", () => {
     expect(home.safe.dailyMinor).toBe(plain.safe.dailyMinor)
     expect(home.money.totalMinor).toBe(plain.money.totalMinor)
     expect(home.money.accounts.map((a) => a.id)).not.toContain("rahul-lent")
+  })
+})
+
+// Money lent on Home and the Overview (web PR): ₹5,000 lent to Rahul today from HDFC Savings.
+describe("buildHome: money lent", () => {
+  const withLending = (todayEntries: TodayEntry[], lent = [lending({ lentOn: today, expectedOn: "2026-12-10" })]) => {
+    const base = example1()
+    return {
+      ...base,
+      todayEntries: [...base.todayEntries, ...todayEntries],
+      loans: buildLoansView({ today, currency: "INR", loans: [], dueItems: [], payments: [], accounts: [], lendings: { lendings: lent, owedToYouMinor: 5_000_00, currency: "INR" } }),
+    }
+  }
+  const lend = entry("lend", { type: "transfer", amountMinor: R(5_000), categoryId: null, counterAccountId: "rahul-lent" })
+
+  it("lowers what is left today at once without counting as spending; the daily figure and spent bar stay", () => {
+    const plain = buildHome(example1())
+    // The lending's entry is today's, so the start-of-today balance doesn't have it yet.
+    const ledger = { ...example1().context.accounts[0]!, outflowMinor: R(1_200 + 5_000) }
+    const input = withLending([lend])
+    const home = buildHome({ ...input, context: { ...input.context, accounts: [ledger, input.context.accounts[1]!] } })
+    expect(home.safe.dailyMinor).toBe(plain.safe.dailyMinor)
+    expect(home.spentTodayMinor).toBe(plain.spentTodayMinor)
+    expect(home.safe.lentTodayMinor).toBe(R(5_000))
+    expect(home.safe.leftTodayMinor).toBe(R(3_550 - 5_000))
+    const hero = heroText(home)
+    expect(hero.lines).toContain("₹1,450 over today's figure")
+    expect(hero.lines).toContain(lentTodayLine(R(5_000), "INR"))
+    expect(lentTodayLine(R(5_000), "INR")).toBe("Includes ₹5,000 you lent today (not spending)")
+    expect(hero.spentBar?.label).toBe("₹1,200 spent today of ₹4,750")
+  })
+
+  it("counts only live lending entries from money accounts (not voided, not money back, not other transfers)", () => {
+    const home = buildHome(
+      withLending([
+        { ...lend, id: "old", voided: true },
+        entry("back", { type: "transfer", amountMinor: R(1_000), categoryId: null, accountId: "rahul-lent", counterAccountId: "savings" }),
+        entry("move", { type: "transfer", amountMinor: R(500), categoryId: null, counterAccountId: "cash" }),
+      ]),
+    )
+    expect(home.safe.lentTodayMinor).toBe(0)
+  })
+
+  it("never counts lending or a write-off as today's spending or toward the daily spend limit", () => {
+    // "Won't get it back" is an expense on the lent account, today and earlier in the period.
+    const writeOff = entry("w", { type: "expense", amountMinor: R(2_000), accountId: "rahul-lent", categoryId: "money-not-returned" })
+    const earlierWriteOff = { ...writeOff, id: "w0", occurredOn: "2026-11-22" }
+    const limit: SpendLimit = { amountMinor: R(21_000), currency: "INR", period: "week", periodDays: 7, startsOn: "2026-11-22" }
+    const plain = buildHome({ ...withLending([]), spendLimit: limit })
+    const home = buildHome({ ...withLending([lend, writeOff]), spendLimit: limit, earlierEntries: [earlierWriteOff] })
+    expect(home.spentTodayMinor).toBe(R(1_200))
+    expect(home.limit?.today).toEqual(plain.limit?.today)
+    expect(home.limit?.today.spentTodayMinor).toBe(R(1_200))
+  })
+
+  it("lists money due back on Coming up without subtracting it", () => {
+    const plain = buildHome(example1())
+    const home = buildHome(withLending([], [lending({ expectedOn: "2026-11-30" }), lending({ id: "late", person: "Asha", expectedOn: "2026-11-20", owedMinor: R(2_000) })]))
+    expect(home.dueBack.map((d) => [d.person, d.overdue])).toEqual([
+      ["Asha", true],
+      ["Rahul", false],
+    ])
+    expect(home.safe.billsMinor).toBe(plain.safe.billsMinor)
+    expect(home.safe.dailyMinor).toBe(plain.safe.dailyMinor)
+    expect(home.comingUp).toEqual(plain.comingUp)
+    // The bell: only the overdue one (30 Nov is a week away).
+    expect(home.reminders.map((r) => r.id)).toEqual(["lent-late"])
   })
 })
