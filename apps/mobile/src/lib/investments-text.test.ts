@@ -1,7 +1,7 @@
 import type { HoldingGroup, HoldingItem, Instrument } from "@fin-creador/api";
 import { formatPriceScaled } from "@fin-creador/domain";
 import { describe, expect, it } from "vitest";
-import { archivedFor, daysLeftText, groupBadges, holdingSections, percentText, priceLine, profitText, recordName } from "./investments-text";
+import { archivedFor, daysLeftText, groupBadges, holdingSections, percentText, priceLine, profitText, recordName, valueHeadline } from "./investments-text";
 
 const instrument = (over: Partial<Instrument> = {}): Instrument => ({
   id: "i1", source: "bse", sourceCode: "990001", kind: "share", isin: null, symbol: null, name: "Lotus", lastPriceScaled: 12_505_000, priceDate: "2026-11-28", ...over,
@@ -59,5 +59,12 @@ describe("investments text", () => {
     expect(recordName({ unitsScaled: 10_000, buyDate: "2026-01-15" })).toBe("1 unit bought 15 Jan 2026");
     expect(daysLeftText({ figures: { matured: false, daysLeft: 1 } as never })).toBe("1 day left");
     expect(daysLeftText({ figures: { matured: true, daysLeft: 0 } as never })).toBe("Matured");
+  });
+
+  it("rounds value headlines to the nearest rupee", () => {
+    expect(valueHeadline(13_338_950)).toBe("₹1,33,390");
+    expect(valueHeadline(13_338_949)).toBe("₹1,33,389");
+    expect(valueHeadline(0)).toBe("₹0");
+    expect(valueHeadline(-150)).toBe("-₹2");
   });
 });

@@ -20,6 +20,7 @@ import {
   pricesAsOfText,
   profitText,
   recordName,
+  valueHeadline,
 } from "@/lib/investments-text";
 import { ratePercent } from "@/lib/loans-text";
 import type { LoadedState } from "@/lib/use-loaded";
@@ -99,7 +100,7 @@ function PlanInvestmentsCard({ view, problem }: { view: InvestmentsView; problem
         <Text style={dsText.caption}>Current value</Text>
         <Tag label={NOT_IN_TOTAL} />
       </View>
-      <Text style={styles.total}>{money(totals.valueMinor, "INR")}</Text>
+      <Text style={styles.total}>{valueHeadline(totals.valueMinor)}</Text>
       <ProfitLine minor={totals.profitMinor} bps={totals.profitBps} />
       <Text style={dsText.caption}>
         Invested {money(totals.investedMinor, "INR")}
@@ -132,7 +133,7 @@ export function Summary({ totals, valueLabel = "Current value", profitLabel = "P
   return (
     <Card accessibilityLabel="Summary">
       <Text style={dsText.caption}>{valueLabel}</Text>
-      <Text style={styles.total}>{money(totals.valueMinor, "INR")}</Text>
+      <Text style={styles.total}>{valueHeadline(totals.valueMinor)}</Text>
       <View style={styles.facts}>
         <Fact label="Invested" value={money(totals.investedMinor, "INR")} />
         <Fact label={profitLabel}>

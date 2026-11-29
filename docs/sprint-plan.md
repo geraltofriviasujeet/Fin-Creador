@@ -60,7 +60,7 @@ Last updated: 2026-11-29 (13c PR 6 Investments on the phone as a draft PR, no mi
 | **Pre-13b 1** | Overview layout fix (web) | Done (draft PR, 2026-11-27) | Small, no migration; built with Recurring → Ended "Edit" (decisions log 2026-11-27). Owner change on review: the Money left card's footer is "See all accounts", a pop-up with each account's balance today (Cash in hand included, or "No cash in hand recorded"), the total, and other-currency accounts listed apart. follows #96 (decisions log 2026-11-24 "Overview layout fix"). Safe to spend card figures: At start of today, Bills due, For goals, Savings rate (Money left moves out of the card). Row of three cards below: Money left (current balance, with the "Across N accounts today" link), Spent this month, Income this month; the Savings rate card leaves the row. All amounts on these cards in whole rupees (maths stays in paise). |
 | **Pre-13b 2** | Daily spend limit (web and phone) | In progress (plan approved 2026-11-27; PR 1 database, loader and writers merged, #99, migration applied to dev and prod; PR 2 domain, `buildHome` and `heroText` merged, #100; PR 3 web UI merged, #101; PR 4 phone: draft PR) | Needs a migration; plan and SQL reviewed before building (decisions log 2026-11-24 "Daily spend limit"). "Set daily spend limit" on the Transactions page and a small link in the Safe to spend card; a period (1 day, 1 week, 1 month or a custom number of days) and an amount; change or remove any time. What the big card shows, with and without a limit: decisions log 2026-11-24 "Daily spend limit: final rule" (replaces the earlier Safe to spend default). 13b PR 2 (full-screen Add) starts only after this. |
 | **13c** | Native: Plan | In progress (plan approved 2026-11-28; PR 1 shared logic merged, #108; PR 2 Plan tab, Net worth and Budgets merged, #109; PR 3 Goals and Bills that repeat merged, #110; Money lent merged, #111 and #112; PR 4a Loans & EMIs on the phone merged, #114; PR 4b Money lent on the phone merged, #115; PR 5 card dues, money borrowed and statutory dues on the phone merged, #116; PR 6 Investments on the phone: draft) | Six draft PRs, listed under "Sprint 13: native app" below, plus "Money lent" (approved 2026-11-28, needs a migration; after PR 3, before the Loans PR). No migration in the six PRs. PR 1 (no UI): `formatUnits` and `formatPriceScaled` without Intl (output identical to the former Intl formatter on the web, proved by tests), `evenSpendShare` in `packages/domain`, and the Plan card summaries in `packages/api/src/plan` (`planBudgets`, `planGoals`, `planLoans`, `planBills`, `planInvestments`). Decisions log 2026-11-28 "Sprint 13c plan". PR 2 (no migration, merged #109): the Plan tab with Net worth and Budgets, the Budgets screen and the budget sheet (decisions log 2026-11-28 "Plan on the phone: PR 2"). PR 3 (no migration, merged #110): Goals (Plan section, Goals screen, goal sheets) and Bills that repeat, the Ended restart hint on the phone, and the owner's five fixes from the #109 screenshots (decisions log 2026-11-28 "Plan on the phone: PR 3"); merged #110. Money lent: DB PR merged (#111; migration `20261129120000_money_lent.sql` on dev and prod), web PR as a draft (no migration; decisions log 2026-11-29 "Money lent on the web"), then PR 4 includes it on the phone (decisions log 2026-11-29 "Money lent"). |
-| **13d** | Native: Roma | Not started | |
+| **13d** | Native: Roma | In progress (plan approved 2026-11-29; PR 1 Investments value headlines in whole rupees: draft PR, stacked on #117) | No migration, no new env var. Six PRs (see Sprint 13). |
 | **13e** | Native: test builds | Not started | EAS; iOS TestFlight through a friend's Apple developer team account; Android internal testing. No public store submission (Sprint 14). |
 | **14** | Security, production release and store submission | Not started | Was Sprint 13 (renumbered 2026-11-22). Adds in-app account deletion, Sign in with Apple and store listing prep; public store submission at the end. |
 
@@ -279,6 +279,24 @@ Built on the 12c components, screen by screen, following
   Web unchanged except the PR 1 formatter rewrite (identical output).
 - **13d Roma:** chat with verdict-first answers, working tables, tags,
   follow-up chips and History.
+  13d pull requests (owner-approved plan, 2026-11-29; no migration, no
+  new env var):
+  1. Investments value headlines (Current value, Worth today) to the
+     nearest rupee; details keep paise; amounts to pay still round up.
+  2. No UI: `/api/ai/chat` also accepts `Authorization: Bearer` with a
+     user access token verified by `getUser` (anon key or non-user JWT
+     refused; token and header never logged; bearer wins over a cookie;
+     cookie-only requests keep the origin check), with route tests;
+     Roma response schema and history/delete/lookups in shared packages.
+  3. Roma tab: off state, chat, verdict, table, tags, chips, loading,
+     error, offline; header as Activity/Plan. Request timeout just above
+     the route's `maxDuration`.
+  4. History (open, delete, delete all).
+  5. Ask Roma on goals ("What if I save more each month for <goal
+     name>?") and the Home card; Roma toggle and consent in the phone's
+     Settings (web wording).
+  6. Plan intake and "Add to my goals" on the phone, reusing the 13c
+     goal sheet.
 - **Reports** stay web-only until after launch (owner, 2026-11-23);
   the avatar menu shows them as "coming soon".
 - **13e Test builds only:** EAS builds; iOS through TestFlight on a

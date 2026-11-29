@@ -10,7 +10,7 @@ import {
   fullDate,
   money,
 } from "@fin-creador/api";
-import { formatMoney, formatUnits } from "@fin-creador/domain";
+import { formatMoney, formatMoneyWhole, formatUnits } from "@fin-creador/domain";
 
 // Words and figures for Investments on the phone (Sprint 13c PR 6), the web page's wording
 // (apps/web/components/investments). Figures come from the shared view; nothing here works one
@@ -111,3 +111,8 @@ export function archivedFor(view: Pick<InvestmentsView, "archived" | "archivedDe
 /** "120 days left", "1 day left" or "Matured". */
 export const daysLeftText = (d: Pick<DepositItem, "figures">) =>
   d.figures.matured ? "Matured" : `${d.figures.daysLeft} ${d.figures.daysLeft === 1 ? "day" : "days"} left`;
+
+/** A value headline (Current value, Worth today) to the nearest rupee; the details keep their paise. */
+export function valueHeadline(minor: number): string {
+  return formatMoneyWhole(minor, { currency: "INR" });
+}
