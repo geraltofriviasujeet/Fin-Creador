@@ -15,12 +15,11 @@ import {
   addCard,
   addLoan,
   addStatutoryDue,
-  editLendingMoney,
+  editLending,
   editLentReceipt,
   lendMoney,
   receiveLentMoney,
   removeLending,
-  updateLending,
   voidLendingEvent,
   writeOffLending,
   deleteStatutoryDue,
@@ -310,18 +309,7 @@ export async function lendMoneyAction(input: unknown): Promise<LendingWriteResul
  */
 export async function editLendingAction(input: unknown): Promise<LendingWriteResult> {
   const f = fields(input, ["lendingId", "person", "expectedOn", "note", "amount", "accountId", "lentOn", "allowShortfall", "idempotencyKey", "changeDetails", "changeMoney", "currentExpectedOn"])
-  const supabase = await client()
-  const details = () => updateLending(supabase, f)
-  const money = () => editLendingMoney(supabase, f)
-  const steps = [f.changeMoney === "true" ? money : null, f.changeDetails === "true" ? details : null].filter((s) => s !== null)
-  if (f.currentExpectedOn && (f.lentOn ?? "") > f.currentExpectedOn) steps.reverse()
-  if (steps.length === 0) return { status: "error", message: "Nothing has changed." }
-  let result: LendingWriteResult = { status: "error", message: "Nothing has changed." }
-  for (const step of steps) {
-    result = await step()
-    if (result.status !== "success") break
-  }
-  return lentRefreshed(result)
+  return lentRefreshed(await editLending(await client(), f))
 }
 
 export async function receiveLentMoneyAction(input: unknown): Promise<LendingWriteResult> {

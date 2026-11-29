@@ -201,6 +201,25 @@ export async function editLendingMoney(supabase: UserClient, input: FormInput): 
 }
 
 /**
+ * One Edit for a lending (web dialog and phone sheet): the person, note and return date, and the
+ * amount, date or account. Only the parts that changed are saved; the money part goes first,
+ * unless the new lent date is after the current return date (then the new return date first).
+ */
+export async function editLending(supabase: UserClient, input: FormInput): Promise<LendingWriteResult> {
+  const steps = [
+    input.changeMoney === "true" ? () => editLendingMoney(supabase, input) : null,
+    input.changeDetails === "true" ? () => updateLending(supabase, input) : null,
+  ].filter((s) => s !== null)
+  if (input.currentExpectedOn && (input.lentOn ?? "") > input.currentExpectedOn) steps.reverse()
+  let result: LendingWriteResult = { status: "error", message: "Nothing has changed." }
+  for (const step of steps) {
+    result = await step()
+    if (result.status !== "success") break
+  }
+  return result
+}
+
+/**
  * Money back, part or full, into a bank, cash or other account (not income). "Mark settled"
  * sends the rest; the lending turns settled once nothing is owed.
  */

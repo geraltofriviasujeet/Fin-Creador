@@ -7,6 +7,7 @@ import {
   entryKindLabel,
   entryTitle,
   fullDate,
+  isLentEntry,
   loadEntry,
   loadEntryHistory,
   newRequestKey,
@@ -15,7 +16,7 @@ import {
   voidTransaction,
 } from "@fin-creador/api";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { History, Pencil, RotateCw, Undo2 } from "lucide-react-native";
+import { HandCoins, History, Pencil, RotateCw, Undo2 } from "lucide-react-native";
 import { useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
 import { Badge } from "@/components/badge";
@@ -74,12 +75,21 @@ export default function EntrySheet() {
 
 function EntryDetails({ entry, lookup, startVoid }: { entry: LedgerItem; lookup: Lookup; startVoid: boolean }) {
   const router = useRouter();
-  const [panel, setPanel] = useState<"none" | "void" | "history">(startVoid && !entry.voided ? "void" : "none");
+  // Lending, money back and "won't get it back" change only from Money lent (FC068 elsewhere).
+  const lent = !entry.voided && isLentEntry(entry, lookup);
+  const [panel, setPanel] = useState<"none" | "void" | "history">(startVoid && !entry.voided && !lent ? "void" : "none");
   const edited = Boolean(entry.replacesId);
   return (
     <View style={styles.gap}>
       <Summary entry={entry} lookup={lookup} />
-      {!entry.voided && panel !== "void" ? (
+      {lent ? (
+        <View style={styles.gap}>
+          <Text style={text.caption}>Money lent entries change only from Money lent on Loans &amp; dues.</Text>
+          <View style={styles.actions}>
+            <Button label="Change in Money lent" variant="secondary" icon={HandCoins} onPress={() => router.replace("/loans")} />
+          </View>
+        </View>
+      ) : !entry.voided && panel !== "void" ? (
         <View style={styles.actions}>
           <Button label="Edit" variant="secondary" icon={Pencil} onPress={() => router.replace({ pathname: "/add", params: { id: entry.id } })} />
           <Button label="Void" variant="secondary" icon={Undo2} onPress={() => setPanel("void")} />

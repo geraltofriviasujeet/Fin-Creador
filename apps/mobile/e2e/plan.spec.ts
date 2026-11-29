@@ -216,8 +216,11 @@ test("Plan: goals and bills that repeat, the Goals screen, goal sheets and Recur
   await expect(plan(page).getByText("1 behind · 1 on track", { exact: true })).toBeVisible();
   await expect(row(plan(page), "New bike").getByText("Behind", { exact: true })).toBeVisible();
   await expect(row(plan(page), "Goa trip").getByText("On track", { exact: true })).toBeVisible();
+  // Mint with the success green, as the web's positive badge (13c PR 4b).
+  await expect(row(plan(page), "Goa trip").getByText("On track", { exact: true })).toHaveCSS("color", "rgb(26, 107, 75)");
   await expect(plan(page).getByText("2 to confirm", { exact: true })).toBeVisible();
   await expect(plan(page).getByText(`Overdue · ${formatDayMonth(addDays(demo.today, -3))}`, { exact: true })).toBeVisible();
+  await expect(plan(page).getByText("Overdue", { exact: true })).toBeVisible();
   await expect(plan(page).getByRole("button", { name: "Confirm Internet", exact: true })).toBeVisible();
   await expect(plan(page).getByRole("button", { name: "Skip Newspaper, Today", exact: true })).toBeVisible();
   await expect(plan(page).getByRole("button", { name: /^Electricity, -₹2,400, / })).toBeVisible();

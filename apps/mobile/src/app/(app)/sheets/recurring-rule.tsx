@@ -1,4 +1,4 @@
-import { type EntryType, type RecurringItem, type TransactionsContext, newRequestKey, saveRecurringRule, setRecurringRuleArchived } from "@fin-creador/api";
+import { type EntryType, type RecurringItem, type TransactionsContext, fullDate, newRequestKey, saveRecurringRule, setRecurringRuleArchived } from "@fin-creador/api";
 import { FREQUENCIES, type Frequency, anchorDayMayMove, minorToInputString, scheduleText } from "@fin-creador/domain";
 import { PAYMENT_MODES } from "@fin-creador/schemas";
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -7,6 +7,7 @@ import { useState } from "react";
 import { Alert, StyleSheet, Switch, Text, View } from "react-native";
 import { Button } from "@/components/button";
 import { FormMessage } from "@/components/form-message";
+import { MoneyField } from "@/components/money-field";
 import { DateField } from "@/components/income/date-field";
 import { Sheet } from "@/components/income/sheet";
 import { Segmented } from "@/components/segmented";
@@ -106,7 +107,7 @@ function RuleForm({ data, item, initialType }: { data: TransactionsContext; item
           setCategoryId("");
         }}
       />
-      <TextField label="Amount" value={amount} onChangeText={setAmount} error={fieldErrors.amount} keyboardType="decimal-pad" placeholder="0.00" hint="You can change it each time you confirm." autoFocus={!editing} />
+      <MoneyField label="Amount" value={amount} onChange={setAmount} currency={rule?.currency ?? data.currency} error={fieldErrors.amount} hint="You can change it each time you confirm." autoFocus={!editing} />
       {type === "transfer" ? (
         <>
           <SelectField label="From" value={accountId} options={accountOptions()} onChange={setAccountId} error={fieldErrors.accountId} searchPlaceholder="Search accounts" />
@@ -140,7 +141,7 @@ function RuleForm({ data, item, initialType }: { data: TransactionsContext; item
       ) : null}
       {editing ? (
         <Text style={text.caption}>
-          {scheduleText(rule!)}, from {rule!.startDate}. To change how often or when it starts, end this one and add a new one.
+          {scheduleText(rule!)}, from {fullDate(rule!.startDate)}. To change how often or when it starts, end this one and add a new one.
         </Text>
       ) : (
         <>

@@ -168,6 +168,7 @@ function PlanLoansCard({ view, problem }: { view: LoansView; problem: ReactNode 
         <View style={styles.start}>
           <Button label="Add loan" variant="secondary" icon={Plus} onPress={() => router.push(loanSheet("add"))} />
         </View>
+        <OwedLine view={view} />
       </Card>
     );
   }
@@ -205,7 +206,35 @@ function PlanLoansCard({ view, problem }: { view: LoansView; problem: ReactNode 
           <ChevronRight size={18} color={mobile.colors.mutedSubtle} />
         </Pressable>
       ))}
+      <OwedLine view={view} />
     </Card>
+  );
+}
+
+/** Money lent still owed to you (13c PR 4b): an asset, not a due, so it sits apart; opens Loans & dues. */
+function OwedLine({ view }: { view: LoansView }) {
+  const router = useRouter();
+  const lent = view.lent;
+  if (!lent || !lent.lendings.some((l) => l.status === "open")) return null;
+  const open = lent.lendings.filter((l) => l.status === "open").length;
+  return (
+    <Pressable
+      testID="plan-owed-to-you"
+      accessibilityRole="button"
+      accessibilityLabel={`Owed to you, ${money(lent.owedToYouMinor, lent.currency)}, ${open} open`}
+      accessibilityHint="Opens Loans and dues"
+      onPress={() => router.push("/loans")}
+      style={({ pressed }) => [styles.dueRow, pressed && styles.pressed]}
+    >
+      <View style={styles.flex}>
+        <Text style={dsText.bodyStrong}>Owed to you</Text>
+        <Text style={dsText.caption}>
+          Money lent · {open} open · not in Total available
+        </Text>
+      </View>
+      <Text style={[dsText.bodyStrong, styles.num]}>{money(lent.owedToYouMinor, lent.currency)}</Text>
+      <ChevronRight size={18} color={mobile.colors.mutedSubtle} />
+    </Pressable>
   );
 }
 
@@ -223,6 +252,7 @@ const styles = StyleSheet.create({
   total: { fontFamily: fontFamily.heading, fontSize: 24, color: mobile.colors.ink, fontVariant: ["tabular-nums"] },
   summary: { fontFamily: fontFamily.bodySemibold, color: mobile.colors.ink },
   bar: { gap: 4 },
+  num: { fontVariant: ["tabular-nums"] },
   short: { ...dsText.caption, fontFamily: fontFamily.bodySemibold, color: mobile.colors.warning },
   sheet: { gap: spacing[3] },
   dueRow: { flexDirection: "row", alignItems: "center", gap: spacing[2], paddingVertical: spacing[2], borderTopWidth: 1, borderTopColor: mobile.colors.line, minHeight: mobile.tapTarget },

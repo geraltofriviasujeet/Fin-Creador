@@ -98,7 +98,7 @@ function BillChip({ item, lookup, today }: { item: RecurringItem; lookup: Lookup
         <Text style={[dsText.bodyStrong, styles.shrink]} numberOfLines={1}>
           {title}
         </Text>
-        {due && !past ? <Tag label="Due" tone="neutral" /> : null}
+        {past ? <Tag label={past} tone={past === "Overdue" ? "danger" : "caution"} /> : due ? <Tag label="Due" tone="neutral" /> : null}
       </View>
       <Text style={[styles.amount, item.entry.type === "income" && styles.moneyIn]}>{amount}</Text>
       <Text style={[dsText.caption, past === "Overdue" && styles.warning]}>{when}</Text>

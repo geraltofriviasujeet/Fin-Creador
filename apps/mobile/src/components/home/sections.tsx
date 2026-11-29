@@ -25,8 +25,9 @@ import { formatAmount } from "@/components/ds/logic";
 import { AmountText, Card, IconTile, ListRow, ProgressBar, SectionHeader, WarningBanner } from "@/components/ds";
 import { ImportUpiSheet } from "@/components/import-upi-sheet";
 import { categoryIcon } from "@/components/transactions/entry-icon";
+import { lentSheet } from "@/lib/loans-data";
 import { useTransactions } from "@/lib/transactions-store";
-import { dsText, mobile, spacing } from "@/theme";
+import { dsText, fontFamily, mobile, spacing } from "@/theme";
 
 // Home's sections (design-spec §5). Every figure comes from HomeData (packages/api buildHome);
 // amounts go through AmountText / formatAmount, dates through the domain formatters.
@@ -161,7 +162,43 @@ export function ComingUp({ home }: { home: HomeData }) {
           ))
         )}
         {home.comingUpMore > 0 ? <Text style={[dsText.caption, styles.more]}>{`${home.comingUpMore} more in the next 30 days`}</Text> : null}
+        {home.dueBack.length > 0 ? <DueBackList home={home} /> : null}
       </Card>
+    </View>
+  );
+}
+
+/** At most this many "Due back" rows; the rest are on Loans & dues (the web's limit). */
+const DUE_BACK_LIMIT = 3;
+
+/**
+ * Money lent expected back (decisions log 2026-11-29 "Money lent"): money coming in, so it is
+ * listed under the bills and never subtracted from Safe to spend. A row opens Received money.
+ */
+function DueBackList({ home }: { home: HomeData }) {
+  const router = useRouter();
+  const rows = home.dueBack.slice(0, DUE_BACK_LIMIT);
+  const more = home.dueBack.length - rows.length;
+  return (
+    <View testID="due-back" style={styles.dueBack}>
+      <Text style={[dsText.caption, styles.strong]}>Money lent, due back · not counted in Safe to spend</Text>
+      {rows.map((d) => (
+        <ListRow
+          key={d.lendingId}
+          icon={ArrowDownLeft}
+          tint="mint"
+          title={d.person}
+          subtitle={`${formatDayMonth(d.expectedOn)} · money lent`}
+          tag={d.overdue ? "Overdue" : "Due back"}
+          tagTone={d.overdue ? "warning" : "neutral"}
+          amount={{ minor: d.owedMinor, direction: "in", whole: true, currency: d.currency }}
+          onPress={() => router.push(lentSheet("receive", d.lendingId))}
+        />
+      ))}
+      <Pressable accessibilityRole="link" onPress={() => router.push("/loans")} style={({ pressed }) => [styles.dueBackLink, pressed && styles.pressedText]}>
+        <Text style={styles.linkText}>{more > 0 ? `${more} more on Money lent` : "Open Money lent"}</Text>
+        <ChevronRight size={16} color={mobile.colors.ink} />
+      </Pressable>
     </View>
   );
 }
@@ -303,6 +340,11 @@ const styles = StyleSheet.create({
   section: { gap: spacing[2] },
   muted: { color: mobile.colors.muted },
   more: { paddingTop: spacing[2] },
+  strong: { fontFamily: fontFamily.bodySemibold, color: mobile.colors.ink },
+  dueBack: { marginTop: spacing[3], paddingTop: spacing[3], borderTopWidth: 1, borderTopColor: mobile.colors.line },
+  dueBackLink: { flexDirection: "row", alignItems: "center", gap: 4, minHeight: mobile.tapTarget, alignSelf: "flex-start" },
+  pressedText: { opacity: 0.7 },
+  linkText: { fontFamily: fontFamily.bodySemibold, fontSize: mobile.type.caption.size + 1, color: mobile.colors.ink, textDecorationLine: "underline" },
   totalLine: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingVertical: spacing[2] },
   budgetLine: { flexDirection: "row", justifyContent: "space-between" },
   category: { gap: spacing[1], paddingBottom: spacing[2] },

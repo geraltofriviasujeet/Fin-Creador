@@ -138,6 +138,8 @@ export type BellReminder = {
   currency: string
   reason: ReminderReason | "statement"
   daysOverdue: number
+  /** Money lent due back: the lending to record money received on (the phone bell opens it). */
+  lendingId?: string | null
 }
 
 /** The bell's reminders (the same list as Due soon), or null when they can't be loaded. */
@@ -158,5 +160,6 @@ export function bellReminders(view: LoansView): BellReminder[] {
     currency: r.currency,
     reason: r.reason,
     daysOverdue: r.daysOverdue,
+    lendingId: r.lendingId ?? null,
   }))
 }

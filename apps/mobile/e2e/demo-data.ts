@@ -3,6 +3,7 @@ import {
   type HomeData,
   type UserClient,
   addLoan,
+  lendMoney,
   loadHomeData,
   newRequestKey,
   saveAccount,
@@ -225,6 +226,23 @@ export async function seedLoans(demo: Demo) {
       tenureMonths: "12", outstanding: "30000", remainingMonths: "6", thisMonthPaid: "paid", nextDueDate: addDays(demo.today, 10), idempotencyKey: newRequestKey(),
     }),
     "Add laptop loan",
+  );
+}
+
+/**
+ * Money lent (13c PR 4b): HDFC Bank ₹50,000 and Cash ₹500; ₹5,000 lent to Rahul from HDFC Bank
+ * today, expected back today (Due soon, the bell and Home's Due back). HDFC Bank then holds
+ * ₹45,000; Owed to you ₹5,000.
+ */
+export async function seedLent(demo: Demo) {
+  await addBank(demo, "50000");
+  ok(await saveAccount(demo.client, { kind: "cash", name: "Cash", currency: "INR", openingBalance: "500", openingBalanceDate: demo.today }), "Add cash");
+  const { account } = await ids(demo.client);
+  ok(
+    await lendMoney(demo.client, {
+      person: "Rahul", amount: "5000", accountId: account("HDFC Bank"), lentOn: demo.today, expectedOn: demo.today, note: "", allowShortfall: "", idempotencyKey: newRequestKey(),
+    }),
+    "Lend to Rahul",
   );
 }
 
