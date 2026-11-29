@@ -49,7 +49,7 @@ export type Turn = {
 export type OpenConversation = { id: string; turns: Turn[] }
 
 const EXAMPLE = "What did I spend last month?"
-const OPENING = "I’m Roma, your Intelligent Finance Analyst. What do you want to know?"
+const OPENING = "I’m Roma, your Intelligent Finance Agent. What do you want to know?"
 
 type Props = {
   greeting: string

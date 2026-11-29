@@ -276,7 +276,8 @@ export function AskRomaCard() {
       accessibilityRole="button"
       accessibilityLabel="Ask Roma"
       accessibilityHint="Opens Roma, your finance agent"
-      onPress={() => router.navigate("/roma")}
+      // An empty `ask` clears a question a goal filled in and left unsent.
+      onPress={() => router.navigate({ pathname: "/roma", params: { ask: "" } })}
       style={({ pressed }) => [pressed && styles.pressed]}
     >
       <Card style={styles.roma}>

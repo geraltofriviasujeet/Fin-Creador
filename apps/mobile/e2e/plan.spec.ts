@@ -237,8 +237,8 @@ test("Plan: goals and bills that repeat, the Goals screen, goal sheets and Recur
   await expect(goalsScreen(page).getByRole("progressbar", { name: "New bike: 7% saved" })).toBeVisible();
   await expect(goalsScreen(page).getByRole("progressbar", { name: "Goa trip: 20% saved" })).toBeVisible();
   await expect(goalsScreen(page).getByText("Save ₹5,000 a month, assuming 12 months (no target date)", { exact: true })).toBeVisible();
-  // Ask Roma per goal stays hidden until 13d.
-  await expect(goalsScreen(page).getByRole("button", { name: /^Ask Roma/ })).toHaveCount(0);
+  // Ask Roma per goal (13d PR 5; roma.spec.ts follows it to the Roma tab).
+  await expect(goalsScreen(page).getByRole("button", { name: "Ask Roma about Goa trip" })).toBeVisible();
   await shot(page, "13c-plan-05-goals");
 
   // 3. Plan a goal (Other): the amount to save shows as it is typed.

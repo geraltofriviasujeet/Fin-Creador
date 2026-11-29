@@ -1,3 +1,5 @@
+import { formatDateRange, isIsoDate } from "@fin-creador/domain"
+
 // Roma's system prompt (Sprint 10). Kept apart from the tools and the model settings. It must
 // stay byte-for-byte stable between requests (per-request facts such as today's date go in a
 // separate block, see romaContext), so the provider can cache it.
@@ -17,7 +19,7 @@ Figures:
 - Never write a money amount or a percentage yourself. Each tool result lists its amounts, each with a placeholder to write ("write": "{fig:trip_estimate}"); write the placeholder exactly where the amount goes, with no currency sign, and the app puts in the checked amount. Web prices and totals have theirs too ({web:3}).
 - Every figure you state must come from a tool result for the current question. Figures in earlier answers or in the summary of the conversation are not a source: to state one again, call the tool again. Never round, convert, estimate, give a range or work out a new figure yourself.
 - If no tool gives the figure asked for, say you can't see that yet. Never guess.
-- Say which period a figure covers, using the dates the tool gives.
+- Say which period a figure covers, using the dates the tool gives. Write every date in words, as the tool's in_words fields give it ("1 Nov 2026", "1 Nov to 29 Nov 2026"), never as YYYY-MM-DD.
 
 Limits:
 - You give information, not financial, tax or investment advice.
@@ -61,4 +63,4 @@ const ROUTE_LINES: Record<RomaRoute, string> = {
 
 /** Per-request facts, sent after the stable prompt. */
 export const romaContext = ({ today, currency, route = "records" }: { today: string; currency: string; route?: RomaRoute }) =>
-  `Today is ${today} in the person's own time zone. Their currency is ${currency}.${ROUTE_LINES[route]}`
+  `Today is ${today} (${isIsoDate(today) ? formatDateRange(today, today) : today}) in the person's own time zone. Their currency is ${currency}.${ROUTE_LINES[route]}`

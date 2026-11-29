@@ -15,8 +15,8 @@ import { SectionProblem, SectionSkeleton, SectionUnavailable } from "./section-s
 // "Save ₹X a month", and On track / Behind in words (domain goalPace: an even pace from the month
 // the goal was added). Figures from the web Goals page's view (buildGoalsView); exact amounts.
 
-/** "Ask Roma" per goal (what if I save more?): hidden until Roma comes to the phone in 13d. */
-export const SHOW_ASK_ROMA = false;
+/** The question "Ask Roma" on a goal fills in on the Roma tab (13d PR 5); the person presses Send. */
+export const askRomaAboutGoal = (name: string) => `What if I save more each month for ${name}?`;
 
 const ICON: Record<GoalType, LucideIcon> = {
   trip: Plane,
@@ -89,7 +89,7 @@ export function GoalCard({ item, view, actions }: { item: GoalItem; view: Pick<G
   );
 }
 
-/** Update saved, Edit and Archive (and the hidden Ask Roma link) under a goal on the Goals screen. */
+/** Update saved, Edit and Archive and Ask Roma under a goal on the Goals screen. */
 export function GoalActions({ item }: { item: GoalItem }) {
   const router = useRouter();
   const name = item.goal.name;
@@ -98,9 +98,14 @@ export function GoalActions({ item }: { item: GoalItem }) {
       <Button label="Update saved" variant="secondary" size="small" accessibilityLabel={`Update saved amount for ${name}`} onPress={() => router.push(goalSheet("saved", item.goal.id))} />
       <Button label="Edit" variant="secondary" size="small" accessibilityLabel={`Edit ${name}`} onPress={() => router.push(goalSheet("edit", item.goal.id))} />
       <Button label="Archive" variant="secondary" size="small" accessibilityLabel={`Archive ${name}`} onPress={() => router.push(goalSheet("archive", item.goal.id))} />
-      {SHOW_ASK_ROMA ? (
-        <Button label="Ask Roma" variant="secondary" size="small" icon={Sparkles} accessibilityLabel={`Ask Roma about ${name}`} onPress={() => router.push("/roma")} />
-      ) : null}
+      <Button
+        label="Ask Roma"
+        variant="secondary"
+        size="small"
+        icon={Sparkles}
+        accessibilityLabel={`Ask Roma about ${name}`}
+        onPress={() => router.navigate({ pathname: "/roma", params: { ask: askRomaAboutGoal(name) } })}
+      />
     </View>
   );
 }

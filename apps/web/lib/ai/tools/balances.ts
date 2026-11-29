@@ -1,6 +1,7 @@
 import { z } from "zod"
 import { loadIncomeData, loadNetWorthData } from "@fin-creador/api"
-import { NET_WORTH_FLAG_TEXT, NET_WORTH_LINE_LABEL, NET_WORTH_PART_LABEL, formatMoney, netWorth, summarizeHoldings } from "@fin-creador/domain"
+import { NET_WORTH_FLAG_TEXT, NET_WORTH_LINE_LABEL, NET_WORTH_PART_LABEL, formatDateRange, formatMoney, netWorth, summarizeHoldings } from "@fin-creador/domain"
+import { inWords } from "./period"
 import { type FinanceTool, type Figure, ToolError } from "./types"
 
 // account_balances and net_worth (Sprint 10.2): figures as of today, as the Income page and
@@ -71,6 +72,7 @@ export const netWorthTool: FinanceTool<NoInput> = {
     return {
       data: {
         as_of: nw.today,
+        as_of_in_words: inWords(nw.today),
         currency: nw.currency,
         net_worth: nw.totalMinor === null ? null : money(nw.totalMinor),
         assets: nw.assetsMinor === null ? null : money(nw.assetsMinor),
@@ -81,6 +83,7 @@ export const netWorthTool: FinanceTool<NoInput> = {
           amount: money(l.amountMinor),
           valued_from: l.asOf.from,
           valued_to: l.asOf.to,
+          valued_in_words: formatDateRange(l.asOf.from, l.asOf.to),
           flags: l.flags.map((f) => NET_WORTH_FLAG_TEXT[f.flag]),
         })),
         not_included: nw.notIncluded.map((n) => ({ name: n.name, reason: n.reason, currency: n.currency })),

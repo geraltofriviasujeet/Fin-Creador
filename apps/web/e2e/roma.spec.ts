@@ -42,7 +42,7 @@ test("turn Roma on, ask what I spent this month, find entries, allow description
   // Opening screen: static text in her own time zone, with the first name from the profile.
   await expect(page.getByText(/^Good (morning|afternoon|evening), Meera\.$/)).toBeVisible()
   await expect(page.getByTestId("roma-status")).toHaveText("Ready")
-  await expect(page.getByText("I’m Roma, your Intelligent Finance Analyst. What do you want to know?", { exact: true })).toBeVisible()
+  await expect(page.getByText("I’m Roma, your Intelligent Finance Agent. What do you want to know?", { exact: true })).toBeVisible()
 
   // Shift+Enter adds a line; Enter sends.
   const box = page.getByLabel("Your question")

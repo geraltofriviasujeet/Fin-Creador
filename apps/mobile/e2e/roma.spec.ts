@@ -1,6 +1,6 @@
 import { type Page, type Route, expect, test } from "@playwright/test";
 import { formatMoney } from "@fin-creador/domain";
-import { demoClient, seedNormal } from "./demo-data";
+import { demoClient, seedNormal, seedPlanGoals } from "./demo-data";
 import { createConfirmedUser } from "./demo-user";
 
 // Roma on the phone (13d PR 3) on Expo web at 390px. The app calls the real web route
@@ -10,7 +10,8 @@ import { createConfirmedUser } from "./demo-user";
 // browser would block that cross-origin call (the route sends no CORS headers, and needs none on
 // a phone), so the test passes each request through unchanged with Playwright's own fetch and
 // adds the CORS headers to the reply only. Screenshots: the off state, an answer with its table,
-// the tab's header (13d PR 4: one title row, no app top bar) and History.
+// the tab's header (13d PR 4: one title row, no app top bar) and History; 13d PR 5: the phone's
+// Settings with the Roma switch, and a goal's Ask Roma with the question filled in.
 
 const SHOTS = "e2e-screenshots";
 const WEB = /^http:\/\/localhost:3000\/api\/ai\//;
@@ -83,7 +84,7 @@ test("Roma: a question through the real route with the bearer token, the answer 
   await signIn(page, email, password);
   await tab(page, "Roma").click();
   const screen = roma(page);
-  await expect(screen.getByText("I’m Roma, your Intelligent Finance Analyst. What do you want to know?")).toBeVisible();
+  await expect(screen.getByText("I’m Roma, your Intelligent Finance Agent. What do you want to know?")).toBeVisible();
   // One header: Roma's own title row with History, bell and Settings; no app top bar or black +.
   await expect(screen.getByRole("heading", { name: "Roma", exact: true })).toBeVisible();
   await expect(screen.getByRole("button", { name: "History" })).toBeVisible();
@@ -188,4 +189,62 @@ test("Roma History: list past conversations, open one and continue it, delete on
   await history.getByRole("button", { name: "Delete all" }).click();
   await history.getByRole("button", { name: "Delete all" }).click();
   await expect(history.getByTestId("roma-history-empty")).toBeVisible();
+});
+
+test("Settings turns Roma on; a goal's Ask Roma fills the question and waits; Home's opens an empty box", async ({ page }) => {
+  const seen = await passThroughToWeb(page);
+  const { email, password } = await createConfirmedUser("roma-settings");
+  const demo = await demoClient(email, password);
+  await seedPlanGoals(demo);
+
+  await signIn(page, email, password);
+  await tab(page, "Roma").click();
+  // "Turn on in Settings" opens the phone's own Settings.
+  await roma(page).getByRole("button", { name: "Turn on in Settings" }).click();
+  const card = page.getByTestId("settings-roma").locator("xpath=..");
+  await expect(card.getByText(/^Roma sends your question and summaries of your figures to Anthropic/)).toBeVisible();
+  await expect(card.getByText("Roma is off.", { exact: true })).toBeVisible();
+  await expect(card.getByRole("link", { name: "Terms" })).toBeVisible();
+  await expect(card.getByRole("link", { name: "Privacy Policy" })).toBeVisible();
+  // The descriptions consent shows only while Roma is on.
+  await expect(card.getByRole("button", { name: "Allow descriptions" })).toHaveCount(0);
+  await card.getByRole("button", { name: "Turn Roma on" }).click();
+  await expect(card.getByText("Roma is on.", { exact: true }).first()).toBeVisible();
+  await expect(card.getByText("Transaction descriptions: not sent. Searches answer without them.", { exact: true })).toBeVisible();
+  await card.getByRole("button", { name: "Allow descriptions" }).click();
+  await expect(card.getByText("Roma may send descriptions.", { exact: true })).toBeVisible();
+  await expect(card.getByText(/^Transaction descriptions: sent \(allowed on \d{1,2} [A-Z][a-z]{2} \d{4}\)\./)).toBeVisible();
+  // Stored on the person's row (the database stamps the consent itself).
+  const { data: row } = await demo.client.from("profiles").select("roma_enabled, roma_descriptions_ok_at").maybeSingle();
+  expect(row?.roma_enabled).toBe(true);
+  expect(row?.roma_descriptions_ok_at).not.toBeNull();
+  await card.getByRole("button", { name: "Allow descriptions" }).waitFor({ state: "detached" });
+  await shot(page, "roma-settings");
+  // Turning Roma off withdraws the consent too, as on the web.
+  await card.getByRole("button", { name: "Turn Roma off" }).click();
+  await expect(card.getByText("Roma is off.", { exact: true }).first()).toBeVisible();
+  const { data: off } = await demo.client.from("profiles").select("roma_enabled, roma_descriptions_ok_at").maybeSingle();
+  expect(off).toEqual({ roma_enabled: false, roma_descriptions_ok_at: null });
+  await card.getByRole("button", { name: "Turn Roma on" }).click();
+  await expect(card.getByText("Roma is on.", { exact: true }).first()).toBeVisible();
+  await page.goBack();
+
+  // A goal's Ask Roma: the Roma tab, a new chat, the question filled in and not sent.
+  await tab(page, "Plan").click();
+  await page.getByTestId("plan-screen").getByRole("button", { name: "See all goals" }).click();
+  await page.getByTestId("goals-screen").getByRole("button", { name: "Ask Roma about Goa trip" }).click();
+  await expect(tab(page, "Roma")).toHaveAttribute("aria-selected", "true");
+  const question = roma(page).getByLabel("Your question");
+  await expect(question).toHaveValue("What if I save more each month for Goa trip?");
+  await expect(roma(page).getByRole("button", { name: "Send" })).toBeEnabled();
+  await expect(roma(page).getByTestId("roma-answer")).toHaveCount(0);
+  expect(seen.filter((s) => s.method === "POST" && s.path === "/api/ai/chat")).toHaveLength(0);
+  await shot(page, "roma-goal-ask");
+
+  // Home's Ask Roma opens the tab with an empty box.
+  await tab(page, "Home").click();
+  await page.getByRole("button", { name: "Ask Roma", exact: true }).click();
+  await expect(tab(page, "Roma")).toHaveAttribute("aria-selected", "true");
+  await expect(question).toHaveValue("");
+  expect(seen.filter((s) => s.method === "POST" && s.path === "/api/ai/chat")).toHaveLength(0);
 });

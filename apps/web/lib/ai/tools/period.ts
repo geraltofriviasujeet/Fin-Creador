@@ -1,5 +1,5 @@
 import { z } from "zod"
-import { type DateRange, type IsoDate, addDays, isIsoDate, monthRange, previousMonthRange, yearRange } from "@fin-creador/domain"
+import { type DateRange, type IsoDate, addDays, formatDateRange, isIsoDate, monthRange, previousMonthRange, yearRange } from "@fin-creador/domain"
 import { ToolError } from "./types"
 
 // The period every period tool takes (Sprint 10.1, shared from 10.2): a named preset or a
@@ -54,4 +54,12 @@ export function periodRangeOrThrow(p: PeriodInput, today: IsoDate): DateRange {
   return resolved.range
 }
 
-export const periodData = (range: DateRange) => ({ from: range.start, to: range.end })
+/**
+ * A date in the words the answer writes ("1 Nov 2026"), beside the ISO one the tools also give
+ * (13d PR 5): the model copies what it sees, so it is shown the readable form to write.
+ * readableAnswer (packages/api) still rewrites any ISO date that gets through.
+ */
+export const inWords = (date: IsoDate) => formatDateRange(date, date)
+
+/** A period as from and to (ISO) and in words ("1 Nov to 29 Nov 2026"), for the answer to write. */
+export const periodData = (range: DateRange) => ({ from: range.start, to: range.end, in_words: formatDateRange(range.start, range.end) })
