@@ -96,8 +96,8 @@ describe("goal words", () => {
   };
 
   it("says what to save a month, as the web does", () => {
-    expect(goalSavingText(goal())).toBe("Save ₹5,333.33 a month for 6 months (by 15 Apr 2027)");
-    expect(goalSavingText(goal({ targetDate: null }))).toBe("Save ₹2,666.67 a month, assuming 12 months (no target date)");
+    expect(goalSavingText(goal())).toBe("Save ₹5,334 a month for 6 months (by 15 Apr 2027)");
+    expect(goalSavingText(goal({ targetDate: null }))).toBe("Save ₹2,667 a month, assuming 12 months (no target date)");
     expect(goalSavingText(goal({ savedMinor: 40_000_00 }))).toBe("Saved in full");
     expect(goalSavingText(goal({ targetDate: "2026-10-31" }))).toBe("Target date 31 Oct 2026 has passed: ₹32,000 still to save");
   });
@@ -106,7 +106,7 @@ describe("goal words", () => {
     const behind = { status: "behind" as const, expectedMinor: 40_000_00, shortMinor: 30_000_00 };
     const onTrack = { status: "on_track" as const, expectedMinor: 0, shortMinor: 0 };
     expect(goalPaceTag(behind)).toEqual({ label: "Behind", tone: "caution" });
-    expect(goalPaceTag(onTrack)).toEqual({ label: "On track", tone: "neutral" });
+    expect(goalPaceTag(onTrack)).toEqual({ label: "On track", tone: "positive" });
     expect(goalPaceTag(null)).toBeNull();
     expect(goalPaceTag({ status: "reached", expectedMinor: 1, shortMinor: 0 })).toBeNull();
     expect(goalBehindText(behind, "INR")).toBe("₹30,000 behind an even pace since you added it");

@@ -1,4 +1,4 @@
-import { type LedgerItem, type Lookup, type TransactionTotals, accountChipText, dayHeading, entryKindLabel, entryTitle } from "@fin-creador/api";
+import { type LedgerItem, type Lookup, type TransactionTotals, accountChipText, dayHeading, entryKindLabel, entryTitle, isLentEntry } from "@fin-creador/api";
 import { type IsoDate, formatMoney } from "@fin-creador/domain";
 import { ArrowLeftRight, ScanLine, Search, X } from "lucide-react-native";
 import { useState } from "react";
@@ -156,7 +156,7 @@ export function DayGroup({ date, today, rows, totals, currency, lookup, onOpen, 
       {rows.map((entry) => (
         <SwipeRow
           key={entry.id}
-          enabled={!entry.voided}
+          enabled={canChange(entry, lookup)}
           open={swipedId === entry.id}
           onOpenChange={(open) => onSwipe(open ? entry.id : null)}
           onEdit={() => onEdit(entry)}
@@ -171,8 +171,16 @@ export function DayGroup({ date, today, rows, totals, currency, lookup, onOpen, 
 
 type RowProps = { entry: LedgerItem; lookup: Lookup; onPress: () => void; onEdit: () => void; onVoid: () => void };
 
+/**
+ * Edit and Void (swipe and accessibility actions) for a live entry. Lending, money back and
+ * "won't get it back" change only from Money lent (the database refuses others, FC068): their
+ * details link there instead.
+ */
+const canChange = (entry: LedgerItem, lookup: Lookup) => !entry.voided && !isLentEntry(entry, lookup);
+
 function EntryRow({ entry, lookup, onPress, onEdit, onVoid }: RowProps) {
   const title = entryTitle(entry, lookup);
+  const changeable = canChange(entry, lookup);
   const subtitle = `${entryKindLabel(entry, lookup)} · ${accountChipText(entry, lookup)}`;
   const category = entry.categoryId ? lookup.categories.get(entry.categoryId) : undefined;
   const icon = entry.type === "transfer" ? ArrowLeftRight : categoryIcon(category?.icon);
@@ -193,8 +201,14 @@ function EntryRow({ entry, lookup, onPress, onEdit, onVoid }: RowProps) {
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={spoken}
-      accessibilityHint={entry.voided ? "Opens details and history" : "Opens details, edit, void and history. Swipe left, or use actions, for Edit and Void."}
-      accessibilityActions={entry.voided ? undefined : [...SWIPE_ACCESSIBILITY_ACTIONS]}
+      accessibilityHint={
+        entry.voided
+          ? "Opens details and history"
+          : changeable
+            ? "Opens details, edit, void and history. Swipe left, or use actions, for Edit and Void."
+            : "Opens details. It changes only from Money lent."
+      }
+      accessibilityActions={changeable ? [...SWIPE_ACCESSIBILITY_ACTIONS] : undefined}
       onAccessibilityAction={(e) => (e.nativeEvent.actionName === "edit" ? onEdit() : e.nativeEvent.actionName === "void" ? onVoid() : undefined)}
       onPress={onPress}
     >

@@ -3,7 +3,7 @@ import { ChevronRight, type LucideIcon } from "lucide-react-native";
 import type { ReactNode } from "react";
 import { Pressable, StyleSheet, Text, View, type ViewStyle } from "react-native";
 import { categoryLabelSize } from "@/lib/category-label";
-import { dsText, fontFamily, mobile, spacing } from "@/theme";
+import { colors, dsText, fontFamily, mobile, spacing } from "@/theme";
 import { AmountText } from "./amount";
 import { type Direction, formatAmount, hitSlopFor, listRowLabel } from "./logic";
 
@@ -133,12 +133,12 @@ export function ListRow({ icon, tint, title, subtitle, amount, tag, tagTone, onP
  * neutral: lavender. warning: peach with red text (Overdue). caution: peach with amber text (Near
  * limit, Behind). danger: solid red (Over budget). The words carry the meaning, never colour alone.
  */
-export type TagTone = "neutral" | "warning" | "caution" | "danger";
+export type TagTone = "neutral" | "positive" | "warning" | "caution" | "danger";
 
 export function Tag({ label, tone = "neutral" }: { label: string; tone?: TagTone }) {
   return (
-    <View style={[styles.tag, (tone === "warning" || tone === "caution") && styles.tagWarning, tone === "danger" && styles.tagDanger]}>
-      <Text style={[styles.tagText, tone === "warning" && styles.tagWarningText, tone === "caution" && styles.tagCautionText, tone === "danger" && styles.tagDangerText]}>
+    <View style={[styles.tag, tone === "positive" && styles.tagPositive, (tone === "warning" || tone === "caution") && styles.tagWarning, tone === "danger" && styles.tagDanger]}>
+      <Text style={[styles.tagText, tone === "positive" && styles.tagPositiveText, tone === "warning" && styles.tagWarningText, tone === "caution" && styles.tagCautionText, tone === "danger" && styles.tagDangerText]}>
         {label}
       </Text>
     </View>
@@ -284,6 +284,9 @@ const styles = StyleSheet.create({
     paddingVertical: 2,
   },
   tagText: { fontFamily: fontFamily.bodySemibold, fontSize: mobile.type.min.size, color: mobile.colors.ink },
+  // Mint with the success green: the web's positive badge (AA 4.5:1, design-tokens contrast pairs).
+  tagPositive: { backgroundColor: mobile.categoryTints.mint },
+  tagPositiveText: { color: colors.success },
   tagWarning: { backgroundColor: mobile.categoryTints.peach },
   tagWarningText: { color: mobile.colors.danger },
   tagCautionText: { color: mobile.colors.caution },

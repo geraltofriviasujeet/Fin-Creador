@@ -1,5 +1,5 @@
 import { type GoalItem, type PlanBudgets, fullDate, monthLabel, money } from "@fin-creador/api";
-import { type BudgetStatus, type GoalPace, type IsoDate, addDays, monthRange } from "@fin-creador/domain";
+import { type BudgetStatus, type GoalPace, type IsoDate, addDays, ceilToWholeMinor, formatMoneyWhole, monthRange } from "@fin-creador/domain";
 
 // Words for the phone's Plan tab and Budgets screen (Sprint 13c). Same wording as the web Goals
 // page (apps/web/components/goals/display.tsx): "Over budget" at 100%, "Near limit" from the
@@ -82,7 +82,8 @@ export function savedPercent(progressBps: number): string {
 /** "Save ₹15,000 a month for 4 months (by 31 Mar 2027)", or the assumption, reached or passed text (the web's savingText). */
 export function goalSavingText(item: { goal: Pick<GoalItem["goal"], "currency" | "targetMinor" | "targetDate">; plan: GoalItem["plan"] }): string {
   const { plan, goal } = item;
-  const monthly = money(plan.monthlyMinor, goal.currency);
+  // Rounded up to a whole unit (13c PR 4 carry-over): saving the amount shown always reaches the target.
+  const monthly = formatMoneyWhole(ceilToWholeMinor(plan.monthlyMinor, goal.currency), { currency: goal.currency });
   switch (plan.basis) {
     case "reached":
       return goal.targetMinor === 0 ? "Nothing to save upfront" : "Saved in full";
@@ -95,12 +96,12 @@ export function goalSavingText(item: { goal: Pick<GoalItem["goal"], "currency" |
   }
 }
 
-export type PaceTag = { label: string; tone: "neutral" | "caution" };
+export type PaceTag = { label: string; tone: "positive" | "caution" };
 
 /** "On track" or "Behind" in words; none without a target date (no pace) or once saved in full. */
 export function goalPaceTag(pace: GoalPace | null): PaceTag | null {
   if (!pace || pace.status === "reached") return null;
-  return pace.status === "behind" ? { label: "Behind", tone: "caution" } : { label: "On track", tone: "neutral" };
+  return pace.status === "behind" ? { label: "Behind", tone: "caution" } : { label: "On track", tone: "positive" };
 }
 
 /** "₹30,000 behind an even pace since you added it", only when behind. */

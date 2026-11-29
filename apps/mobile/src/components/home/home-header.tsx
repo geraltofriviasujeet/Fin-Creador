@@ -18,6 +18,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { BottomSheet, ListRow } from "@/components/ds";
 import { useToast } from "@/components/toast";
 import { signOut } from "@/lib/auth-actions";
+import { lentSheet } from "@/lib/loans-data";
 import { comingSoonMessage } from "@/navigation";
 import { dsText, fontFamily, mobile, spacing } from "@/theme";
 import { initials } from "./home-text";
@@ -116,7 +117,10 @@ function AvatarMenu({ visible, onClose }: { visible: boolean; onClose: () => voi
   );
 }
 
-/** The same list as the web bell: EMIs, card bills, repayments and dues overdue, today or tomorrow. */
+/**
+ * The same list as the web bell: EMIs, card bills, repayments, dues and money lent overdue, today
+ * or tomorrow. Money lent opens Received money for that lending (as the web's Due soon).
+ */
 export function BellSheet({ visible, onClose, reminders, pendingText = "Reminders will show once Home has loaded." }: {
   visible: boolean;
   onClose: () => void;
@@ -124,6 +128,7 @@ export function BellSheet({ visible, onClose, reminders, pendingText = "Reminder
   /** Shown while the reminders are not loaded (null). */
   pendingText?: string;
 }) {
+  const router = useRouter();
   return (
     <BottomSheet visible={visible} title="Due soon" onClose={onClose}>
       {reminders === null ? (
@@ -138,7 +143,15 @@ export function BellSheet({ visible, onClose, reminders, pendingText = "Reminder
             tint={r.reason === "overdue" ? "peach" : "grey"}
             title={r.name}
             subtitle={[r.label, reminderText(r), r.dueDate ? formatDayMonth(r.dueDate) : null].filter(Boolean).join(" · ")}
-            amount={r.amountMinor === null ? undefined : { minor: r.amountMinor, currency: r.currency }}
+            amount={r.amountMinor === null ? undefined : { minor: r.amountMinor, direction: r.lendingId ? "in" : undefined, currency: r.currency }}
+            onPress={
+              r.lendingId
+                ? () => {
+                    onClose();
+                    router.push(lentSheet("receive", r.lendingId ?? undefined));
+                  }
+                : undefined
+            }
           />
         ))
       )}

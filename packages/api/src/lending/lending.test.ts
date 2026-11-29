@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest"
 import type { UserClient } from "../income/client"
 import { lendingErrorMessage } from "./errors"
 import { loadLendings } from "./load"
-import { lendMoney, loadLendContext, receiveLentMoney, voidLendingEvent, writeOffLending } from "./writers"
+import { editLending, lendMoney, loadLendContext, receiveLentMoney, voidLendingEvent, writeOffLending } from "./writers"
 
 // Demo figures only. ₹1 = 100 paise.
 const KEY = "a1000000-0000-4000-8000-000000000001"
@@ -213,5 +213,35 @@ describe("loadLendings", () => {
       owedMinor: 3_000_00,
       receipts: [{ eventId: "e1", accountName: "Cash in hand", receivedOn: "2026-11-20", amountMinor: 2_000_00 }],
     })
+  })
+})
+
+describe("editLending (one Edit, web and phone)", () => {
+  const tables = {
+    ...base,
+    lending_progress: [
+      { lending_id: LENDING, person: "Rahul", lent_on: "2026-11-10", lent_minor: 5_000_00, from_account_id: "hdfc", expected_on: "2026-11-20", received_minor: 0, owed_minor: 5_000_00 },
+    ],
+    lending_events: [],
+  }
+  const input = { lendingId: LENDING, person: "Rahul K", expectedOn: "2026-12-10", note: "", amount: "4,000", accountId: "hdfc", idempotencyKey: KEY, currentExpectedOn: "2026-11-20" }
+
+  it("saves nothing when nothing changed", async () => {
+    const { client, rpcs } = fakeClient(tables)
+    expect(await editLending(client, { ...input, lentOn: "2026-11-10" })).toEqual({ status: "error", message: "Nothing has changed." })
+    expect(rpcs).toEqual([])
+  })
+
+  it("saves the money part first, then the details", async () => {
+    const { client, rpcs } = fakeClient(tables)
+    const r = await editLending(client, { ...input, lentOn: "2026-11-10", changeMoney: "true", changeDetails: "true" })
+    expect(r.status).toBe("success")
+    expect(rpcs.map((c) => c.fn)).toEqual(["edit_lending_money", "update_lending"])
+  })
+
+  it("moves the return date first when the new lent date is after it", async () => {
+    const { client, rpcs } = fakeClient(tables)
+    await editLending(client, { ...input, lentOn: "2026-11-25", changeMoney: "true", changeDetails: "true" })
+    expect(rpcs[0]?.fn).toBe("update_lending")
   })
 })

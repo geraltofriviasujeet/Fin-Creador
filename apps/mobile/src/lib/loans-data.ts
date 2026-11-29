@@ -42,3 +42,13 @@ export function findDue(view: LoansView, dueItemId: string | undefined) {
   }
   return undefined;
 }
+
+/** Money lent (13c PR 4b): one sheet for lend, money received, edit, "won't get it back" and remove. */
+export type LentAction = "lend" | "receive" | "edit" | "editReceipt" | "removeReceipt" | "writeOff" | "undo" | "remove";
+
+export function lentSheet(action: LentAction, lendingId?: string, eventId?: string) {
+  const params: Record<string, string> = { action };
+  if (lendingId) params.id = lendingId;
+  if (eventId) params.event = eventId;
+  return { pathname: "/sheets/lent" as const, params };
+}
