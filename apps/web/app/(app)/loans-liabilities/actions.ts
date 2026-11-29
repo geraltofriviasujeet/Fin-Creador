@@ -5,6 +5,7 @@ import { redirect } from "next/navigation"
 import {
   type CardWriteResult,
   type FormInput,
+  type LendingWriteResult,
   type LoanWriteResult,
   type PaymentWriteResult,
   type RevisionPreviewResult,
@@ -14,6 +15,14 @@ import {
   addCard,
   addLoan,
   addStatutoryDue,
+  editLendingMoney,
+  editLentReceipt,
+  lendMoney,
+  receiveLentMoney,
+  removeLending,
+  updateLending,
+  voidLendingEvent,
+  writeOffLending,
   deleteStatutoryDue,
   editStatutoryDue,
   setStatutoryDueArchived,
@@ -44,7 +53,7 @@ import {
 import { z } from "zod"
 import { createClient } from "@/lib/supabase/server"
 
-// Thin wrappers around the shared loan, card and borrowing writers in packages/api. They run as the signed-in user
+// Thin wrappers around the shared loan, card, borrowing and money-lent writers in packages/api. They run as the signed-in user
 // (RLS); the shared code validates every input and the database checks it again.
 
 const PATH = "/loans-liabilities"
@@ -278,4 +287,74 @@ export async function deleteStatutoryDueAction(input: unknown): Promise<WriteRes
   const r = statutoryId.safeParse(input)
   if (!r.success) return { status: "error", message: "We couldn't find that due." }
   return refreshed(await deleteStatutoryDue(await client(), r.data))
+}
+
+// ---------------------------------------------------------------------------
+// Money lent (migration 20261129120000_money_lent.sql)
+// ---------------------------------------------------------------------------
+
+/** Lending moves money between accounts, so Activity and Reports refresh too. */
+function lentRefreshed<R extends { status: "success" | "error" }>(result: R): R {
+  if (result.status === "success") revalidatePath("/reports")
+  return refreshed(result)
+}
+
+export async function lendMoneyAction(input: unknown): Promise<LendingWriteResult> {
+  return lentRefreshed(await lendMoney(await client(), fields(input, ["person", "amount", "accountId", "lentOn", "expectedOn", "note", "allowShortfall", "idempotencyKey"])))
+}
+
+/**
+ * Edit: the person, return date and note (update_lending) and, when changed, the amount, date
+ * or account (edit_lending_money: the entry is replaced). The money part runs first unless the
+ * new lending date is after the current return date (then the new return date must be saved first).
+ */
+export async function editLendingAction(input: unknown): Promise<LendingWriteResult> {
+  const f = fields(input, ["lendingId", "person", "expectedOn", "note", "amount", "accountId", "lentOn", "allowShortfall", "idempotencyKey", "changeDetails", "changeMoney", "currentExpectedOn"])
+  const supabase = await client()
+  const details = () => updateLending(supabase, f)
+  const money = () => editLendingMoney(supabase, f)
+  const steps = [f.changeMoney === "true" ? money : null, f.changeDetails === "true" ? details : null].filter((s) => s !== null)
+  if (f.currentExpectedOn && (f.lentOn ?? "") > f.currentExpectedOn) steps.reverse()
+  if (steps.length === 0) return { status: "error", message: "Nothing has changed." }
+  let result: LendingWriteResult = { status: "error", message: "Nothing has changed." }
+  for (const step of steps) {
+    result = await step()
+    if (result.status !== "success") break
+  }
+  return lentRefreshed(result)
+}
+
+export async function receiveLentMoneyAction(input: unknown): Promise<LendingWriteResult> {
+  return lentRefreshed(await receiveLentMoney(await client(), fields(input, ["lendingId", "amount", "accountId", "receivedOn", "idempotencyKey"])))
+}
+
+export async function editLentReceiptAction(input: unknown): Promise<LendingWriteResult> {
+  return lentRefreshed(await editLentReceipt(await client(), fields(input, ["eventId", "amount", "accountId", "receivedOn", "idempotencyKey"])))
+}
+
+const lendingKey = z.object({ lendingId: z.uuid(), idempotencyKey: z.uuid() })
+
+/** "Won't get it back": what is still owed becomes an expense today. */
+export async function writeOffLendingAction(input: unknown): Promise<LendingWriteResult> {
+  const r = lendingKey.safeParse(input)
+  if (!r.success) return { status: "error", message: "We couldn't find that entry." }
+  return lentRefreshed(await writeOffLending(await client(), r.data))
+}
+
+const lendingEventVoid = z.object({ eventId: z.uuid(), idempotencyKey: z.uuid(), kind: z.enum(["received", "written_off"]), reason: z.string().max(200).optional() })
+
+/** Removes money received, or undoes "won't get it back". */
+export async function voidLendingEventAction(input: unknown): Promise<LendingWriteResult> {
+  const r = lendingEventVoid.safeParse(input)
+  if (!r.success) return { status: "error", message: "We couldn't find that entry." }
+  return lentRefreshed(await voidLendingEvent(await client(), r.data))
+}
+
+const lendingRemove = lendingKey.extend({ reason: z.string().max(200).optional() })
+
+/** Removes a lending entered by mistake (nothing received or written off). */
+export async function removeLendingAction(input: unknown): Promise<LendingWriteResult> {
+  const r = lendingRemove.safeParse(input)
+  if (!r.success) return { status: "error", message: "We couldn't find that entry." }
+  return lentRefreshed(await removeLending(await client(), r.data))
 }

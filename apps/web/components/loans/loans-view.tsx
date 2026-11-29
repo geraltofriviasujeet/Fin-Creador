@@ -21,14 +21,16 @@ import { LOANS_HEADER, LOANS_PATH, LoanBadgeChip, NOT_IN_TOTAL, ratePercent } fr
 import { ConfirmAction, run } from "./confirm"
 import { type ShortTermOpen, ShortTermBox, ShortTermDialogs } from "@/components/cards/short-term"
 import { type StatutoryOpen, StatutoryBox, StatutoryDialogs } from "@/components/statutory/statutory"
+import { type LentOpen, MoneyLentBox, MoneyLentDialogs, lentOpenFor } from "@/components/lending/money-lent"
 import { DueSoonList, hasLiabilities } from "./due-soon"
 import { AddLoanForm, EditLoanForm } from "./loan-form"
 import { PayForm } from "./pay-form"
 
-// The Loans & Liabilities page (Sprint 8a, 8b, web). Due soon at the top, then three boxes:
+// The Loans & Liabilities page (Sprint 8a, 8b, web). Due soon at the top, then four boxes:
 // Long-term liabilities (loans other than card EMIs, each with its detail and schedule;
 // archived collapsed), Short-term & operational (cards, card EMIs, borrowing:
-// components/cards) and Statutory & legal (8d: components/statutory).
+// components/cards), Statutory & legal (8d: components/statutory) and Money lent, what is
+// owed to you (components/lending).
 
 type Open =
   | { kind: "add" }
@@ -42,12 +44,14 @@ const COLUMNS = "md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1.4fr)_minma
 
 const STATUS_TEXT: Record<DueItem["status"], string> = { pending: "Pending", paid: "Paid", before_tracking: "Before tracking" }
 
-type Opened = { open: Open; shortOpen: ShortTermOpen | null; statOpen: StatutoryOpen | null }
-const NOTHING_OPEN: Opened = { open: null, shortOpen: null, statOpen: null }
+type Opened = { open: Open; shortOpen: ShortTermOpen | null; statOpen: StatutoryOpen | null; lentOpen: LentOpen | null }
+const NOTHING_OPEN: Opened = { open: null, shortOpen: null, statOpen: null, lentOpen: null }
 
-/** The dialog a reminder opens: the EMI, the card bill or statement, the borrowing instalment or the statutory due. */
+/** The dialog a reminder opens: the EMI, the card bill or statement, the borrowing instalment, the statutory due or money lent due back. */
 function dialogFor(r: ReminderEntry, view: LoansView): Opened {
   if (r.loanItem) return { ...NOTHING_OPEN, open: { kind: "pay", item: r.loanItem } }
+  const lent = lentOpenFor(view.lent, r.lendingId)
+  if (lent) return { ...NOTHING_OPEN, lentOpen: lent }
   const shortTerm = view.shortTerm
   const card = shortTerm?.cards.find((c) => c.card.id === r.cardId)
   if (card) return { ...NOTHING_OPEN, shortOpen: { kind: r.reason === "statement" ? "statement" : "payCard", card } }
@@ -73,10 +77,11 @@ export function LoansPageView({ view, payId = null }: { view: LoansView; /** A r
     setSeenPayId(payId)
     if (payId) setOpened(forPay(payId))
   }
-  const { open, shortOpen, statOpen } = opened
+  const { open, shortOpen, statOpen, lentOpen } = opened
   const setOpen = (o: Open) => setOpened({ ...NOTHING_OPEN, open: o })
   const setShortOpen = (o: ShortTermOpen | null) => setOpened({ ...NOTHING_OPEN, shortOpen: o })
   const setStatOpen = (o: StatutoryOpen | null) => setOpened({ ...NOTHING_OPEN, statOpen: o })
+  const setLentOpen = (o: LentOpen | null) => setOpened({ ...NOTHING_OPEN, lentOpen: o })
   const longTerm = view.loans.filter((l) => l.loan.loanType !== "credit_card_emi")
   const shortTerm = view.shortTerm
   const onReminder = (r: ReminderEntry) => setOpened(dialogFor(r, view))
@@ -223,9 +228,11 @@ export function LoansPageView({ view, payId = null }: { view: LoansView; /** A r
             Income tax payable, fines and unpaid e-challans.
           </ComingNext>
         )}
+        {view.lent && <MoneyLentBox view={view.lent} today={view.today} onOpen={setLentOpen} />}
       </div>
 
-      <Dialog open={open !== null || shortOpen !== null || statOpen !== null} onOpenChange={(o) => !o && close()}>
+      <Dialog open={open !== null || shortOpen !== null || statOpen !== null || lentOpen !== null} onOpenChange={(o) => !o && close()}>
+        {lentOpen && <MoneyLentDialogs open={lentOpen} accounts={view.accounts} today={view.today} currency={view.currency} onClose={close} />}
         {statOpen && <StatutoryDialogs open={statOpen} accounts={view.accounts} today={view.today} currency={view.currency} onClose={close} />}
         {shortOpen && shortTerm && <ShortTermDialogs open={shortOpen} view={shortTerm} accounts={view.accounts} today={view.today} currency={view.currency} onClose={close} />}
         {open?.kind === "add" && (

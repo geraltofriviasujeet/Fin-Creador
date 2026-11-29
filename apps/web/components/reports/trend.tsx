@@ -129,6 +129,9 @@ export function TrendSection({ data }: { data: TrendData | null }) {
   const last = points.at(-1)
   const holdings = current?.lines.find((l) => l.key === "holdings")?.amountMinor ?? 0
   const otherCurrency = last?.worth.notIncluded.length ?? 0
+  // Money lent, still owed: an asset from the day it was lent (decisions log 2026-11-29).
+  const owed = (p: (typeof points)[number]) => p.worth.lines.find((l) => l.key === "owed")?.amountMinor ?? 0
+  const anyOwed = points.some((p) => owed(p) > 0)
 
   return (
     <Card aria-labelledby="trend-title" className="grid gap-4">
@@ -191,6 +194,7 @@ export function TrendSection({ data }: { data: TrendData | null }) {
             <li>As corrected: past balances use your entries as they are now; voided entries never count.</li>
             <li>Statutory dues use today&apos;s amount, from the day each was added.</li>
             <li>Fixed deposits are valued by their rate from the start date; loans and cards at what was owed then.</li>
+            {anyOwed && <li>Money lent still owed to you counts as an asset (&ldquo;Owed to you&rdquo;) from the day it was lent until it comes back or is written off.</li>}
             {otherCurrency > 0 && <li>{otherCurrency} {otherCurrency === 1 ? "item" : "items"} in other currencies aren&apos;t included.</li>}
           </ul>
 
@@ -203,6 +207,7 @@ export function TrendSection({ data }: { data: TrendData | null }) {
                   <tr className="border-b border-line text-xs text-muted-foreground">
                     <th scope="col" className="py-1.5 font-semibold">Date</th>
                     <th scope="col" className="py-1.5 text-right font-semibold">Assets</th>
+                    {anyOwed && <th scope="col" className="py-1.5 text-right font-semibold">of which owed to you</th>}
                     <th scope="col" className="py-1.5 text-right font-semibold">Liabilities</th>
                     <th scope="col" className="py-1.5 text-right font-semibold">Net worth</th>
                   </tr>
@@ -214,6 +219,7 @@ export function TrendSection({ data }: { data: TrendData | null }) {
                         {p.isToday ? `Today, ${fullDate(p.date)}` : fullDate(p.date)}
                       </th>
                       <td className="py-1.5 text-right">{money(p.worth.assetsMinor ?? 0, currency)}</td>
+                      {anyOwed && <td className="py-1.5 text-right">{money(owed(p), currency)}</td>}
                       <td className="py-1.5 text-right">{money(p.worth.liabilitiesMinor ?? 0, currency)}</td>
                       <td className={cn("py-1.5 text-right font-semibold", total(p) < 0 && "text-danger")}>{money(total(p), currency)}</td>
                     </tr>

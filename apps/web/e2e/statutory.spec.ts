@@ -114,7 +114,8 @@ test("statutory dues: add, pay in parts with interest, void, Pay anyway, archive
   await expect(pay.getByText("You need ₹900 more in Cash in hand to pay this due.")).toBeVisible()
   await shot(page, "statutory-shortfall")
   await pay.getByRole("button", { name: "Pay anyway" }).click()
-  await expect(toast(page, "Payment saved.")).toBeVisible()
+  // An earlier "Payment saved." can still be up (a hovered toast waits), so either one will do.
+  await expect(toast(page, "Payment saved.").first()).toBeVisible()
   await expect(fine.locator("[data-slot=badge]")).toHaveText("Paid")
 
   // Archive the paid fine; restore it from Archived.

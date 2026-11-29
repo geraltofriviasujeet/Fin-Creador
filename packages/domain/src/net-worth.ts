@@ -4,7 +4,8 @@
 // date), and this only adds them.
 //   Assets: Total available (money accounts, same definition as everywhere else), shares /
 //     funds / ETFs at the last known price, fixed deposits at today's value (the maturity amount
-//     once matured), and a liability account in credit ("Card credit (overpaid)").
+//     once matured), a liability account in credit ("Card credit (overpaid)"), and money lent
+//     still owed to you ("Owed to you": each lent account's balance, migration 20261129120000).
 //   Liabilities: what each liability account owes (loans, card EMIs included as loans; cards;
 //     borrowings, principal only: interest is an expense when repaid), plus moratorium interest a
 //     loan has not added yet, plus what is left on statutory dues (they have no account).
@@ -14,8 +15,8 @@
 //   listed as not included and never converted.
 //   If a part could not be loaded there is no total: the parts that loaded are still shown.
 import type { IsoDate } from "./dates";
-import type { AccountKind, LiabilityKind } from "./holdings";
-import { isLiabilityKind, isMoneyAccountKind } from "./holdings";
+import type { AccountKind, LentKind, LiabilityKind } from "./holdings";
+import { isLentKind, isLiabilityKind, isMoneyAccountKind } from "./holdings";
 import type { PriceAge } from "./investments";
 import { addMinor } from "./money";
 
@@ -31,10 +32,11 @@ export const NET_WORTH_PART_LABEL: Record<NetWorthPart, string> = {
 
 export interface NetWorthAccount {
   id: string;
-  kind: AccountKind | LiabilityKind;
+  kind: AccountKind | LiabilityKind | LentKind;
+  /** A lent account's name is the person's: it is never shown or listed here ("Money lent" instead). */
   name: string;
   currency: string;
-  /** Opening balance + posted inflows − posted outflows (a liability account: minus what is owed). */
+  /** Opening balance + posted inflows − posted outflows (a liability account: minus what is owed; a lent account: still owed to you). */
   balanceMinor: number;
   archived: boolean;
 }
@@ -91,13 +93,14 @@ export const NET_WORTH_FLAG_TEXT: Record<NetWorthFlag, string> = {
   matured: "Matured: valued at the maturity amount",
 };
 
-export type NetWorthLineKey = "available" | "holdings" | "deposits" | "credit" | "loans" | "cards" | "borrowings" | "statutory";
+export type NetWorthLineKey = "available" | "holdings" | "deposits" | "credit" | "owed" | "loans" | "cards" | "borrowings" | "statutory";
 
 export const NET_WORTH_LINE_LABEL: Record<NetWorthLineKey, string> = {
   available: "Total available",
   holdings: "Shares, funds and ETFs",
   deposits: "Fixed deposits",
   credit: "Card credit (overpaid)",
+  owed: "Owed to you",
   loans: "Loans (card EMIs included)",
   cards: "Credit cards owed",
   borrowings: "Borrowed (principal)",
@@ -139,12 +142,13 @@ export interface NetWorth {
   empty: boolean;
 }
 
-const ORDER: NetWorthLineKey[] = ["available", "holdings", "deposits", "credit", "loans", "cards", "borrowings", "statutory"];
+const ORDER: NetWorthLineKey[] = ["available", "holdings", "deposits", "credit", "owed", "loans", "cards", "borrowings", "statutory"];
 const SIDE: Record<NetWorthLineKey, NetWorthLine["side"]> = {
   available: "asset",
   holdings: "asset",
   deposits: "asset",
   credit: "asset",
+  owed: "asset",
   loans: "liability",
   cards: "liability",
   borrowings: "liability",
@@ -179,9 +183,13 @@ export function netWorth(input: NetWorthInput): NetWorth {
     // Total available is shown even at 0 once there is any money account.
     if (active.some((a) => isMoneyAccountKind(a.kind) && a.currency === currency)) add("available", "accounts", 0, { counted: false });
     for (const a of active) {
-      if (other(a.name, a.currency)) continue;
+      // Never the person's name (Roma reads this list): a lent account is "Money lent".
+      if (other(isLentKind(a.kind) ? "Money lent" : a.name, a.currency)) continue;
       if (isMoneyAccountKind(a.kind)) add("available", "accounts", a.balanceMinor);
-      else if (isLiabilityKind(a.kind)) {
+      // Settled, written off or removed (archived) lendings owe nothing and add no line.
+      else if (isLentKind(a.kind)) {
+        if (a.balanceMinor > 0) add("owed", "accounts", a.balanceMinor);
+      } else if (isLiabilityKind(a.kind)) {
         if (a.balanceMinor > 0) add("credit", "accounts", a.balanceMinor);
         else if (a.balanceMinor < 0) add(LIABILITY_LINE[a.kind], "accounts", -a.balanceMinor);
       }

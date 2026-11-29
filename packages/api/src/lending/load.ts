@@ -17,6 +17,8 @@ export type LentReceipt = {
 
 export type Lending = {
   id: string
+  /** The lending's own account (kind lent): its balance is owedMinor. Never a money account. */
+  accountId: string
   person: string
   note: string | null
   currency: string
@@ -63,9 +65,10 @@ function order(a: Lending, b: Lending): number {
 }
 
 export async function loadLendings(supabase: UserClient): Promise<LendingsLoad> {
-  const { data: auth } = await supabase.auth.getUser()
+  // RLS returns only the signed-in person's profile; no separate auth call (one less request
+  // in flight on every Loans, Overview and bell load).
   const [profile, progress, events] = await Promise.all([
-    supabase.from("profiles").select("currency").eq("id", auth.user?.id ?? "").maybeSingle(),
+    supabase.from("profiles").select("currency").maybeSingle(),
     supabase.from("lending_progress").select("*"),
     supabase.from("lending_events").select("id, lending_id, kind, transaction_id").is("voided_at", null),
   ])
@@ -109,13 +112,14 @@ export async function loadLendings(supabase: UserClient): Promise<LendingsLoad> 
 
   const lendings: Lending[] = []
   for (const p of progress.data) {
-    if (!p.lending_id || !p.person || !p.currency || !p.lent_on || !p.from_account_id || p.status === null || !STATUSES.includes(p.status)) {
+    if (!p.lending_id || !p.account_id || !p.person || !p.currency || !p.lent_on || !p.from_account_id || p.status === null || !STATUSES.includes(p.status)) {
       return { ok: false, reason: "unavailable" }
     }
     const minor = [p.lent_minor, p.received_minor, p.written_off_minor, p.owed_minor]
     if (!minor.every((m) => m !== null && Number.isSafeInteger(m))) return { ok: false, reason: "unavailable" }
     lendings.push({
       id: p.lending_id,
+      accountId: p.account_id,
       person: p.person,
       note: p.note,
       currency: p.currency,

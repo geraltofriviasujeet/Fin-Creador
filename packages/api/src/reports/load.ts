@@ -3,10 +3,12 @@ import {
   type CashFlowReport,
   type FdCompounding,
   type IsoDate,
+  type LentKind,
   type LiabilityKind,
   type NetWorth,
   type SeriesPoint,
   cashFlowReport,
+  isLentKind,
   isLiabilityKind,
   isMoneyAccountKind,
   localDateInTimeZone,
@@ -119,7 +121,12 @@ export async function loadNetWorthTrend(supabase: UserClient, firstMonth: IsoDat
   const points = netWorthSeries({
     currency,
     dates,
-    accounts: accounts.data.flatMap((a) => (isMoneyAccountKind(a.kind) || isLiabilityKind(a.kind) ? [{ id: a.id, kind: a.kind as AccountKind | LiabilityKind, name: a.name, currency: a.currency }] : [])),
+    // Lent accounts give "Owed to you" on each date (0 before the money was lent).
+    accounts: accounts.data.flatMap((a) =>
+      isMoneyAccountKind(a.kind) || isLiabilityKind(a.kind) || isLentKind(a.kind)
+        ? [{ id: a.id, kind: a.kind as AccountKind | LiabilityKind | LentKind, name: a.name, currency: a.currency }]
+        : [],
+    ),
     balances: balances.data.map((b) => ({ asOf: b.as_of, accountId: b.account_id, balanceMinor: b.balance_minor })),
     capitalising: loans.data.map((l) => ({ accountId: l.account_id, minor: l.capitalised_minor, postedOn: postedOn.get(l.id) ?? null })),
     deposits: deposits.data.map((d) => ({

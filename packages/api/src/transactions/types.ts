@@ -21,7 +21,13 @@ export type LedgerAccount = {
 }
 
 /** Just enough to name an account in a list (loan accounts on loan-payment entries). */
-export type AccountLabel = { id: string; label: string; archived: boolean }
+export type AccountLabel = {
+  id: string
+  label: string
+  archived: boolean
+  /** A money-lent account (kind lent): its entries change only from Money lent. */
+  lent?: boolean
+}
 
 /** An expense category or an income source. `icon` is the expense icon or the source type. */
 export type LedgerCategory = {
@@ -53,7 +59,7 @@ export type TransactionsContext = {
   timeZone: string
   /** Money accounts (bank, cash, other): pickers, balances, Total available. */
   accounts: LedgerAccount[]
-  /** Liability accounts (loans, cards, borrowing), only to label the entries posted to them. */
+  /** Liability accounts (loans, cards, borrowing) and lent accounts (`lent`), only to label the entries posted to them. */
   loanAccounts: AccountLabel[]
   /** Credit cards, offered only as "Paid from" for expenses (never in Total available or other pickers). */
   cardAccounts: LedgerAccount[]

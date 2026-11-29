@@ -76,6 +76,12 @@ export interface SafeToSpendInput {
   goals: readonly SafeToSpendGoal[];
   /** Spending today in the profile currency (spend-limit.ts everydaySpendingMinor). Reduces "left today" only. */
   spentTodayMinor: number;
+  /**
+   * Money lent today from counted accounts (not voided), in the profile currency. Not spending:
+   * it lowers "left today" at once; from tomorrow the lower balance carries it (decisions log
+   * 2026-11-29 "Money lent"). 0 when none.
+   */
+  lentTodayMinor?: number;
 }
 
 export interface AccountShortfall {
@@ -115,7 +121,9 @@ export interface SafeToSpendResult {
   shortAccounts: AccountShortfall[];
   /** availableMinor ÷ days, rounded down to a whole minor unit; 0 when short. */
   dailyMinor: number;
-  /** dailyMinor − today's spending (negative once today's spending passes it). */
+  /** Money lent today (input.lentTodayMinor): lowers leftTodayMinor, never counted as spending. */
+  lentTodayMinor: number;
+  /** dailyMinor − today's spending − money lent today (negative once they pass it). */
   leftTodayMinor: number;
   /** Today is an income date but that income is not recorded yet, so it is not counted. */
   paydayPending: boolean;
@@ -201,6 +209,8 @@ function shortfalls(
 export function safeToSpend(input: SafeToSpendInput): SafeToSpendResult {
   const { currency } = input;
   checkMinor(input.spentTodayMinor, "Today's spending");
+  const lentTodayMinor = input.lentTodayMinor ?? 0;
+  checkMinor(lentTodayMinor, "Money lent today");
   for (const a of input.accounts) checkMinor(a.startOfTodayMinor, "Account balance", true);
   for (const i of input.incomes) {
     checkMinor(i.amountMinor, "Income amount");
@@ -265,7 +275,8 @@ export function safeToSpend(input: SafeToSpendInput): SafeToSpendResult {
     shortMinor: availableMinor < 0 ? -availableMinor : 0,
     shortAccounts: shortfalls(balances, bills),
     dailyMinor,
-    leftTodayMinor: addMinor(dailyMinor, -input.spentTodayMinor),
+    lentTodayMinor,
+    leftTodayMinor: addMinor(dailyMinor, -input.spentTodayMinor, -lentTodayMinor),
     paydayPending: payday.some((i) => i.recordedToday.length === 0),
   };
 }

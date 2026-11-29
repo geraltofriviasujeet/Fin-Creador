@@ -1,3 +1,4 @@
+import type { LendingsData } from "../lending/load"
 import {
   type DueKind,
   type DueStatus,
@@ -95,6 +96,8 @@ export type LoansData = {
   shortTermHistory?: ShortTermHistory
   /** Statutory dues (8d); left out where only loans are needed. */
   statutory?: StatutoryData
+  /** Money lent; left out where only loans are needed. */
+  lendings?: LendingsData
 }
 
 export type DueItem = DueRecord & {
@@ -151,7 +154,9 @@ export type LoansView = {
   shortTerm: ShortTermView | null
   /** Income tax payable, fines and other statutory dues (8d), or null when not loaded. */
   statutory: StatutoryView | null
-  /** Due soon and the bell: loans, card bills, borrowing due dates, statements to add and statutory dues. */
+  /** Money lent ("Owed to you"), or null when not loaded. */
+  lent: LendingsData | null
+  /** Due soon and the bell: loans, card bills, borrowing due dates, statements to add, statutory dues and money lent due back. */
   reminders: ReminderEntry[]
 }
 
@@ -312,7 +317,8 @@ export function buildLoansView(data: LoansData): LoansView {
     longTermOutstandingMinor: addMinor(...inCurrency.filter((l) => l.loan.loanType !== "credit_card_emi").map((l) => l.outstandingMinor)),
     shortTerm,
     statutory,
-    reminders: buildReminders(reminders, (item) => currencyOf.get(item.loanId) ?? data.currency, shortTerm, data.today, statutory),
+    lent: data.lendings ?? null,
+    reminders: buildReminders(reminders, (item) => currencyOf.get(item.loanId) ?? data.currency, shortTerm, data.today, statutory, data.lendings?.lendings ?? []),
   }
 }
 

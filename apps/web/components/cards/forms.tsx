@@ -110,14 +110,27 @@ export function Footer({ pending, label, children }: { pending: boolean; label: 
   )
 }
 
-export function ShortfallWarning({ warning, pending, onPayAnyway }: { warning: string; pending: boolean; onPayAnyway: () => void }) {
+export function ShortfallWarning({
+  warning,
+  pending,
+  onPayAnyway,
+  actionLabel = "Pay anyway",
+  hint = "Choose another account, or pay anyway if you will add money first.",
+}: {
+  warning: string
+  pending: boolean
+  onPayAnyway: () => void
+  /** "Lend anyway" on Money lent. */
+  actionLabel?: string
+  hint?: string
+}) {
   return (
     <div role="alert" className="grid gap-2 rounded-xl bg-chip-peach px-3 py-2.5 text-sm text-danger">
       <p className="font-semibold">{warning}.</p>
-      <p className="text-ink">Choose another account, or pay anyway if you will add money first.</p>
+      <p className="text-ink">{hint}</p>
       <div>
         <Button type="button" size="sm" disabled={pending} aria-busy={pending} onClick={onPayAnyway}>
-          Pay anyway
+          {actionLabel}
         </Button>
       </div>
     </div>

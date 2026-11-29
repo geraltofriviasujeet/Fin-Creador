@@ -106,6 +106,18 @@ describe("exportTransactionsCsv", () => {
     expect([r.filename, r.rowCount]).toEqual(["fincreador-transactions-2026-10-01-to-2026-10-31.csv", 3])
   })
 
+  it("names a money-lent account as the person, marked (lent): never as an account of yours", async () => {
+    const LENT = "a1000000-0000-4000-8000-000000000003"
+    const rows = {
+      ...BASE,
+      accounts: [...(BASE.accounts ?? []), { id: LENT, name: "Rahul", kind: "lent", currency: "INR" }],
+      transactions: [entry("lend", { type: "transfer", amount_minor: 5_000_00, counter_account_id: LENT, category_id: null, payment_mode: null, note: "Lent · Rahul" })],
+    }
+    const r = await exportTransactionsCsv(fakeClient(rows).client, { from: "2026-10-01", to: "2026-10-31" })
+    if (!r.ok) throw new Error(r.message)
+    expect(parse(r.csv)[1]).toBe("2026-10-01,Transfer,5000.00,INR,'=HDFC Savings,Rahul (lent),,,Lent · Rahul,")
+  })
+
   it("with voided entries: marked Yes, and an edit's old version never shows", async () => {
     const rows = {
       ...BASE,

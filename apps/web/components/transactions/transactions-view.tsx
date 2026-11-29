@@ -6,7 +6,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import { Menu } from "@base-ui/react/menu"
 import { Ellipsis, Plus, Search, X } from "lucide-react"
 import { type LedgerItem, type PageCursor, type SpendLimit,
-  type RecurringView, type TransactionTotals, type TransactionsContext, type Filters, type Lookup, ledgerLookup, PERIODS, TYPE_TABS, filtersToQuery, groupByDay, hasActiveFilters, hasNarrowingFilters, periodLabel, readFilters, toApiFilters } from "@fin-creador/api"
+  type RecurringView, type TransactionTotals, type TransactionsContext, type Filters, type Lookup, isLentEntry, ledgerLookup, PERIODS, TYPE_TABS, filtersToQuery, groupByDay, hasActiveFilters, hasNarrowingFilters, periodLabel, readFilters, toApiFilters } from "@fin-creador/api"
 import {
   type DateRange,
   formatPercentFromBasisPoints,
@@ -25,6 +25,7 @@ import { Card, CardDescription, CardTitle } from "@/components/ui/card"
 import { FormMessage, SelectField, TextField } from "@/components/ui/field"
 import { EntryIcon, accountChipText, dayHeading, entryKindLabel, entryTitle, money, rangeText, signedAmount } from "./display"
 import { UPI_IMPORT_HREF } from "@/components/statements/upi-links"
+import { MONEY_LENT_HREF } from "@/components/loans/display"
 import { AddEntryDialog, EditEntryDialog, HistoryDialog, RefundEntryDialog, VoidEntryDialog } from "./entry-modals"
 import type { EntryType } from "./transaction-form"
 import { useAddDeepLink } from "@/lib/use-add-deep-link"
@@ -519,8 +520,10 @@ function Row({
   onRefund: () => void
 }) {
   const title = entryTitle(entry, lookup)
+  // Lending, money back and "won't get it back" change only from Money lent (FC068 elsewhere).
+  const lent = !entry.voided && isLentEntry(entry, lookup)
   // The list only has current versions; a voided one can't change any more.
-  const canChange = !entry.voided
+  const canChange = !entry.voided && !lent
   // A live purchase can be refunded (the database refuses entries that can't take one).
   const canRefund = canChange && entry.type === "expense"
   const edited = Boolean(entry.replacesId)
@@ -555,21 +558,26 @@ function Row({
       {/* Four fixed slots (Edit, Void, Refund, History) so the actions line up across rows and an
           edited purchase's four buttons never spill over the amount. */}
       <div className="hidden w-[17rem] shrink-0 grid-cols-[3.25rem_3.5rem_4.5rem_4.75rem] items-center gap-1 lg:grid">
-        {canChange ? (
+        {lent && (
+          <Link href={MONEY_LENT_HREF} aria-label={`Change ${title} in Money lent`} className={cn(buttonVariants({ variant: "ghost", size: "sm" }), "col-span-3 justify-self-start")}>
+            Change in Money lent
+          </Link>
+        )}
+        {lent ? null : canChange ? (
           <Button variant="ghost" size="sm" onClick={onEdit} aria-label={`Edit ${title}`}>
             Edit
           </Button>
         ) : (
           <span />
         )}
-        {canChange ? (
+        {lent ? null : canChange ? (
           <Button variant="ghost" size="sm" onClick={onVoid} aria-label={`Void ${title}`}>
             Void
           </Button>
         ) : (
           <span />
         )}
-        {canRefund ? (
+        {lent ? null : canRefund ? (
           <Button variant="ghost" size="sm" onClick={onRefund} aria-label={`Refund ${title}`}>
             Refund
           </Button>
@@ -584,7 +592,7 @@ function Row({
           <span />
         )}
       </div>
-      {(canChange || edited) && (
+      {(canChange || edited || lent) && (
         <Menu.Root>
           <Menu.Trigger
             aria-label={`More actions for ${title}`}
@@ -601,6 +609,14 @@ function Row({
                     <MenuItem onClick={onVoid}>Void</MenuItem>
                   </>
                 )}
+                {lent && (
+                  <Menu.LinkItem
+                    render={<Link href={MONEY_LENT_HREF} />}
+                    className="flex h-10 cursor-default items-center rounded-lg px-3 outline-none data-highlighted:bg-canvas"
+                  >
+                    Change in Money lent
+                  </Menu.LinkItem>
+                )}
                 {canRefund && <MenuItem onClick={onRefund}>Refund this</MenuItem>}
                 {edited && <MenuItem onClick={onHistory}>History</MenuItem>}
               </Menu.Popup>
@@ -608,7 +624,7 @@ function Row({
           </Menu.Portal>
         </Menu.Root>
       )}
-      {!(canChange || edited) && <span aria-hidden="true" className="size-[44px] shrink-0 lg:hidden md:size-11" />}
+      {!(canChange || edited || lent) && <span aria-hidden="true" className="size-[44px] shrink-0 lg:hidden md:size-11" />}
     </li>
   )
 }
