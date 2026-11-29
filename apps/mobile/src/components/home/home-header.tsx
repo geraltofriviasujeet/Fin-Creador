@@ -101,7 +101,7 @@ function AvatarMenu({ visible, onClose }: { visible: boolean; onClose: () => voi
     <BottomSheet visible={visible} title="Menu" onClose={onClose}>
       <ListRow icon={Wallet} tint="mint" title="Accounts and income" subtitle="Balances, income and sources" onPress={() => go("/income")} />
       <ListRow icon={Repeat} tint="blue" title="Recurring" subtitle="Bills, EMIs and salary that repeat" onPress={() => go("/recurring")} />
-      <ListRow icon={LineChart} tint="lavender" title="Investments" tag="Coming soon" onPress={() => soon("Investments")} />
+      <ListRow icon={LineChart} tint="lavender" title="Investments" subtitle="Shares, mutual funds, ETFs and FDs" onPress={() => go("/investments")} />
       <ListRow icon={BarChart3} tint="lavender" title="Reports" tag="Coming soon" onPress={() => soon("Reports")} />
       <ListRow icon={Settings} tint="grey" title="Settings" subtitle="Profile, currency and time zone" onPress={() => go("/settings")} />
       <ListRow

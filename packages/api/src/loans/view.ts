@@ -169,6 +169,16 @@ export const LOAN_BADGE_LABEL: Record<LoanBadge, string> = {
 }
 
 /** Nickname, else the lender. Never a number. */
+/**
+ * EMIs paid of all the loan's EMIs (interest-only months and EMIs not needed left out), for the
+ * "EMIs paid" bar. EMIs said to be paid when the loan was added (before tracking) count as paid
+ * (owner, 2026-11-29), so the bar never contradicts "Paid this month".
+ */
+export function emisPaid(item: Pick<LoanItem, "items">): { paid: number; total: number } {
+  const emis = item.items.filter((d) => d.kind === "loan_emi" && !d.notNeeded)
+  return { paid: emis.filter((d) => d.status !== "pending").length, total: emis.length }
+}
+
 export const loanName = (l: Pick<LoanRecord, "nickname" | "lender">) => l.nickname ?? l.lender
 
 export const loanTypeLabel = (l: Pick<LoanRecord, "loanType" | "typeOther">) => (l.loanType === "other" && l.typeOther ? l.typeOther : LOAN_TYPE_LABELS[l.loanType])

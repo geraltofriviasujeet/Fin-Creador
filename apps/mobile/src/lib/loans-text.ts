@@ -1,4 +1,4 @@
-import { type DueItem, type LoanBadge, type LoanItem, type PaymentRecord, LOAN_BADGE_LABEL } from "@fin-creador/api";
+import { type DueItem, type LoanBadge, type LoanItem, type PaymentRecord, LOAN_BADGE_LABEL, emisPaid } from "@fin-creador/api";
 import { addMinor } from "@fin-creador/domain";
 
 // Words and figures for Loans & dues on the phone (Sprint 13c PR 4a). The figures come from the
@@ -23,11 +23,8 @@ export function bpsToInput(bps: number): string {
   return fraction ? `${Math.floor(bps / 100)}.${fraction}` : String(Math.floor(bps / 100));
 }
 
-/** EMIs paid of all the loan's EMIs (interest-only months left out), for the "EMIs paid" bar. */
-export function emisPaid(item: Pick<LoanItem, "items">): { paid: number; total: number } {
-  const emis = item.items.filter((d) => d.kind === "loan_emi" && !d.notNeeded);
-  return { paid: emis.filter((d) => d.status === "paid").length, total: emis.length };
-}
+/** EMIs paid (shared with the web: `emisPaid` in packages/api). */
+export { emisPaid };
 
 /** "12 of 60 EMIs paid". */
 export function emisPaidText({ paid, total }: { paid: number; total: number }): string {

@@ -10,6 +10,9 @@ import {
   loadHomeData,
   newRequestKey,
   saveAccount,
+  saveFixedDeposit,
+  saveHolding,
+  searchInstruments,
   saveGoal,
   saveRecurringRule,
   setGoalArchived,
@@ -20,7 +23,7 @@ import {
   userToday,
   voidTransaction,
 } from "@fin-creador/api";
-import { addDays, daysInMonth, floorToWholeMinor, monthRange, previousMonthRange } from "@fin-creador/domain";
+import { addDays, addMonthsClamped, daysInMonth, floorToWholeMinor, monthRange, previousMonthRange } from "@fin-creador/domain";
 import { createClient } from "@supabase/supabase-js";
 import { execFileSync } from "node:child_process";
 
@@ -401,4 +404,33 @@ export function backdateGoal(email: string, name: string, startedOn: string) {
   execFileSync("psql", [url, "-q", "-v", "ON_ERROR_STOP=1", "-v", `email=${email}`, "-v", `name=${name}`, "-v", `started=${startedOn}`, "-f", "e2e/fixtures/backdate-goal.sql"], {
     stdio: "pipe",
   });
+}
+
+/**
+ * Investments (13c PR 6), on the fictional instruments CI loads (apps/web/e2e/fixtures/instruments.sql):
+ * 10 Lotus Test Industries shares at ₹1,100, 100 units of Test Flexi Cap Fund at ₹25, 4 Test
+ * Nifty Bees ETF units at ₹240, all bought 30 days ago; and a ₹1,00,000 fixed deposit at 7.25%
+ * (quarterly) from 90 days ago, maturing a year after it started.
+ */
+export async function seedInvestments(demo: Demo) {
+  const buy = async (query: string, units: string, buyPrice: string) => {
+    const found = await searchInstruments(demo.client, query);
+    const instrument = found.ok ? found.results[0] : undefined;
+    if (!instrument) throw new Error(`No instrument for "${query}": is the instruments fixture loaded?`);
+    ok(
+      await saveHolding(demo.client, { instrumentId: instrument.id, units, buyPrice, buyDate: addDays(demo.today, -30), holdingId: "", idempotencyKey: newRequestKey() }),
+      `Add ${query}`,
+    );
+  };
+  await buy("Lotus Test", "10", "1100");
+  await buy("Test Flexi Cap", "100", "25");
+  await buy("Test Nifty Bees", "4", "240");
+  const start = addDays(demo.today, -90);
+  ok(
+    await saveFixedDeposit(demo.client, {
+      bank: "State Bank of India", label: "Emergency fund", principal: "100000", rate: "7.25", compounding: "quarterly",
+      startDate: start, maturityDate: addMonthsClamped(start, 12), depositId: "", idempotencyKey: newRequestKey(),
+    }),
+    "Add fixed deposit",
+  );
 }
