@@ -18,6 +18,12 @@ const WEB = /^http:\/\/localhost:3000\/api\/ai\//;
 
 test.skip(!process.env.MOBILE_E2E_BACKEND && !process.env.CI, "Needs the local Supabase and the web server that CI starts (MOBILE_E2E_BACKEND=1).");
 
+// The Roma tab reads its status on every visit, so a read can still be in flight when a test
+// ends; drop the pass-through without failing on it.
+test.afterEach(async ({ page }) => {
+  await page.context().unrouteAll({ behavior: "ignoreErrors" });
+});
+
 type Seen = { method: string; path: string; bearer: boolean; cookie: boolean };
 
 async function passThroughToWeb(page: Page): Promise<Seen[]> {
