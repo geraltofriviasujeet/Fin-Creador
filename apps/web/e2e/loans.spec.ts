@@ -128,6 +128,8 @@ test("add a loan (estimate, double submit once), pay an EMI, edit and void the p
   // The bell lists the same reminders (the shell's data loads with the page). Near a month's end
   // EMI 2 (on the 1st) is due soon too, so the count is Due soon's, not always 1.
   await page.reload()
+  // count() doesn't wait: first wait for the reloaded list.
+  await expect(dueSoon(page).getByRole("button", { name: "Pay EMI 1 of State Bank of India" })).toBeVisible()
   const due = await dueSoon(page).getByRole("button", { name: /^Pay EMI \d+ of State Bank of India$/ }).count()
   expect(due).toBeGreaterThanOrEqual(1)
   const bell = page.getByRole("button", { name: `Notifications, ${due} due`, exact: true })
