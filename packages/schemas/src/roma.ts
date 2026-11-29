@@ -24,6 +24,9 @@ export const ROMA_CHAT_ERROR_CODES = [
 ] as const
 export type RomaChatErrorCode = (typeof ROMA_CHAT_ERROR_CODES)[number]
 
+/** The longest question Roma takes, on the web and the phone (the route refuses longer ones). */
+export const MAX_QUESTION_CHARS = 500
+
 const text = z.string()
 const period = z.object({ from: text, to: text })
 
@@ -135,3 +138,17 @@ export type RomaLookupsLeft = z.infer<typeof romaLookupsLeftSchema>
 
 /** A listed conversation's type marker: a trip or purchase plan, or questions. */
 export type RomaConversationKind = "question" | "trip" | "purchase"
+
+/**
+ * GET /api/ai/status (13d PR 3): whether Roma can answer this caller, read before the phone
+ * shows the chat. `enabled` is the person's own opt-in (profiles.roma_enabled); `available`
+ * the server's switch (LLM_ENABLED and a working provider). `lookups` is null when the count
+ * can't be read; its outcome is "disabled" when the server has web lookups off.
+ */
+export const romaStatusSchema = z.object({
+  status: z.literal("ok"),
+  enabled: z.boolean(),
+  available: z.boolean(),
+  lookups: romaLookupsLeftSchema.nullable(),
+})
+export type RomaStatus = z.infer<typeof romaStatusSchema>

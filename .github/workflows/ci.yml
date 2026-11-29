@@ -86,7 +86,7 @@ jobs:
   mobile-preview:
     name: Mobile design-system preview (Expo web)
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -117,7 +117,15 @@ jobs:
             echo "EXPO_PUBLIC_SUPABASE_URL=${API_URL}"
             echo "EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY=${PUBLISHABLE_KEY:-$ANON_KEY}"
             echo "EXPO_PUBLIC_WEB_URL=http://localhost:3000"
+            echo "NEXT_PUBLIC_SUPABASE_URL=${API_URL}"
+            echo "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=${PUBLISHABLE_KEY:-$ANON_KEY}"
+            echo "NEXT_PUBLIC_SITE_URL=http://localhost:3000"
           } >> "$GITHUB_ENV"
+
+      # Roma on the phone (13d PR 3) calls the real web route; the E2E starts it with the mock
+      # provider (apps/mobile/e2e/playwright.config.ts).
+      - name: Build web (for Roma's route)
+        run: npm run build
 
       # The runner's own database, for the one fixture that sets what the API can't (a goal's
       # "added" time, 13c PR 3 Goals). Never a hosted project; the spec checks the host too.

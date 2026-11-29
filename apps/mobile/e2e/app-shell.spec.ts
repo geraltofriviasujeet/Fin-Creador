@@ -1,5 +1,6 @@
 import { type Page, expect, test } from "@playwright/test";
 import { createConfirmedUser } from "./demo-user";
+import { stubRomaOff } from "./roma-stub";
 
 // Sprint 13a: the signed-in app on Expo web at 390px, against CI's throwaway local Supabase.
 // A fresh demo user per run (no real data). Covers the tab shell (Home · Activity · ＋ · Plan ·
@@ -43,6 +44,7 @@ const screen = (page: Page, heading: string) =>
 test("tab shell: four tabs and the raised ＋, each tab opens its screen", async ({ page }) => {
   if (process.env.CI) expect(HAS_BACKEND, "CI must run these tests against the local Supabase").toBe(true);
   const errors = collectErrors(page);
+  await stubRomaOff(page); // the Roma tab is opened below (roma-stub.ts)
   await signIn(page);
 
   await expect(page.getByRole("tablist", { name: "Main" }).getByRole("tab")).toHaveCount(4);

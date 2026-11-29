@@ -1,7 +1,324 @@
-import { Sparkles } from "lucide-react-native";
-import { ComingSoon } from "@/components/coming-soon";
+import { ROMA_DATA_NOTICE } from "@fin-creador/api";
+import { MAX_QUESTION_CHARS, type RomaChatAnswer, type RomaStatus } from "@fin-creador/schemas";
+import { useFocusEffect } from "expo-router";
+import * as WebBrowser from "expo-web-browser";
+import { ArrowUp, CloudOff, MessageSquarePlus, Sparkles } from "lucide-react-native";
+import { type ReactNode, useCallback, useRef, useState } from "react";
+import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, type ScrollViewInstance, StyleSheet, Text, TextInput, View } from "react-native";
+import { Button, Chip, EmptyState, OfflineBanner, RAISED_ADD_OVERLAP } from "@/components/ds";
+import { FormMessage } from "@/components/form-message";
+import { QuestionBubble, RomaAnswer, RomaMark } from "@/components/roma/answer";
+import { BellAndSettings, HeaderIconButton, TabHeader } from "@/components/tab-header";
+import { signOut } from "@/lib/auth-actions";
+import { askRoma, readRomaStatus } from "@/lib/roma-client";
+import { romaDeps, romaWebUrl } from "@/lib/roma-data";
+import { type RomaProblem, lookupsText, problemFor, romaFollowUps } from "@/lib/roma-text";
+import { dsText, fontFamily, mobile, spacing } from "@/theme";
 
-// Holding screen until Sprint 13d builds Roma on mobile.
+// Roma on the phone (Sprint 13d PR 3; design-spec §5 Roma). The header is Activity's and Plan's
+// (title, bell, Settings), with New chat once there is one. Each visit reads GET /api/ai/status
+// (the person's opt-in, the server's switch, web lookups left); off, the tab explains Roma and
+// where to turn her on. On, one question at a time goes to POST /api/ai/chat with the session's
+// bearer token (lib/roma-client.ts: one session refresh on a 401, 65 s timeout). Answers show
+// the verdict first, the working table, tags and follow-up chips; every failure keeps the
+// question in the box. Offline, Send is off and the tab says so. History is 13d PR 4.
+
+type Turn = { id: string; question: string; answer: RomaChatAnswer };
+
+type Load =
+  | { kind: "loading" }
+  | { kind: "ok"; status: RomaStatus }
+  | { kind: "offline" }
+  | { kind: "signed_out" }
+  | { kind: "error" };
+
+let turnSeq = 0;
+
 export default function RomaScreen() {
-  return <ComingSoon label="Roma" icon={Sparkles} description="Your Intelligent Finance Agent." />;
+  const [load, setLoad] = useState<Load>({ kind: "loading" });
+  const [turns, setTurns] = useState<Turn[]>([]);
+  const [conversationId, setConversationId] = useState<string | null>(null);
+  const [question, setQuestion] = useState("");
+  const [pending, setPending] = useState(false);
+  const [problem, setProblem] = useState<RomaProblem | null>(null);
+  const [offline, setOffline] = useState(false);
+  const scroll = useRef<ScrollViewInstance>(null);
+  const busy = useRef(false);
+
+  const readStatus = useCallback(async () => {
+    const outcome = await readRomaStatus(romaDeps());
+    if (outcome.kind === "ok") {
+      setOffline(false);
+      setLoad({ kind: "ok", status: outcome.status });
+    } else if (outcome.kind === "offline") {
+      setOffline(true);
+      // A chat already on screen stays; only a first load shows the offline state.
+      setLoad((l) => (l.kind === "ok" ? l : { kind: "offline" }));
+    } else if (outcome.kind === "signed_out") {
+      setLoad({ kind: "signed_out" });
+    } else {
+      setLoad((l) => (l.kind === "ok" ? l : { kind: "error" }));
+    }
+  }, []);
+
+  // Each visit reads the status again (Roma may have been turned on in Settings meanwhile).
+  useFocusEffect(
+    useCallback(() => {
+      void readStatus();
+    }, [readStatus]),
+  );
+
+  async function send(text: string) {
+    const q = text.trim();
+    if (!q || busy.current || offline) return;
+    busy.current = true;
+    setPending(true);
+    setProblem(null);
+    setQuestion(q);
+    try {
+      const outcome = await askRoma({ question: q, conversationId }, romaDeps());
+      if (outcome.kind === "answer") {
+        setTurns((t) => [...t, { id: `t${++turnSeq}`, question: q, answer: outcome.answer }]);
+        setQuestion("");
+        if (outcome.answer.saved && outcome.answer.conversationId) setConversationId(outcome.answer.conversationId);
+        requestAnimationFrame(() => scroll.current?.scrollToEnd({ animated: true }));
+        return;
+      }
+      if (outcome.kind === "offline") setOffline(true);
+      if (outcome.kind === "refused" && outcome.code === "conversation_missing") setConversationId(null);
+      // Roma turned off (by the person on the web, or the server's switch): show why, from the status.
+      if (outcome.kind === "refused" && (outcome.code === "not_enabled" || outcome.code === "off")) {
+        setLoad((l) => (l.kind === "ok" ? { kind: "ok", status: { ...l.status, enabled: outcome.code === "not_enabled" ? false : l.status.enabled, available: outcome.code === "off" ? false : l.status.available } } : l));
+      }
+      setProblem(problemFor(outcome));
+    } finally {
+      busy.current = false;
+      setPending(false);
+    }
+  }
+
+  function startNew() {
+    setTurns([]);
+    setConversationId(null);
+    setProblem(null);
+  }
+
+  const header = (
+    <TabHeader title="Roma">
+      {turns.length > 0 && load.kind === "ok" ? <HeaderIconButton icon={MessageSquarePlus} label="New chat" onPress={startNew} /> : null}
+      <BellAndSettings />
+    </TabHeader>
+  );
+
+  let body: ReactNode;
+  if (load.kind === "loading") {
+    body = (
+      <View style={styles.center} accessibilityLiveRegion="polite">
+        <ActivityIndicator color={mobile.colors.ink} />
+        <Text style={dsText.caption}>Loading Roma…</Text>
+      </View>
+    );
+  } else if (load.kind === "offline") {
+    body = (
+      <Centered>
+        <EmptyState icon={CloudOff} title="You're offline" body="Roma will load when your phone is back online." action={{ label: "Try again", onPress: () => void readStatus() }} />
+      </Centered>
+    );
+  } else if (load.kind === "signed_out") {
+    body = (
+      <Centered>
+        <EmptyState icon={Sparkles} title="You've been signed out" body="Sign in again to ask Roma." action={{ label: "Sign in again", onPress: () => void signOut() }} />
+      </Centered>
+    );
+  } else if (load.kind === "error") {
+    body = (
+      <Centered>
+        <EmptyState icon={Sparkles} title="Roma couldn't load" body="Something went wrong on our side. Try again in a moment." action={{ label: "Try again", onPress: () => void readStatus() }} />
+      </Centered>
+    );
+  } else if (!load.status.enabled) {
+    body = <OffState onCheck={() => void readStatus()} />;
+  } else if (!load.status.available) {
+    body = (
+      <Centered>
+        <EmptyState icon={Sparkles} title="Roma is off right now" body="She isn't available at the moment. Try again later." action={{ label: "Try again", onPress: () => void readStatus() }} />
+      </Centered>
+    );
+  } else {
+    const lookups = lookupsText(load.status.lookups);
+    const chips = romaFollowUps(turns.map((t) => t.question));
+    const canSend = !pending && !offline && question.trim() !== "";
+    body = (
+      <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+        <ScrollView ref={scroll} style={styles.flex} contentContainerStyle={styles.chat} keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive">
+          {turns.length === 0 ? (
+            <View style={styles.opening}>
+              <RomaMark size={44} />
+              <Text style={dsText.cardTitle}>I’m Roma, your Intelligent Finance Analyst. What do you want to know?</Text>
+              <Text style={styles.muted}>Roma answers from your own records and says when she can’t see something.</Text>
+            </View>
+          ) : (
+            <View style={styles.turns} accessibilityLabel="Roma's answers">
+              {turns.map((t) => (
+                <View key={t.id} style={styles.turn}>
+                  <QuestionBubble text={t.question} />
+                  <RomaAnswer answer={t.answer} />
+                </View>
+              ))}
+            </View>
+          )}
+          {pending ? (
+            <View style={styles.thinking} accessibilityLiveRegion="polite" accessible accessibilityLabel="Roma is thinking…">
+              <RomaMark />
+              <ActivityIndicator color={mobile.colors.ink} />
+              <Text style={dsText.body}>Roma is thinking…</Text>
+            </View>
+          ) : chips.length > 0 ? (
+            <View style={styles.chips} accessibilityLabel={turns.length === 0 ? "Try asking" : "Ask next"}>
+              <Text style={dsText.caption}>{turns.length === 0 ? "Try asking" : "Ask next"}</Text>
+              <View style={styles.chipRow}>
+                {chips.map((c) => (
+                  <Chip key={c} label={c} disabled={offline} onPress={() => void send(c)} />
+                ))}
+              </View>
+            </View>
+          ) : null}
+        </ScrollView>
+        <View style={styles.composer}>
+          {offline ? (
+            <View style={styles.stack}>
+              <OfflineBanner detail="Send is off until your phone is back online." />
+              <Button label="Try again" variant="secondary" size="small" onPress={() => void readStatus()} />
+            </View>
+          ) : null}
+          {problem ? (
+            <View style={styles.stack}>
+              <FormMessage tone={problem.tone} message={problem.message} />
+              {problem.signIn ? <Button label="Sign in again" variant="secondary" size="small" onPress={() => void signOut()} /> : null}
+            </View>
+          ) : null}
+          {lookups ? (
+            <Text style={dsText.caption} testID="roma-lookups">
+              {lookups}
+            </Text>
+          ) : null}
+          <View style={styles.inputRow}>
+            <TextInput
+              accessibilityLabel="Your question"
+              value={question}
+              onChangeText={setQuestion}
+              placeholder="What did I spend last month?"
+              placeholderTextColor={mobile.colors.mutedSubtle}
+              maxLength={MAX_QUESTION_CHARS}
+              multiline
+              editable={!pending}
+              style={styles.input}
+            />
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Send"
+              accessibilityState={{ disabled: !canSend }}
+              disabled={!canSend}
+              onPress={() => void send(question)}
+              style={({ pressed }) => [styles.send, !canSend && styles.sendOff, pressed && styles.pressed]}
+            >
+              <ArrowUp size={22} color={canSend ? mobile.colors.lime : mobile.colors.muted} />
+            </Pressable>
+          </View>
+        </View>
+      </KeyboardAvoidingView>
+    );
+  }
+
+  return (
+    <View testID="roma-screen" style={styles.page}>
+      {header}
+      <Text style={[dsText.caption, styles.subtitle]}>Your Intelligent Finance Agent</Text>
+      {body}
+    </View>
+  );
 }
+
+function Centered({ children }: { children: ReactNode }) {
+  return (
+    <ScrollView contentContainerStyle={styles.centerScroll}>
+      <View style={styles.inner}>{children}</View>
+    </ScrollView>
+  );
+}
+
+/** Roma is off for this person: what she does, what she sends, and where to turn her on. */
+function OffState({ onCheck }: { onCheck: () => void }) {
+  return (
+    <ScrollView contentContainerStyle={styles.centerScroll} testID="roma-off">
+      <View style={[styles.inner, styles.offCard]}>
+        <RomaMark size={48} />
+        <Text accessibilityRole="header" style={dsText.cardTitle}>
+          Roma is off
+        </Text>
+        <Text style={dsText.body}>
+          Roma answers questions about your money from your own records: what you spent and where, whether you’re on track for a goal, and what a trip or a purchase could
+          mean for you. She shows the figures she used, and says when she can’t see something.
+        </Text>
+        <Text style={styles.muted}>{ROMA_DATA_NOTICE}</Text>
+        <Button
+          label="Turn on in Settings"
+          fullWidth
+          onPress={() => {
+            // The phone's own Roma setting is 13d PR 5; until then Settings on the web. Coming back re-reads the status.
+            void WebBrowser.openBrowserAsync(romaWebUrl("/settings")).finally(onCheck);
+          }}
+        />
+        <Text style={dsText.caption}>Opens your Settings on the web.</Text>
+      </View>
+    </ScrollView>
+  );
+}
+
+const styles = StyleSheet.create({
+  page: { flex: 1, backgroundColor: mobile.colors.canvas },
+  flex: { flex: 1 },
+  pressed: { opacity: 0.6 },
+  stack: { gap: spacing[2] },
+  subtitle: { paddingHorizontal: spacing[4], marginTop: -spacing[2], paddingBottom: spacing[2] },
+  muted: { ...dsText.body, color: mobile.colors.muted },
+  center: { flex: 1, alignItems: "center", justifyContent: "center", gap: spacing[2] },
+  centerScroll: { flexGrow: 1, justifyContent: "center", padding: spacing[4], paddingBottom: RAISED_ADD_OVERLAP + spacing[6] },
+  inner: { width: "100%", maxWidth: 560, alignSelf: "center" },
+  offCard: { gap: spacing[3], backgroundColor: mobile.colors.surface, borderRadius: mobile.radius.card, borderWidth: 1, borderColor: mobile.colors.line, padding: spacing[5] },
+  chat: { flexGrow: 1, padding: spacing[4], gap: spacing[4], maxWidth: 560, width: "100%", alignSelf: "center" },
+  opening: { gap: spacing[3], paddingTop: spacing[4] },
+  turns: { gap: spacing[5] },
+  turn: { gap: spacing[3] },
+  thinking: { flexDirection: "row", alignItems: "center", gap: spacing[3] },
+  chips: { gap: spacing[2] },
+  chipRow: { flexDirection: "row", flexWrap: "wrap", gap: spacing[2] },
+  composer: {
+    gap: spacing[2],
+    paddingHorizontal: spacing[4],
+    paddingTop: spacing[3],
+    // Clear of the tab bar's raised ＋.
+    paddingBottom: RAISED_ADD_OVERLAP + spacing[3],
+    borderTopWidth: 1,
+    borderTopColor: mobile.colors.line,
+    backgroundColor: mobile.colors.canvas,
+  },
+  inputRow: { flexDirection: "row", alignItems: "flex-end", gap: spacing[2] },
+  input: {
+    flex: 1,
+    minHeight: 48,
+    maxHeight: 120,
+    borderWidth: 1,
+    borderColor: mobile.colors.lineStrong,
+    borderRadius: mobile.radius.tile,
+    backgroundColor: mobile.colors.surface,
+    paddingHorizontal: spacing[4],
+    paddingTop: 12,
+    paddingBottom: 12,
+    fontFamily: fontFamily.body,
+    fontSize: mobile.type.body.size,
+    color: mobile.colors.ink,
+  },
+  send: { width: 48, height: 48, borderRadius: 24, alignItems: "center", justifyContent: "center", backgroundColor: mobile.colors.forest },
+  sendOff: { backgroundColor: mobile.categoryTints.grey },
+});
