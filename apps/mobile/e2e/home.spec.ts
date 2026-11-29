@@ -3,6 +3,7 @@ import { AFTER_BILLS_LINE, heroText, shortWarnings } from "@fin-creador/api";
 import { formatAmount } from "../src/components/ds/logic";
 import { type Demo, demoClient, expectedHome, noIncomeDailyMinor, seedLimit, seedNormal, seedOverdue, seedPaise, seedShort } from "./demo-data";
 import { createConfirmedUser } from "./demo-user";
+import { stubRomaOff } from "./roma-stub";
 
 // Sprint 13a PR 4: Home on Expo web at 390px against CI's throwaway local Supabase, with a fresh
 // demo user per test and demo figures only. The figures on screen are checked against the
@@ -56,6 +57,7 @@ async function shot(page: Page, name: string) {
 test("Home shows the demo user's Safe to spend, Coming up, Where it went and Your money", async ({ page }) => {
   if (process.env.CI) expect(process.env.MOBILE_E2E_BACKEND, "CI must run these tests against the local Supabase").toBeTruthy();
   const errors = collectErrors(page);
+  await stubRomaOff(page); // the Roma tab is opened below (roma-stub.ts)
   const { email, password, demo } = await newUser("home", (d) => seedNormal(d));
   const home = await expectedHome(demo);
   const hero = heroText(home);

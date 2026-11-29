@@ -1,2 +1,2 @@
 // Limits shared by Roma's page (client) and the server. No server code here.
-export const MAX_QUESTION_CHARS = 500
+export { MAX_QUESTION_CHARS } from "@fin-creador/schemas"

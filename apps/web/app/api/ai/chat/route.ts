@@ -1,17 +1,15 @@
 import { type NextRequest, NextResponse } from "next/server"
-import { type Json, type UserClient, userToday } from "@fin-creador/api"
+import { type Json, userToday } from "@fin-creador/api"
 import { readKnowledgeConfig, readLlmConfig, readSearchConfig } from "@/lib/ai/config"
-import { authenticateChat } from "@/lib/ai/chat-auth"
 import { type BeginOutcome, CHAT_MESSAGES, type RomaDb, type RomaHistory, handleChat } from "@/lib/ai/handle"
 import { type StoredTurn, fromDateRangeLiteral, toDateRangeLiteral } from "@/lib/ai/history"
 import { functionEmbedder, mockEmbedder } from "@/lib/ai/knowledge/embedder"
 import type { KnowledgeDb } from "@/lib/ai/knowledge/session"
 import { createProvider } from "@/lib/ai/llm"
+import { authenticateRomaRequest } from "@/lib/ai/route-auth"
 import { createSearchProvider } from "@/lib/ai/search"
 import type { SearchBeginOutcome, SearchDb } from "@/lib/ai/search/session"
 import { getPublicEnv } from "@/lib/env"
-import { createBearerClient } from "@/lib/supabase/bearer"
-import { createClient } from "@/lib/supabase/server"
 
 // Roma (Sprint 10.1): one question, answered from the person's own records. Runs as the
 // signed-in user (RLS); the caps, the kill switch and the opt-in are checked in the database
@@ -39,19 +37,7 @@ const NO_STORE = { "Cache-Control": "no-store", "X-Content-Type-Options": "nosni
 
 export async function POST(request: NextRequest) {
   // The web's session cookie, or the phone's Authorization: Bearer token (13d, lib/ai/chat-auth.ts).
-  const who = await authenticateChat<UserClient>(request.headers, request.nextUrl.origin, {
-    publishableKey: getPublicEnv().supabasePublishableKey,
-    async verifyBearer(token) {
-      const client = createBearerClient(token)
-      const { data, error } = await client.auth.getUser(token)
-      return error || !data.user ? null : { client, user: data.user }
-    },
-    async cookieSession() {
-      const client = await createClient()
-      const { data } = await client.auth.getUser()
-      return { client, user: data.user }
-    },
-  })
+  const who = await authenticateRomaRequest(request)
   if (who.outcome === "forbidden") {
     return NextResponse.json({ status: "error", code: "forbidden", message: "Not allowed." }, { status: 403, headers: NO_STORE })
   }
