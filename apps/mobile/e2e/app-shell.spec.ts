@@ -92,6 +92,8 @@ test("old screens stay reachable from Plan: Recurring, Settings and Sign out", a
 
   // Settings is one tap from every tab's header; Sign out is on it.
   await screen(page, "Plan").getByRole("button", { name: "Settings" }).click();
+  // Opening Settings reloads Plan's sections and the bell again (they lose focus); the same wait.
+  await page.waitForLoadState("networkidle");
   await page.getByRole("button", { name: "Sign out" }).click();
   await expect(page.getByRole("button", { name: "Sign in" })).toBeVisible();
 
