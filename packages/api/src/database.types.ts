@@ -2289,7 +2289,22 @@ export type Database = {
           written_off_minor: number | null
           written_off_on: string | null
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "lendings_account_owned"
+            columns: ["account_id", "user_id"]
+            isOneToOne: false
+            referencedRelation: "account_balances"
+            referencedColumns: ["account_id", "user_id"]
+          },
+          {
+            foreignKeyName: "lendings_account_owned"
+            columns: ["account_id", "user_id"]
+            isOneToOne: false
+            referencedRelation: "accounts"
+            referencedColumns: ["id", "user_id"]
+          },
+        ]
       }
       recurring_rule_progress: {
         Row: {
@@ -3421,7 +3436,6 @@ export type Database = {
         Args: { p_refund: Database["public"]["Tables"]["transactions"]["Row"] }
         Returns: undefined
       }
-      rename_default_expense_categories: { Args: never; Returns: number }
       remove_lending: {
         Args: {
           p_idempotency_key: string
@@ -3451,6 +3465,7 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      rename_default_expense_categories: { Args: never; Returns: number }
       repay_borrowing: {
         Args: {
           p_account_id: string
@@ -3831,7 +3846,11 @@ export type Database = {
         }
       }
       set_spend_limit: {
-        Args: { p_amount_minor: number; p_period: string; p_period_days?: number }
+        Args: {
+          p_amount_minor: number
+          p_period: string
+          p_period_days?: number
+        }
         Returns: {
           amount_minor: number
           created_at: string
@@ -4337,11 +4356,7 @@ export type Database = {
         }
       }
       write_off_lending: {
-        Args: {
-          p_idempotency_key: string
-          p_lending_id: string
-          p_on?: string
-        }
+        Args: { p_idempotency_key: string; p_lending_id: string; p_on?: string }
         Returns: {
           created_at: string
           id: string
