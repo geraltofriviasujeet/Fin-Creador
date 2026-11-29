@@ -90,7 +90,7 @@ test("Loans & dues: the list, the Pay sheet, the loan screen and the loan sheets
   // 3. Pay sheet: the split from the schedule, the account and the loan before → after.
   await loans(page).getByRole("button", { name: `Pay ${next.label} of Car loan` }).click();
   await expect(page.getByRole("heading", { name: `${next.label}, due ${fullDate(demo.today)}`, exact: true })).toBeVisible();
-  await expect(page.getByText(inr(total), { exact: true }).first()).toBeVisible();
+  await expect(page.getByTestId("pay-total")).toHaveText(inr(total));
   await expect(page.getByLabel(/^Paid from: HDFC Bank, /)).toBeVisible();
   await expect(page.getByLabel(/^Loan owed: Car loan, /)).toBeVisible();
   await shot(page, "13c-loans-02-pay-sheet");
@@ -125,7 +125,7 @@ test("Loans & dues: the list, the Pay sheet, the loan screen and the loan sheets
   await loanScreen(page).getByRole("button", { name: `Edit payment for ${next.label}` }).click();
   await expect(page.getByRole("heading", { name: `Edit payment for ${next.label}`, exact: true })).toBeVisible();
   await page.getByLabel("Fees (optional)", { exact: true }).fill("100");
-  await expect(page.getByText(inr(total + 100_00), { exact: true })).toBeVisible();
+  await expect(page.getByTestId("pay-total")).toHaveText(inr(total + 100_00));
   await page.getByRole("button", { name: "Save payment", exact: true }).click();
   await expect(page.getByText("Payment saved.", { exact: true })).toBeVisible();
   await loanScreen(page).getByRole("button", { name: `Void payment for ${next.label}` }).click();

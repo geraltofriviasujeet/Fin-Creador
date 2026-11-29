@@ -184,7 +184,7 @@ function PayForm({ view, loan, item, payment, startMode }: { view: LoansView; lo
           <Text style={text.caption}>Principal moves to the loan; interest and fees are expenses. Change the split to match your statement.</Text>
           <View style={styles.total} accessibilityLiveRegion="polite">
             <Text style={text.label}>Total</Text>
-            <Text style={styles.totalAmount}>{total === null ? "—" : money(total, currency)}</Text>
+            <Text testID="pay-total" style={styles.totalAmount}>{total === null ? "—" : money(total, currency)}</Text>
           </View>
           {effect && account ? (
             <>
