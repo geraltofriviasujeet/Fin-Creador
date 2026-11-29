@@ -38,7 +38,7 @@ describe("Roma's chat loop", () => {
       return mockText("I can't see that yet.")
     })
     expect(seen?.system[0]).toContain("You are Roma")
-    expect(seen?.system[1]).toBe("Today is 2026-11-05 in the person's own time zone. Their currency is INR.")
+    expect(seen?.system[1]).toBe("Today is 2026-11-05 (5 Nov 2026) in the person's own time zone. Their currency is INR.")
     expect(seen?.tools.map((t) => t.name)).toEqual(["spending_for_period"])
     expect(seen?.tools[0]?.inputSchema).toMatchObject({ type: "object", additionalProperties: false })
   })

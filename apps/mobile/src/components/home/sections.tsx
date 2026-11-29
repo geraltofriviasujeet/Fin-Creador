@@ -26,6 +26,7 @@ import { AmountText, Card, IconTile, ListRow, ProgressBar, SectionHeader, Warnin
 import { ImportUpiSheet } from "@/components/import-upi-sheet";
 import { categoryIcon } from "@/components/transactions/entry-icon";
 import { lentSheet } from "@/lib/loans-data";
+import { handOverToRoma } from "@/lib/roma-handover";
 import { useTransactions } from "@/lib/transactions-store";
 import { dsText, fontFamily, mobile, spacing } from "@/theme";
 
@@ -276,7 +277,11 @@ export function AskRomaCard() {
       accessibilityRole="button"
       accessibilityLabel="Ask Roma"
       accessibilityHint="Opens Roma, your finance agent"
-      onPress={() => router.navigate("/roma")}
+      onPress={() => {
+        // An empty box: clears a question a goal filled in and left unsent.
+        handOverToRoma("");
+        router.navigate("/roma");
+      }}
       style={({ pressed }) => [pressed && styles.pressed]}
     >
       <Card style={styles.roma}>

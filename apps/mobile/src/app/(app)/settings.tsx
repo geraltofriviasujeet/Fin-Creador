@@ -7,6 +7,7 @@ import { ActivityIndicator, StyleSheet, View } from "react-native";
 import { Button } from "@/components/button";
 import { Card, CardDescription, CardTitle } from "@/components/card";
 import { FormMessage } from "@/components/form-message";
+import { RomaSettingCard } from "@/components/roma/roma-setting";
 import { Screen } from "@/components/screen";
 import { SelectField } from "@/components/select-field";
 import { TextField } from "@/components/text-field";
@@ -61,6 +62,7 @@ export default function SettingsScreen() {
         )}
       </Card>
 
+      <RomaSettingCard />
       <AccountCard email={load !== "loading" && load.ok ? load.email : undefined} />
       {/* Development builds only (Sprint 12c); removed from production bundles with __DEV__. */}
       {__DEV__ ? <DevToolsCard /> : null}

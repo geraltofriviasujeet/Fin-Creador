@@ -1,6 +1,7 @@
 import { z } from "zod"
 import { BORROWING_BADGE_LABEL, LOAN_BADGE_LABEL, buildLoansView, cardBadgeText, loadLoansData } from "@fin-creador/api"
 import { formatMoney, formatPercentFromBasisPoints } from "@fin-creador/domain"
+import { inWords } from "./period"
 import { type FinanceTool, type Figure, ToolError } from "./types"
 
 // loans_and_cards (Sprint 10.2): what the person owes today, as the Loans & Liabilities page
@@ -50,7 +51,7 @@ export const loansAndCardsTool: FinanceTool<NoInput> = {
           type: l.typeLabel,
           outstanding: money(l.outstandingMinor, c),
           emi: money(l.loan.emiMinor, c),
-          next_due: l.next ? { date: l.next.dueDate, amount: money(l.next.amountMinor, c) } : null,
+          next_due: l.next ? { date: l.next.dueDate, date_in_words: inWords(l.next.dueDate), amount: money(l.next.amountMinor, c) } : null,
           status: LOAN_BADGE_LABEL[l.badge],
         }
       })
@@ -77,7 +78,9 @@ export const loansAndCardsTool: FinanceTool<NoInput> = {
         latest_bill: bill
           ? {
               statement_date: bill.statement.statementDate,
+              statement_date_in_words: inWords(bill.statement.statementDate),
               due_date: bill.dueDate,
+              due_date_in_words: inWords(bill.dueDate),
               amount: money(bill.amountDueMinor, c),
               minimum: bill.minimumDueMinor === null ? null : money(bill.minimumDueMinor, c),
               left_to_pay: money(bill.leftMinor, c),
@@ -96,6 +99,7 @@ export const loansAndCardsTool: FinanceTool<NoInput> = {
         name: label,
         owed: money(b.owedMinor, c),
         return_by: b.due?.dueDate ?? null,
+        return_by_in_words: b.due ? inWords(b.due.dueDate) : null,
         status: BORROWING_BADGE_LABEL[b.badge],
       }
     })

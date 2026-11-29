@@ -1,7 +1,6 @@
 import { ROMA_DATA_NOTICE } from "@fin-creador/api";
 import { MAX_QUESTION_CHARS, type RomaChatAnswer, type RomaStatus } from "@fin-creador/schemas";
-import { useFocusEffect } from "expo-router";
-import * as WebBrowser from "expo-web-browser";
+import { useFocusEffect, useRouter } from "expo-router";
 import type { RomaConversationSummary } from "@fin-creador/api";
 import { ArrowUp, CloudOff, History, MessageSquarePlus, Sparkles } from "lucide-react-native";
 import { type ReactNode, useCallback, useRef, useState } from "react";
@@ -13,7 +12,8 @@ import { RomaHistorySheet } from "@/components/roma/history-sheet";
 import { BellAndSettings, HeaderIconButton, TabHeader } from "@/components/tab-header";
 import { signOut } from "@/lib/auth-actions";
 import { askRoma, readRomaStatus } from "@/lib/roma-client";
-import { romaDeps, romaWebUrl } from "@/lib/roma-data";
+import { romaDeps } from "@/lib/roma-data";
+import { takeRomaHandOver } from "@/lib/roma-handover";
 import { openRomaConversation } from "@/lib/roma-history";
 import { type RomaProblem, lookupsText, problemFor, romaFollowUps } from "@/lib/roma-text";
 import { dsText, fontFamily, mobile, spacing } from "@/theme";
@@ -27,6 +27,9 @@ import { dsText, fontFamily, mobile, spacing } from "@/theme";
 // question in the box. Offline, Send is off and the tab says so. History (13d PR 4) lists past
 // conversations from Supabase (RLS); opening one shows its questions and answers' text, and a
 // new question continues it. The chat keeps the newest answer and the chips above the composer.
+// 13d PR 5: "Turn on in Settings" opens the phone's Settings; a goal's Ask Roma hands over a
+// question (lib/roma-handover.ts) that fills the box in a new chat and waits for Send, never sent;
+// Home's hands over "", which clears the box.
 
 type Turn = { id: string; question: string; answer: RomaChatAnswer };
 
@@ -51,6 +54,7 @@ export default function RomaScreen() {
   const [opening, setOpening] = useState(false);
   const scroll = useRef<ScrollViewInstance>(null);
   const busy = useRef(false);
+  const router = useRouter();
   // Keep the end of the chat in view after a question, an answer or an opened conversation, until
   // the person scrolls; the scroll follows the content's size, so the chips are measured first.
   const followEnd = useRef(false);
@@ -75,10 +79,24 @@ export default function RomaScreen() {
     }
   }, []);
 
+
   // Each visit reads the status again (Roma may have been turned on in Settings meanwhile).
+  // A question handed over by a goal (or a clear from Home) is filled in, never sent, as on the
+  // web; not while a question is out (its answer would land in the new chat).
   useFocusEffect(
     useCallback(() => {
       void readStatus();
+      if (busy.current) return;
+      const handed = takeRomaHandOver();
+      if (handed === null) return;
+      const q = handed.trim().slice(0, MAX_QUESTION_CHARS);
+      if (q) {
+        // A new chat: a goal's question shouldn't continue whatever conversation was open.
+        setTurns([]);
+        setConversationId(null);
+        setProblem(null);
+      }
+      setQuestion(q);
     }, [readStatus]),
   );
 
@@ -180,7 +198,7 @@ export default function RomaScreen() {
       </Centered>
     );
   } else if (!load.status.enabled) {
-    body = <OffState onCheck={() => void readStatus()} />;
+    body = <OffState onSettings={() => router.push("/settings")} />;
   } else if (!load.status.available) {
     body = (
       <Centered>
@@ -215,7 +233,7 @@ export default function RomaScreen() {
           ) : turns.length === 0 ? (
             <View style={styles.opening}>
               <RomaMark size={44} />
-              <Text style={dsText.cardTitle}>I’m Roma, your Intelligent Finance Analyst. What do you want to know?</Text>
+              <Text style={dsText.cardTitle}>I’m Roma, your Intelligent Finance Agent. What do you want to know?</Text>
               <Text style={styles.muted}>Roma answers from your own records and says when she can’t see something.</Text>
             </View>
           ) : (
@@ -310,7 +328,7 @@ function Centered({ children }: { children: ReactNode }) {
 }
 
 /** Roma is off for this person: what she does, what she sends, and where to turn her on. */
-function OffState({ onCheck }: { onCheck: () => void }) {
+function OffState({ onSettings }: { onSettings: () => void }) {
   return (
     <ScrollView contentContainerStyle={styles.centerScroll} testID="roma-off">
       <View style={[styles.inner, styles.offCard]}>
@@ -323,15 +341,8 @@ function OffState({ onCheck }: { onCheck: () => void }) {
           mean for you. She shows the figures she used, and says when she can’t see something.
         </Text>
         <Text style={styles.muted}>{ROMA_DATA_NOTICE}</Text>
-        <Button
-          label="Turn on in Settings"
-          fullWidth
-          onPress={() => {
-            // The phone's own Roma setting is 13d PR 5; until then Settings on the web. Coming back re-reads the status.
-            void WebBrowser.openBrowserAsync(romaWebUrl("/settings")).finally(onCheck);
-          }}
-        />
-        <Text style={dsText.caption}>Opens your Settings on the web.</Text>
+        {/* Coming back to the tab reads the status again (useFocusEffect). */}
+        <Button label="Turn on in Settings" fullWidth onPress={onSettings} />
       </View>
     </ScrollView>
   );

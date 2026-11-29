@@ -37,6 +37,6 @@ describe("Roma's system prompt", () => {
 
   it("keeps per-request facts out of the stable prompt", () => {
     expect(ROMA_SYSTEM_PROMPT).not.toMatch(/\d{4}-\d{2}-\d{2}/)
-    expect(romaContext({ today: "2026-11-05", currency: "INR" })).toBe("Today is 2026-11-05 in the person's own time zone. Their currency is INR.")
+    expect(romaContext({ today: "2026-11-05", currency: "INR" })).toBe("Today is 2026-11-05 (5 Nov 2026) in the person's own time zone. Their currency is INR.")
   })
 })

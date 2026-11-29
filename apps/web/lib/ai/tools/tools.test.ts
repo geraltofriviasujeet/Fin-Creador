@@ -254,8 +254,11 @@ describe("search_transactions", () => {
     })
     expect(calls[0]).toMatchObject({ name: "list_transactions", args: { p_limit: SEARCH_LIMIT, p_query: "swiggy", p_type: "expense", p_from: "2026-10-01" } })
     expect(out.data.entries).toEqual([
-      { date: "2026-10-11", type: "expense", amount: "₹450.01", currency: "INR", category: "Food", account: "HDFC Savings", to_account: null, description: "Swiggy" },
+      { date: "2026-10-11", date_in_words: "11 Oct 2026", type: "expense", amount: "₹450.01", currency: "INR", category: "Food", account: "HDFC Savings", to_account: null, description: "Swiggy" },
     ])
+    // Dates in words beside ISO, for the answer to write (13d PR 5).
+    expect(out.data.period).toEqual({ from: "2026-10-01", to: "2026-10-31", in_words: "1 Oct to 31 Oct 2026" })
+    expect(passes("On 11 Oct 2026 you paid ₹450.01 at Swiggy (1 Oct to 31 Oct 2026).", out)).toBe(true)
     expect(JSON.stringify(out.data)).not.toMatch(/acc-1|00000000-/)
     expect(out.dates).toEqual(["2026-10-11"])
     expect(out.descriptionsWithheld).toBe(false)

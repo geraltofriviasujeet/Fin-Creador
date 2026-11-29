@@ -2,7 +2,7 @@ import { z } from "zod"
 import { loadTransactionPage } from "@fin-creador/api"
 import { formatMoney, isLentKind, stripDigitRuns } from "@fin-creador/domain"
 import { matchCategories } from "./categories"
-import { periodData, periodFields, periodRangeOrThrow } from "./period"
+import { inWords, periodData, periodFields, periodRangeOrThrow } from "./period"
 import { type FinanceTool, type Figure, ToolError } from "./types"
 
 // search_transactions (Sprint 10.2): matching entries, newest first, at most SEARCH_LIMIT
@@ -92,6 +92,7 @@ export const searchTransactionsTool: FinanceTool<SearchInput> = {
       const description = lent ? null : cleanDescription(e.note)
       return {
         date: e.occurredOn,
+        date_in_words: inWords(e.occurredOn),
         type: e.type,
         amount: formatMoney(e.amountMinor, { currency: e.currency }),
         minor: e.amountMinor,
