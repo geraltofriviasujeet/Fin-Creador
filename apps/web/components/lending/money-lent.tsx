@@ -28,7 +28,8 @@ export type LentOpen =
   | { kind: "editReceipt" | "removeReceipt"; lending: Lending; receipt: LentReceipt }
 
 /** Desktop columns: person, lent, expected back, received, still owed, actions. */
-const COLUMNS = "md:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_auto]"
+/** The actions column has a fixed width, so settled rows (no button) line up with open ones. */
+const COLUMNS = "md:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_9.5rem]"
 const cellLabel = "text-xs text-muted-foreground md:sr-only"
 const cell = "grid content-start gap-0.5 md:text-right"
 
@@ -157,13 +158,18 @@ function LendingRow({ lending: l, today, onOpen }: { lending: Lending; today: st
               Received money
             </Button>
           )}
-          {l.status === "written_off" && (
-            <Button variant="secondary" size="sm" aria-label={`Undo "won't get it back" for ${l.person}`} onClick={() => onOpen({ kind: "undo", lending: l })}>
-              Undo &ldquo;won&apos;t get it back&rdquo;
-            </Button>
-          )}
         </div>
       </div>
+      {l.status === "written_off" && (
+        <p role="note" className="mx-4 mb-2 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg bg-canvas px-3 py-1.5 text-xs md:mx-5">
+          <span>
+            Marked &ldquo;won&apos;t get it back&rdquo;{l.writtenOffOn && ` on ${fullDate(l.writtenOffOn)}`}: {money(l.writtenOffMinor, c)} counted as spending.
+          </span>
+          <Button variant="secondary" size="sm" aria-label={`Undo "won't get it back" for ${l.person}`} onClick={() => onOpen({ kind: "undo", lending: l })}>
+            Undo &ldquo;won&apos;t get it back&rdquo;
+          </Button>
+        </p>
+      )}
       {expanded && <LendingDetail id={id} lending={l} onOpen={onOpen} />}
     </li>
   )
@@ -176,7 +182,6 @@ function LendingDetail({ id, lending: l, onOpen }: { id: string; lending: Lendin
     <div id={id} className="mx-4 mb-3 grid gap-3 rounded-xl bg-canvas px-3 py-3 md:mx-5">
       <p className="text-xs text-muted-foreground">
         Lent {money(l.lentMinor, c)} from {l.fromAccountName} on {fullDate(l.lentOn)}.
-        {l.writtenOffOn && ` Marked "won't get it back" on ${fullDate(l.writtenOffOn)}: ${money(l.writtenOffMinor, c)} counted as spending (Money not returned).`}
       </p>
       {l.receipts.length > 0 ? (
         <div className="grid gap-1">
