@@ -325,7 +325,7 @@ test("Roma: lending is not spending, and Rahul is never named to the provider", 
   const answers = page.getByRole("list", { name: "Roma's answers" })
   await box.fill("What did I spend this month?")
   await box.press("Enter")
-  await expect(answers.getByText(/^You spent ₹400 from \d{4}-\d{2}-01 to \d{4}-\d{2}-\d{2}, across 1 expenses\./)).toBeVisible()
+  await expect(answers.getByText(/^You spent ₹400 from 1 [A-Z][a-z]{2}(?: to \d{1,2} [A-Z][a-z]{2})? \d{4}, across 1 expense\./)).toBeVisible()
 
   await box.fill("Find my entries this month")
   await box.press("Enter")
@@ -334,7 +334,7 @@ test("Roma: lending is not spending, and Rahul is never named to the provider", 
   await box.fill("Find my entries this month")
   await box.press("Enter")
   // The lending is the newest entry: sent without its note ("Lent · Rahul") or the person's name.
-  await expect(answers.getByText(/^I found 2 entries\. The newest is ₹5,000 on \d{4}-\d{2}-\d{2}\./).last()).toBeVisible()
+  await expect(answers.getByText(/^I found 2 entries\. The newest is ₹5,000 on \d{1,2} [A-Z][a-z]{2} \d{4}\./).last()).toBeVisible()
   await expect(answers.getByText(/Rahul/)).toHaveCount(0)
 })
 

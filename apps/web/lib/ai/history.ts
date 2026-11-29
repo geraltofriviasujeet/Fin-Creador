@@ -1,4 +1,4 @@
-import { type DateRange, type IsoDate, addDays } from "@fin-creador/domain"
+import type { DateRange, IsoDate } from "@fin-creador/domain"
 
 // Roma's conversation memory (Sprint 10.3), without the database. A new question is sent with
 // the last RECENT_TURNS turns as plain text and a summary of the earlier ones, never the whole
@@ -35,20 +35,9 @@ export type ChatHistory = {
 
 export const NO_HISTORY: ChatHistory = { summary: null, recent: [] }
 
-/** Tools that read neither the person's records nor the knowledge base (tax_estimate works on the figures the person typed). */
-const NEITHER_TOOLS = new Set(["web_price_lookup", "web_price_figures", "tax_estimate"])
-
-/** What an answer was built from, by the tools that actually ran: the chip above it. */
-export type AnswerBasis = { records: boolean; knowledge: boolean; calculated: boolean }
-
-export function answerBasis(tools: readonly string[]): AnswerBasis {
-  return {
-    records: tools.some((t) => t !== "knowledge_search" && !NEITHER_TOOLS.has(t)),
-    knowledge: tools.includes("knowledge_search"),
-    // A tax estimate worked out in code from the tax rules (10.6d).
-    calculated: tools.includes("tax_estimate"),
-  }
-}
+// What an answer was built from (the chip above it), and stored periods read back: shared with
+// the phone in packages/api (13d PR 4).
+export { type AnswerBasis, answerBasis, fromDateRangeLiteral } from "@fin-creador/api"
 
 export const WITHHELD_ANSWER = "(This answer quoted transaction descriptions, which are no longer shared, so it is left out.)"
 
@@ -104,12 +93,3 @@ const cut = (text: string, max: number) => (text.length > max ? `${text.slice(0,
 /** A period as a daterange literal: inclusive on both ends; Postgres stores it as [start, end+1). */
 export const toDateRangeLiteral = (p: DateRange) => `[${p.start},${p.end}]`
 
-/** A stored daterange ("[2026-10-01,2026-11-01)") as an inclusive period; null if it isn't one. */
-export function fromDateRangeLiteral(literal: string): DateRange | null {
-  const match = /^([[(])(\d{4}-\d{2}-\d{2}),(\d{4}-\d{2}-\d{2})([\])])$/.exec(literal)
-  if (!match) return null
-  const [, open, from, to, close] = match as unknown as [string, string, IsoDate, IsoDate, string]
-  const start = open === "[" ? from : addDays(from, 1)
-  const end = close === "]" ? to : addDays(to, -1)
-  return start <= end ? { start, end } : null
-}

@@ -16,7 +16,7 @@ import { readKnowledgeConfig, readLlmConfig } from "@/lib/ai/config"
 import { answerBasis, fromDateRangeLiteral } from "@/lib/ai/history"
 import { ROMA_DATA_NOTICE } from "@/lib/ai/wording"
 import { greeting } from "@/lib/greeting"
-import { type Database, loadRomaConversations } from "@fin-creador/api"
+import { type Database, loadRomaConversations, readableAnswer } from "@fin-creador/api"
 import { createClient } from "@/lib/supabase/server"
 import { checkedPlanSchema } from "@/lib/ai/plan/types"
 import { shownCard, shownCitations, shownTax } from "@/lib/ai/stored-sources"
@@ -161,7 +161,8 @@ async function loadConversation(supabase: Supabase, id: string, timeZone: string
       asOf: m.as_of,
       reply: {
         status: "answer",
-        answer: m.answer,
+        // Answers stored before 13d PR 4 may still carry ISO dates.
+        answer: readableAnswer(m.answer),
         // A stored check card and its figures table (10.7a), shown only if it still parses; a turn
         // recorded before the card was kept has none and shows its text only.
         ...(() => {

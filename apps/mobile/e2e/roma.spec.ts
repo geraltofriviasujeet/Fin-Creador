@@ -9,7 +9,8 @@ import { createConfirmedUser } from "./demo-user";
 // `Authorization: Bearer` token → the mock provider → the person's records, and back. The
 // browser would block that cross-origin call (the route sends no CORS headers, and needs none on
 // a phone), so the test passes each request through unchanged with Playwright's own fetch and
-// adds the CORS headers to the reply only. Screenshots: the off state and an answer with its table.
+// adds the CORS headers to the reply only. Screenshots: the off state, an answer with its table,
+// the tab's header (13d PR 4: one title row, no app top bar) and History.
 
 const SHOTS = "e2e-screenshots";
 const WEB = /^http:\/\/localhost:3000\/api\/ai\//;
@@ -83,6 +84,11 @@ test("Roma: a question through the real route with the bearer token, the answer 
   await tab(page, "Roma").click();
   const screen = roma(page);
   await expect(screen.getByText("I’m Roma, your Intelligent Finance Analyst. What do you want to know?")).toBeVisible();
+  // One header: Roma's own title row with History, bell and Settings; no app top bar or black +.
+  await expect(screen.getByRole("heading", { name: "Roma", exact: true })).toBeVisible();
+  await expect(screen.getByRole("button", { name: "History" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Add transaction" })).toHaveCount(0);
+  await shot(page, "roma-header");
   // Web lookups are on (mock search), so the counter shows.
   await expect(screen.getByTestId("roma-lookups")).toHaveText(/web lookups? left|No web lookups left/);
 
@@ -94,7 +100,7 @@ test("Roma: a question through the real route with the bearer token, the answer 
   // Verdict first, then the working table and the tags. Seeded: one ₹1,200 expense today.
   const spent = formatMoney(120_000, { currency: "INR" }); // as the spending tool writes it
   const answer = screen.getByTestId("roma-answer").first();
-  await expect(answer.getByTestId("roma-verdict")).toHaveText(new RegExp(`^You spent ${spent.replace(/[.₹]/g, "\\$&")} from \\d{4}-\\d{2}-01 to \\d{4}-\\d{2}-\\d{2}, across 1 expenses\\.$`));
+  await expect(answer.getByTestId("roma-verdict")).toHaveText(new RegExp(`^You spent ${spent.replace(/[.₹]/g, "\\$&")} from 1 [A-Z][a-z]{2}(?: to \\d{1,2} [A-Z][a-z]{2})? \\d{4}, across 1 expense\\.$`));
   await expect(answer.getByTestId("roma-table")).toContainText(spent);
   await expect(answer.getByText("From your records", { exact: true })).toBeVisible();
   await expect(answer.getByText(/^Informational only, not financial advice\./)).toBeVisible();
@@ -108,11 +114,78 @@ test("Roma: a question through the real route with the bearer token, the answer 
   // A follow-up chip asks its question in the same conversation.
   await screen.getByRole("button", { name: "What did I spend last month?" }).click();
   await expect(screen.getByTestId("roma-answer")).toHaveCount(2);
-  await expect(screen.getByTestId("roma-answer").nth(1).getByTestId("roma-verdict")).toHaveText(/^You spent .+ from \d{4}-\d{2}-01 to \d{4}-\d{2}-\d{2}, across \d+ expenses\.$/);
+  await expect(screen.getByTestId("roma-answer").nth(1).getByTestId("roma-verdict")).toHaveText(/^You spent .+ from 1 [A-Z][a-z]{2}(?: to \d{1,2} [A-Z][a-z]{2})? \d{4}, across \d+ expenses?\.$/);
   // The asked chip is gone; the one not asked yet stays.
   await expect(screen.getByRole("button", { name: "What did I spend last month?" })).toHaveCount(0);
   await expect(screen.getByRole("button", { name: "Find my entries this month" })).toBeVisible();
   // New chat clears the screen.
   await screen.getByRole("button", { name: "New chat" }).click();
   await expect(screen.getByTestId("roma-answer")).toHaveCount(0);
+});
+
+test("Roma History: list past conversations, open one and continue it, delete one, delete all", async ({ page }) => {
+  await passThroughToWeb(page);
+  const { email, password } = await createConfirmedUser("roma-history");
+  const demo = await demoClient(email, password);
+  await seedNormal(demo);
+  const { data: auth } = await demo.client.auth.getUser();
+  const { error } = await demo.client.from("profiles").update({ roma_enabled: true }).eq("id", auth.user?.id ?? "");
+  expect(error).toBeNull();
+
+  await signIn(page, email, password);
+  await tab(page, "Roma").click();
+  const screen = roma(page);
+  const history = page.getByTestId("roma-history");
+
+  // Empty to start with.
+  await screen.getByRole("button", { name: "History" }).click();
+  await expect(history.getByTestId("roma-history-empty")).toBeVisible();
+  await page.getByRole("button", { name: "Close History" }).click();
+
+  // Two conversations: one question, then New chat and another.
+  await screen.getByRole("button", { name: "What did I spend this month?" }).click();
+  await expect(screen.getByTestId("roma-answer")).toHaveCount(1);
+  await screen.getByRole("button", { name: "New chat" }).click();
+  await screen.getByRole("button", { name: "Find my entries this month" }).click();
+  await expect(screen.getByTestId("roma-answer")).toHaveCount(1);
+  // The chips sit fully above the composer once the answer is in.
+  const chip = screen.getByRole("button", { name: "What did I spend last month?" });
+  await expect(chip).toBeInViewport({ ratio: 1 });
+  const chipBox = await chip.boundingBox();
+  const inputBox = await screen.getByLabel("Your question").boundingBox();
+  expect(chipBox && inputBox && chipBox.y + chipBox.height <= inputBox.y).toBe(true);
+  await screen.getByRole("button", { name: "New chat" }).click();
+
+  // History lists both, newest first.
+  await screen.getByRole("button", { name: "History" }).click();
+  const rows = history.getByRole("button", { name: /^Open / });
+  await expect(rows).toHaveCount(2);
+  await expect(rows.first()).toHaveAccessibleName(/^Open Find my entries this month/);
+  await shot(page, "roma-history");
+
+  // Open the older one: its question and answer come back, in words, and a new question continues it.
+  await rows.nth(1).click();
+  await expect(history).toHaveCount(0);
+  await expect(screen.getByLabel("You asked: What did I spend this month?")).toBeVisible();
+  await expect(screen.getByTestId("roma-verdict").first()).toHaveText(/^You spent .+ from 1 [A-Z][a-z]{2}(?: to \d{1,2} [A-Z][a-z]{2})? \d{4}, across 1 expense\.$/);
+  await screen.getByRole("button", { name: "What did I spend last month?" }).click();
+  await expect(screen.getByTestId("roma-answer")).toHaveCount(2);
+  await screen.getByRole("button", { name: "History" }).click();
+  await expect(rows).toHaveCount(2);
+
+  // Delete one (the bin, no confirm): the open conversation goes from the chat too.
+  await history.getByRole("button", { name: "Delete What did I spend this month?" }).click();
+  await expect(rows).toHaveCount(1);
+  await page.getByRole("button", { name: "Close History" }).click();
+  await expect(screen.getByTestId("roma-answer")).toHaveCount(0);
+
+  // Delete all asks first; Cancel keeps them, Delete all removes them.
+  await screen.getByRole("button", { name: "History" }).click();
+  await history.getByRole("button", { name: "Delete all" }).click();
+  await expect(history.getByText("Delete all 1 conversation?")).toBeVisible();
+  await history.getByRole("button", { name: "Cancel" }).click();
+  await expect(rows).toHaveCount(1);
+  await history.getByRole("button", { name: "Delete all" }).click();
+  await history.getByRole("button", { name: "Delete all" }).click();
+  await expect(history.getByTestId("roma-history-empty")).toBeVisible();
 });

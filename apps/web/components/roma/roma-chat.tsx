@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState } from "react"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import { History, Sparkles } from "lucide-react"
+import { formatDateRange } from "@fin-creador/domain"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { Dialog, DialogContent } from "@/components/ui/dialog"
@@ -341,7 +342,7 @@ function Conversation({
                         today={todayIn(timeZone)}
                         onPickModel={pending ? undefined : (plan, words) => void send(words, plan)}
                       />
-                      {turn.asOf && <p className="text-xs text-muted-foreground">Answered on {turn.asOf}. Ask again for today’s figures.</p>}
+                      {turn.asOf && <p className="text-xs text-muted-foreground">Answered on {formatDateRange(turn.asOf, turn.asOf)}. Ask again for today’s figures.</p>}
                       {turn.reply.status === "answer" && !turn.reply.saved && !turn.asOf && (
                         <p className="text-xs text-muted-foreground">This answer couldn’t be saved to your conversations.</p>
                       )}
@@ -415,7 +416,7 @@ function Reply({
       </>
     )
   }
-  const period = reply.periods.map((p) => `${p.from} to ${p.to}`).join(", ")
+  const period = reply.periods.map((p) => formatDateRange(p.from, p.to)).join(", ")
   // A goal check or what-if (10.7a): its figures and assumptions in one section, closed by default.
   const collapse = reply.checks?.some((c) => c.kind !== "trip") ?? false
   const figuresTable = reply.figures.length > 0 && (

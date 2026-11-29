@@ -1,5 +1,5 @@
 import { type RomaChatAnswer, type RomaLookupsLeft } from "@fin-creador/schemas";
-import { formatDayMonth } from "@fin-creador/domain";
+import { formatDateRange } from "@fin-creador/domain";
 import type { RomaAskOutcome } from "./roma-client";
 
 // What the phone's Roma tab says (Sprint 13d PR 3), apart from the components so each rule is
@@ -30,13 +30,9 @@ export function splitVerdict(answer: Pick<RomaChatAnswer, "answer" | "checks">):
   return { verdict: text.slice(0, cut).trim(), rest: text.slice(cut).trim() };
 }
 
-const year = (iso: string) => iso.slice(0, 4);
-
 /** A period tag: "1 Nov to 29 Nov 2026", "29 Nov 2026", "1 Dec 2025 to 31 Jan 2026". */
 export function periodTag(p: { from: string; to: string }): string {
-  if (p.from === p.to) return `${formatDayMonth(p.to)} ${year(p.to)}`;
-  if (year(p.from) === year(p.to)) return `${formatDayMonth(p.from)} to ${formatDayMonth(p.to)} ${year(p.to)}`;
-  return `${formatDayMonth(p.from)} ${year(p.from)} to ${formatDayMonth(p.to)} ${year(p.to)}`;
+  return formatDateRange(p.from, p.to);
 }
 
 /** The lookups line, or null when the server has web lookups off (or the count can't be read). */

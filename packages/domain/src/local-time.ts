@@ -165,6 +165,17 @@ export function formatDayMonth(value: IsoDate | Date, timeZone?: string): string
   return `${day} ${MONTH_SHORT_NAMES[month - 1]}`;
 }
 
+/**
+ * A calendar date range in words: "1 Nov to 29 Nov 2026", "29 Nov 2026" (one day), "1 Dec 2025
+ * to 31 Jan 2026" (across a year). Both ends are ISO dates; the range is inclusive.
+ */
+export function formatDateRange(from: IsoDate, to: IsoDate): string {
+  const year = (d: IsoDate) => d.slice(0, 4);
+  if (from === to) return `${formatDayMonth(to)} ${year(to)}`;
+  if (year(from) === year(to)) return `${formatDayMonth(from)} to ${formatDayMonth(to)} ${year(to)}`;
+  return `${formatDayMonth(from)} ${year(from)} to ${formatDayMonth(to)} ${year(to)}`;
+}
+
 /** "Monday, 23 November": weekday, day and month, for a calendar date or an instant in `timeZone`. */
 export function formatLongDate(date: IsoDate): string;
 export function formatLongDate(instant: Date, timeZone: string): string;
