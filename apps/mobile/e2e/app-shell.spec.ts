@@ -94,8 +94,14 @@ test("old screens stay reachable from Plan: Recurring, Settings and Sign out", a
   await screen(page, "Plan").getByRole("button", { name: "Settings" }).click();
   // Opening Settings reloads Plan's sections and the bell again (they lose focus); the same wait.
   await page.waitForLoadState("networkidle");
+  // Nothing may fail while signed in.
+  expect(errors).toEqual([]);
   await page.getByRole("button", { name: "Sign out" }).click();
   await expect(page.getByRole("button", { name: "Sign in" })).toBeVisible();
 
-  expect(errors).toEqual([]);
+  // A reload still in flight when the session ends comes back 401/403 (the networkidle waits
+  // above don't always cover it; failing on main since #113). Those are expected; anything else isn't.
+  expect(errors.filter((e) => !SIGNED_OUT_REQUEST.test(e))).toEqual([]);
 });
+
+const SIGNED_OUT_REQUEST = /^console: Failed to load resource: the server responded with a status of 40[13] \((Unauthorized|Forbidden)\)$/;
