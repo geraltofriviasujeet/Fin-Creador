@@ -6,6 +6,7 @@ import { Armchair, Bike, Car, ChevronRight, House, Laptop, type LucideIcon, Plan
 import type { ReactNode } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { Button, Card, IconTile, ProgressRing, SectionHeader, Tag } from "@/components/ds";
+import { handOverToRoma } from "@/lib/roma-handover";
 import { goalBehindText, goalPaceTag, goalSavingText, goalsSummaryText, savedPercent } from "@/lib/plan-text";
 import type { LoadedState } from "@/lib/use-loaded";
 import { dsText, fontFamily, mobile, spacing } from "@/theme";
@@ -104,7 +105,11 @@ export function GoalActions({ item }: { item: GoalItem }) {
         size="small"
         icon={Sparkles}
         accessibilityLabel={`Ask Roma about ${name}`}
-        onPress={() => router.navigate({ pathname: "/roma", params: { ask: askRomaAboutGoal(name) } })}
+        onPress={() => {
+          handOverToRoma(askRomaAboutGoal(name));
+          // Back to the tabs already open (Goals sits above them), on Roma.
+          router.dismissTo("/roma");
+        }}
       />
     </View>
   );

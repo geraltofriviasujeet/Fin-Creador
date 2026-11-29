@@ -1,9 +1,9 @@
 import { ROMA_DATA_NOTICE } from "@fin-creador/api";
 import { MAX_QUESTION_CHARS, type RomaChatAnswer, type RomaStatus } from "@fin-creador/schemas";
-import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
+import { useFocusEffect, useRouter } from "expo-router";
 import type { RomaConversationSummary } from "@fin-creador/api";
 import { ArrowUp, CloudOff, History, MessageSquarePlus, Sparkles } from "lucide-react-native";
-import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import { type ReactNode, useCallback, useRef, useState } from "react";
 import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, type ScrollViewInstance, StyleSheet, Text, TextInput, View } from "react-native";
 import { Button, Chip, EmptyState, OfflineBanner, RAISED_ADD_OVERLAP } from "@/components/ds";
 import { FormMessage } from "@/components/form-message";
@@ -13,6 +13,7 @@ import { BellAndSettings, HeaderIconButton, TabHeader } from "@/components/tab-h
 import { signOut } from "@/lib/auth-actions";
 import { askRoma, readRomaStatus } from "@/lib/roma-client";
 import { romaDeps } from "@/lib/roma-data";
+import { takeRomaHandOver } from "@/lib/roma-handover";
 import { openRomaConversation } from "@/lib/roma-history";
 import { type RomaProblem, lookupsText, problemFor, romaFollowUps } from "@/lib/roma-text";
 import { dsText, fontFamily, mobile, spacing } from "@/theme";
@@ -26,8 +27,9 @@ import { dsText, fontFamily, mobile, spacing } from "@/theme";
 // question in the box. Offline, Send is off and the tab says so. History (13d PR 4) lists past
 // conversations from Supabase (RLS); opening one shows its questions and answers' text, and a
 // new question continues it. The chat keeps the newest answer and the chips above the composer.
-// 13d PR 5: "Turn on in Settings" opens the phone's Settings; `?ask=` (a goal's Ask Roma) fills
-// the box in a new chat and waits for Send, never sending it; an empty `ask` (Home) clears the box.
+// 13d PR 5: "Turn on in Settings" opens the phone's Settings; a goal's Ask Roma hands over a
+// question (lib/roma-handover.ts) that fills the box in a new chat and waits for Send, never sent;
+// Home's hands over "", which clears the box.
 
 type Turn = { id: string; question: string; answer: RomaChatAnswer };
 
@@ -53,7 +55,6 @@ export default function RomaScreen() {
   const scroll = useRef<ScrollViewInstance>(null);
   const busy = useRef(false);
   const router = useRouter();
-  const { ask } = useLocalSearchParams<{ ask?: string }>();
   // Keep the end of the chat in view after a question, an answer or an opened conversation, until
   // the person scrolls; the scroll follows the content's size, so the chips are measured first.
   const followEnd = useRef(false);
@@ -78,31 +79,24 @@ export default function RomaScreen() {
     }
   }, []);
 
-  // A question handed over by a goal (or a clear from Home): filled in, never sent, as on the web.
-  // Applied once per hand-over while rendering; the address is then cleared, so the same goal can
-  // hand it over again. Not while a question is out: its answer would land in the new chat.
-  const [handled, setHandled] = useState<string | undefined>(undefined);
-  if (ask !== handled && !pending) {
-    setHandled(ask);
-    if (ask !== undefined) {
-      const handed = ask.trim().slice(0, MAX_QUESTION_CHARS);
-      if (handed) {
+
+  // Each visit reads the status again (Roma may have been turned on in Settings meanwhile).
+  // A question handed over by a goal (or a clear from Home) is filled in, never sent, as on the
+  // web; not while a question is out (its answer would land in the new chat).
+  useFocusEffect(
+    useCallback(() => {
+      void readStatus();
+      if (busy.current) return;
+      const handed = takeRomaHandOver();
+      if (handed === null) return;
+      const q = handed.trim().slice(0, MAX_QUESTION_CHARS);
+      if (q) {
         // A new chat: a goal's question shouldn't continue whatever conversation was open.
         setTurns([]);
         setConversationId(null);
         setProblem(null);
       }
-      setQuestion(handed);
-    }
-  }
-  useEffect(() => {
-    if (ask !== undefined && !pending) router.setParams({ ask: undefined });
-  }, [ask, pending, router]);
-
-  // Each visit reads the status again (Roma may have been turned on in Settings meanwhile).
-  useFocusEffect(
-    useCallback(() => {
-      void readStatus();
+      setQuestion(q);
     }, [readStatus]),
   );
 
