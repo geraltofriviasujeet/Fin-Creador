@@ -6,17 +6,19 @@ import type { Lending } from "./load"
 // expected return date take part; a return date is money coming in, never a bill, so none of
 // this is subtracted from Safe to spend (decisions log 2026-11-29 "Money lent").
 
-/** "Due soon": the return date is today or within this many days. */
+/** "Due soon": the return date is within this many days (1 to 7 days ahead); today is "Due today". */
 export const LENDING_DUE_SOON_DAYS = 7
 
-export type LendingTag = "overdue" | "due_soon"
+export type LendingTag = "overdue" | "due_today" | "due_soon"
 
-export const LENDING_TAG_LABEL: Record<LendingTag, string> = { overdue: "Overdue", due_soon: "Due soon" }
+/** "Due today" as bills say it; "Due soon" only for 1 to 7 days ahead. */
+export const LENDING_TAG_LABEL: Record<LendingTag, string> = { overdue: "Overdue", due_today: "Due today", due_soon: "Due soon" }
 
-/** Overdue after the return date; Due soon from 7 days before it; otherwise none. */
+/** Overdue after the return date; Due today on it; Due soon 1 to 7 days before it; otherwise none. */
 export function lendingTag(l: Pick<Lending, "status" | "expectedOn">, today: IsoDate): LendingTag | null {
   if (l.status !== "open" || !l.expectedOn) return null
   if (l.expectedOn < today) return "overdue"
+  if (l.expectedOn === today) return "due_today"
   return l.expectedOn <= addDays(today, LENDING_DUE_SOON_DAYS) ? "due_soon" : null
 }
 

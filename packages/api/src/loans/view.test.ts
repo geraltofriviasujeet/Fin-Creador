@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { type DueRecord, type LoanRecord, type LoansData, buildLoansView, reminderText } from "./view"
+import { type DueRecord, type LoanRecord, type LoansData, LOAN_BADGE_LABEL, buildLoansView, reminderText } from "./view"
 
 const TODAY = "2026-10-27"
 
@@ -83,6 +83,16 @@ describe("buildLoansView", () => {
     expect(l.items[0]).toMatchObject({ principalMinor: 990_07, interestMinor: 30_00, amountMinor: 1_020_07 })
     expect(l.next?.id).toBe("due-2")
     expect(view.dueSoon).toEqual([])
+  })
+
+  it("is Paid this month only for this month's EMI, including one said paid when the loan was added", () => {
+    // Today 27 Oct. The October EMI was paid before tracking (not in the EMIs paid count).
+    const added = buildLoansView(data({ dueItems: [emi(1, "2026-10-05", { status: "before_tracking" }), ITEMS[1]!, ITEMS[2]!] })).loans[0]!
+    expect(added.badge).toBe("paid")
+    expect(LOAN_BADGE_LABEL[added.badge]).toBe("Paid this month")
+    // Nothing due or paid in October (the last EMI was in September): not "Paid".
+    const gap = buildLoansView(data({ dueItems: [emi(1, "2026-09-05", { status: "before_tracking" }), ITEMS[1]!, ITEMS[2]!] })).loans[0]!
+    expect(gap.badge).toBe("not_due_yet")
   })
 
   it("warns ahead of time when the planned account can't cover the EMI", () => {

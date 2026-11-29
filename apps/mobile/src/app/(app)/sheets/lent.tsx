@@ -21,6 +21,7 @@ import { RotateCw } from "lucide-react-native";
 import { useEffect, useState } from "react";
 import { ActivityIndicator, StyleSheet, Switch, Text, View } from "react-native";
 import { Button } from "@/components/button";
+import { BalanceCard } from "@/components/ds";
 import { FormMessage } from "@/components/form-message";
 import { DateField } from "@/components/income/date-field";
 import { Sheet } from "@/components/income/sheet";
@@ -185,16 +186,21 @@ function Shortfall({ warning }: { warning: string }) {
   );
 }
 
-/** The person, an optional return date and the note: shared by Lend money and Edit. */
-function DetailsFields({
+/** Who it was lent to: first on Lend money and Edit. */
+function PersonField({ value, onChange, error }: { value: string; onChange: (v: string) => void; error?: string }) {
+  return <TextField label="Lent to" value={value} onChangeText={onChange} hint="A name only, no numbers" maxLength={LENDING_PERSON_MAX} error={error} autoComplete="off" />;
+}
+
+/** The optional return date and the note: last on Lend money and Edit. */
+function ReturnFields({
   values,
   set,
   errors,
   minExpected,
   today,
 }: {
-  values: { person: string; expectedOn: string; note: string };
-  set: (name: "person" | "expectedOn" | "note") => (value: string) => void;
+  values: { expectedOn: string; note: string };
+  set: (name: "expectedOn" | "note") => (value: string) => void;
   errors: Record<string, string>;
   minExpected: string;
   today: string;
@@ -202,7 +208,6 @@ function DetailsFields({
   const hasDate = values.expectedOn !== "";
   return (
     <>
-      <TextField label="Lent to" value={values.person} onChangeText={set("person")} hint="A name only, no numbers" maxLength={LENDING_PERSON_MAX} error={errors.person} autoComplete="off" />
       <View style={styles.switchRow}>
         <Text style={[text.body, styles.flex]}>Expected back on a date</Text>
         <Switch
@@ -259,7 +264,7 @@ function LendForm({ view }: { view: LoansView }) {
     <View testID="lend-form" style={styles.gap}>
       <Text style={text.bodySmall}>Money you gave someone and expect back.</Text>
       {formError && !serverShort ? <FormMessage tone="error" message={formError} /> : null}
-      <DetailsFields values={values} set={set} errors={errors} minExpected={values.lentOn || view.today} today={view.today} />
+      <PersonField value={values.person} onChange={set("person")} error={errors.person} />
       <MoneyField label="Amount" value={values.amount} onChange={set("amount")} currency={currency} error={errors.amount} />
       <SelectField
         label="Lent from"
@@ -270,7 +275,11 @@ function LendForm({ view }: { view: LoansView }) {
         error={serverShort ? undefined : errors.accountId}
         searchPlaceholder="Search accounts"
       />
+      {account && amount.ok ? (
+        <BalanceCard title="Lent from" account={account.name} beforeMinor={account.balanceMinor} afterMinor={account.balanceMinor - amount.minor} currency={currency} />
+      ) : null}
       <DateField label="Lent on" value={values.lentOn} max={view.today} onChange={set("lentOn")} error={errors.lentOn} />
+      <ReturnFields values={values} set={set} errors={errors} minExpected={values.lentOn || view.today} today={view.today} />
       <Text style={text.caption}>It comes out of the account but isn&apos;t spending. It counts in net worth as “Owed to you” until it&apos;s back.</Text>
       {warning ? <Shortfall warning={warning} /> : null}
       <Button label={busy ? "Saving…" : warning ? "Lend anyway" : "Lend money"} fullWidth loading={busy} onPress={() => void submit(Boolean(warning))} />
@@ -333,7 +342,7 @@ function EditForm({ view, lending }: { view: LoansView; lending: Lending }) {
   return (
     <View style={styles.gap}>
       {formError && !serverShort ? <FormMessage tone="error" message={formError} /> : null}
-      <DetailsFields values={values} set={set} errors={errors} minExpected={minExpected} today={view.today} />
+      <PersonField value={values.person} onChange={set("person")} error={errors.person} />
       {writtenOff ? (
         <FormMessage tone="info" message="The amount and date can't change while it's marked “won't get it back”. Undo that first." />
       ) : (
@@ -358,11 +367,15 @@ function EditForm({ view, lending }: { view: LoansView; lending: Lending }) {
                 error={serverShort ? undefined : errors.accountId}
                 searchPlaceholder="Search accounts"
               />
+              {changeMoney && account && amount.ok ? (
+                <BalanceCard title="Lent from" account={account.name} beforeMinor={available} afterMinor={available - amount.minor} currency={c} />
+              ) : null}
               <DateField label="Lent on" value={values.lentOn} max={view.today} onChange={set("lentOn")} error={errors.lentOn} />
             </>
           )}
         </>
       )}
+      <ReturnFields values={values} set={set} errors={errors} minExpected={minExpected} today={view.today} />
       {warning ? <Shortfall warning={warning} /> : null}
       <Button label={busy ? "Saving…" : warning ? "Lend anyway" : "Save changes"} fullWidth loading={busy} onPress={() => void submit(Boolean(warning))} />
       <Button label="Cancel" variant="secondary" fullWidth disabled={busy} onPress={() => router.back()} />

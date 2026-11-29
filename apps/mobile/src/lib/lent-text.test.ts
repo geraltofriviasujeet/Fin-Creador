@@ -28,6 +28,8 @@ describe("Money lent text (phone)", () => {
   it("tags a lending as the web does", () => {
     expect(lentTag(lending(), TODAY)).toBeNull();
     expect(lentTag(lending({ expectedOn: "2026-11-28" }), TODAY)).toEqual({ label: "Overdue", tone: "danger" });
+    expect(lentTag(lending({ expectedOn: TODAY }), TODAY)).toEqual({ label: "Due today", tone: "neutral" });
+    expect(lentTag(lending({ expectedOn: "2026-11-30" }), TODAY)).toEqual({ label: "Due soon", tone: "neutral" });
     expect(lentTag(lending({ expectedOn: "2026-12-06" }), TODAY)).toEqual({ label: "Due soon", tone: "neutral" });
     expect(lentTag(lending({ expectedOn: "2026-12-07" }), TODAY)).toBeNull();
     expect(lentTag(lending({ status: "settled", owedMinor: 0 }), TODAY)).toEqual({ label: "Settled", tone: "positive" });

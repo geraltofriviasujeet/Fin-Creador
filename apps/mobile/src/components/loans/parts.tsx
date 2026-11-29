@@ -7,7 +7,7 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 import { SectionProblem, SectionSkeleton, SectionUnavailable } from "@/components/plan/section-state";
 import { BottomSheet, Button, Card, ProgressBar, SectionHeader, Tag } from "@/components/ds";
 import { getPublicEnv } from "@/lib/env";
-import { loanHref, loanSheet, paySheet } from "@/lib/loans-data";
+import { duePaySheet, loanHref, loanSheet, paySheet } from "@/lib/loans-data";
 import { dueAmount, emisPaid, emisPaidText, loanBadgeTag } from "@/lib/loans-text";
 import type { LoadedState } from "@/lib/use-loaded";
 import { dsText, fontFamily, mobile, spacing } from "@/theme";
@@ -96,7 +96,7 @@ export function LoanCard({ item, today }: { item: LoanItem; today: string }) {
   );
 }
 
-/** Loan statement import, cards, borrowing and other dues open the web for now. */
+/** Loan statement import and card statement PDF import open the web for now. */
 export function OpenOnWebSheet({ visible, onClose, title, heading, body, path }: {
   visible: boolean;
   onClose: () => void;
@@ -187,8 +187,10 @@ function PlanLoansCard({ view, problem }: { view: LoansView; problem: ReactNode 
         <Pressable
           key={d.dueItemId}
           accessibilityRole="button"
-          accessibilityHint={d.source === "loan" ? "Opens Pay" : "Opens Loans and dues"}
-          onPress={() => router.push(d.source === "loan" ? paySheet("pay", d.dueItemId) : "/loans")}
+          accessibilityHint="Opens Pay"
+          onPress={() =>
+            router.push(d.source === "loan" ? paySheet("pay", d.dueItemId) : duePaySheet(d.source, "pay", d.ownerId, d.source === "borrowing" ? { due: d.dueItemId } : {}))
+          }
           style={({ pressed }) => [styles.dueRow, pressed && styles.pressed]}
         >
           <View style={styles.flex}>

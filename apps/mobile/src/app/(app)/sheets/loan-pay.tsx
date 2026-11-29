@@ -1,4 +1,18 @@
-import { type DueItem, type LoanItem, type LoansView, type PaymentRecord, clearDuePlan, editDuePayment, fullDate, money, newRequestKey, payDueItem, planDueItem, voidDuePayment } from "@fin-creador/api";
+import {
+  type DueItem,
+  type LoanItem,
+  type LoansView,
+  type PaymentRecord,
+  clearDuePlan,
+  editDuePayment,
+  fullDate,
+  money,
+  newRequestKey,
+  payDueItem,
+  planDueItem,
+  voidDuePayment,
+  voidLiabilityPayment,
+} from "@fin-creador/api";
 import { addMinor, minorToInputString, parseAmount } from "@fin-creador/domain";
 import { shortfallMessage } from "@fin-creador/schemas";
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -10,20 +24,23 @@ import { BalanceCard } from "@/components/ds";
 import { FormMessage } from "@/components/form-message";
 import { DateField } from "@/components/income/date-field";
 import { Sheet } from "@/components/income/sheet";
+import { CardPayForm, PlanForm, RepayForm, StatutoryPayForm, VoidPaymentForm, dueLine } from "@/components/loans/pay-forms";
 import { MoneyField } from "@/components/money-field";
 import { Segmented } from "@/components/segmented";
 import { SelectField } from "@/components/select-field";
 import { TextField } from "@/components/text-field";
 import { param } from "@/lib/income-format";
 import { NETWORK_ERROR } from "@/lib/income-store";
-import { findDue, useLoansView } from "@/lib/loans-data";
+import { cardPayIntro } from "@/lib/dues-text";
+import { type PayKind, findBorrowing, findCard, findDue, findStatutory, useLoansView } from "@/lib/loans-data";
 import { dueAmount, payEffect } from "@/lib/loans-text";
 import { getSupabase } from "@/lib/supabase";
 import { useSave } from "@/lib/use-save";
 import { colors, fontFamily, mobile, radius, spacing, text } from "@/theme";
 
 // The one Pay sheet (Sprint 13c PR 4a): "Paid" or "Will pay later" for an EMI, change a payment, or
-// void it. The web's PayForm (apps/web/components/loans/pay-form.tsx): the split defaults from the
+// void it. 13c PR 5: the same sheet pays a card bill, money borrowed and a statutory due
+// (`kind`), with their forms in components/loans/pay-forms.tsx. The web's PayForm (apps/web/components/loans/pay-form.tsx): the split defaults from the
 // schedule and every part can be changed; the paying account and the loan show before → after;
 // an account that can't cover it is a warning with "Pay anyway" (the same request key, so it is
 // paid once). The shared writers (payDueItem, planDueItem, clearDuePlan, editDuePayment,
@@ -39,7 +56,14 @@ const FAR_DATE = "2199-12-31";
 
 const failed = () => ({ status: "error" as const, message: NETWORK_ERROR });
 
-export default function LoanPaySheet() {
+export default function PaySheet() {
+  const params = useLocalSearchParams<{ kind?: string; action?: string; id?: string; due?: string; payment?: string }>();
+  const kind = param(params.kind);
+  if (kind === "card" || kind === "borrowing" || kind === "statutory") return <DuePaySheet kind={kind} />;
+  return <LoanPaySheet />;
+}
+
+function LoanPaySheet() {
   const params = useLocalSearchParams<{ action?: string; id?: string }>();
   const raw = param(params.action);
   const action: Action = raw === "later" || raw === "edit" || raw === "void" ? raw : "pay";
@@ -91,6 +115,186 @@ export default function LoanPaySheet() {
         <FormMessage tone="info" message="This loan is archived. Restore it to pay its EMIs." />
       ) : (
         <PayForm view={view} loan={found.loan} item={item} startMode={action === "later" ? "later" : "paid"} />
+      )}
+    </Sheet>
+  );
+}
+
+/** Loading and failure, shared by the EMI and the other dues. */
+function Loading({ state, refresh }: { state: ReturnType<typeof useLoansView>["state"]; refresh: () => Promise<void> }) {
+  return state.status === "loading" ? (
+    <View style={styles.center} accessibilityLabel="Loading" accessibilityState={{ busy: true }}>
+      <ActivityIndicator color={colors.ink} />
+    </View>
+  ) : (
+    <View style={styles.gap}>
+      <FormMessage
+        tone="error"
+        message={state.status === "offline" ? "We couldn't load your loans and dues. Check your connection and try again." : state.status === "error" ? state.message : ""}
+      />
+      <Button label="Try again" variant="secondary" icon={RotateCw} onPress={() => void refresh()} />
+    </View>
+  );
+}
+
+const GONE = "We couldn't find that. Go back and pull to refresh.";
+const PAYMENT_GONE = "This payment is no longer there. It may have been voided on another device.";
+
+/**
+ * The same Pay sheet for a card bill, money borrowed or a statutory due (13c PR 5): pay, will
+ * pay later, change or void a payment. Read again on open, as for an EMI.
+ */
+function DuePaySheet({ kind }: { kind: PayKind }) {
+  const params = useLocalSearchParams<{ action?: string; id?: string; due?: string; payment?: string }>();
+  const raw = param(params.action);
+  const action: Action = raw === "later" || raw === "edit" || raw === "void" ? raw : "pay";
+  const { state, refresh } = useLoansView();
+  useEffect(() => {
+    void refresh();
+  }, [refresh]);
+  const view = state.status === "ready" ? state.data : null;
+  const id = param(params.id);
+  const paymentId = param(params.payment);
+  if (!view) {
+    return (
+      <Sheet eyebrow="Loans & dues" title="Pay">
+        <Loading state={state} refresh={refresh} />
+      </Sheet>
+    );
+  }
+  if (kind === "card") {
+    const card = findCard(view, id);
+    const payment = card?.payments.find((p) => p.id === paymentId);
+    const bill = card?.pendingBill;
+    const title = action === "edit" ? "Edit payment" : action === "void" ? "Void this payment?" : action === "later" ? "Will pay the bill later" : "Pay card";
+    return (
+      <Sheet eyebrow={card?.name ?? "Card dues"} title={title}>
+        {!card ? (
+          <FormMessage tone="error" message={GONE} />
+        ) : action === "edit" || action === "void" ? (
+          !payment ? (
+            <FormMessage tone="info" message={PAYMENT_GONE} />
+          ) : action === "void" ? (
+            <VoidPaymentForm
+              body={`${money(payment.principalMinor, card.card.currency)} paid ${fullDate(payment.paidOn)}. It is owed on the card again${payment.kind === "bill" ? " and the bill is due again" : ""}.`}
+              write={(key, reason) =>
+                payment.kind === "bill"
+                  ? voidDuePayment(getSupabase(), { paymentId: payment.id, idempotencyKey: key, reason })
+                  : voidLiabilityPayment(getSupabase(), { paymentId: payment.id, idempotencyKey: key, reason, subject: "card" })
+              }
+            />
+          ) : (
+            <>
+              <Text style={text.bodySmall}>The transfer is voided and posted again.</Text>
+              <CardPayForm view={view} item={card} payment={payment} />
+            </>
+          )
+        ) : card.card.archivedAt !== null ? (
+          <FormMessage tone="info" message="This card is archived. Restore it to pay it." />
+        ) : action === "later" ? (
+          !bill ? (
+            <FormMessage tone="info" message="This card has no bill waiting now." />
+          ) : (
+            <>
+              <Text style={text.bodySmall}>The bill stays due; we remind you the day before and on the day.</Text>
+              <PlanForm view={view} dueItemId={bill.id} currency={card.card.currency} plannedOn={bill.plannedOn} accountIds={[bill.plannedAccountId]} />
+            </>
+          )
+        ) : card.owedMinor === 0 && !bill ? (
+          <FormMessage tone="info" message="Nothing is owed on this card." />
+        ) : (
+          <>
+            <Text style={text.bodySmall}>{cardPayIntro(card)}</Text>
+            <CardPayForm view={view} item={card} />
+          </>
+        )}
+      </Sheet>
+    );
+  }
+  if (kind === "borrowing") {
+    const b = findBorrowing(view, id);
+    const c = b?.borrowing.currency ?? view.currency;
+    const due = b?.dues.find((d) => d.id === param(params.due));
+    const payment = b?.payments.find((p) => p.id === paymentId);
+    const title =
+      action === "edit" ? "Edit repayment" : action === "void" ? "Void this repayment?" : action === "later" ? "Will pay later" : due ? (due.seq > 0 ? `Pay instalment ${due.seq}` : "Pay") : "Repay";
+    return (
+      <Sheet eyebrow={b?.name ?? "Money borrowed"} title={title}>
+        {!b ? (
+          <FormMessage tone="error" message={GONE} />
+        ) : action === "edit" || action === "void" ? (
+          !payment ? (
+            <FormMessage tone="info" message={PAYMENT_GONE} />
+          ) : action === "void" ? (
+            <VoidPaymentForm
+              body={`${money(payment.principalMinor + payment.interestMinor, c)} paid ${fullDate(payment.paidOn)}. It is owed again.`}
+              write={(key, reason) => voidLiabilityPayment(getSupabase(), { paymentId: payment.id, idempotencyKey: key, reason, subject: "borrowing" })}
+            />
+          ) : (
+            <>
+              <Text style={text.bodySmall}>Every part of the repayment changes together.</Text>
+              <RepayForm view={view} item={b} payment={payment} />
+            </>
+          )
+        ) : b.borrowing.archivedAt !== null ? (
+          <FormMessage tone="info" message="This borrowing is archived. Restore it to repay it." />
+        ) : action === "later" ? (
+          !due || due.status !== "pending" ? (
+            <FormMessage tone="info" message="This payment is no longer due." />
+          ) : (
+            <>
+              <Text style={text.bodySmall}>{money(due.remainingMinor, c)} due {fullDate(due.dueDate)} stays due; we remind you the day before and on the day.</Text>
+              <PlanForm view={view} dueItemId={due.id} currency={c} plannedOn={due.plannedOn} accountIds={[due.plannedAccountId, due.payFromAccountId]} />
+            </>
+          )
+        ) : b.owedMinor === 0 ? (
+          <FormMessage tone="info" message="Nothing is owed on this any more." />
+        ) : (
+          <>
+            <Text style={text.bodySmall}>
+              {due && due.status === "pending" ? `${money(due.remainingMinor, c)} due ${fullDate(due.dueDate)}. Change anything before you confirm.` : `Still owed ${money(b.owedMinor, c)}.`}
+            </Text>
+            <RepayForm view={view} item={b} due={due && due.status === "pending" ? due : undefined} />
+          </>
+        )}
+      </Sheet>
+    );
+  }
+  const d = findStatutory(view, id);
+  const payment = d?.payments.find((p) => p.id === paymentId);
+  const title = action === "edit" ? "Edit payment" : action === "void" ? "Void this payment?" : action === "later" ? "Will pay later" : d && d.paidMinor > 0 ? "Pay the rest" : "Pay";
+  return (
+    <Sheet eyebrow={d?.name ?? "Tax & other dues"} title={title}>
+      {!d ? (
+        <FormMessage tone="error" message={GONE} />
+      ) : action === "edit" || action === "void" ? (
+        !payment ? (
+          <FormMessage tone="info" message={PAYMENT_GONE} />
+        ) : action === "void" ? (
+          <VoidPaymentForm
+            body={`${money(payment.principalMinor + payment.interestMinor, d.due.currency)} paid ${fullDate(payment.paidOn)}. Its expense is voided and the amount is due again.`}
+            write={(key, reason) => voidDuePayment(getSupabase(), { paymentId: payment.id, idempotencyKey: key, reason })}
+          />
+        ) : (
+          <>
+            <Text style={text.bodySmall}>Every part of the payment changes together.</Text>
+            <StatutoryPayForm view={view} item={d} payment={payment} />
+          </>
+        )
+      ) : d.due.archivedAt !== null ? (
+        <FormMessage tone="info" message="This due is archived. Restore it to pay it." />
+      ) : d.item.status !== "pending" ? (
+        <FormMessage tone="info" message="This due is already paid." />
+      ) : action === "later" ? (
+        <>
+          <Text style={text.bodySmall}>{money(d.leftMinor, d.due.currency)} stays due; we remind you the day before and on the day.</Text>
+          <PlanForm view={view} dueItemId={d.item.id} currency={d.due.currency} plannedOn={d.item.plannedOn} accountIds={[d.item.plannedAccountId, d.item.payFromAccountId]} />
+        </>
+      ) : (
+        <>
+          <Text style={text.bodySmall}>{dueLine(d.leftMinor, d.due.currency, d.due.dueDate, view.today)} Change anything before you confirm.</Text>
+          <StatutoryPayForm view={view} item={d} />
+        </>
       )}
     </Sheet>
   );

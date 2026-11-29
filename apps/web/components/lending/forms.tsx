@@ -20,30 +20,25 @@ import { FormMessage, TextField } from "@/components/ui/field"
 
 const LEND_HINT = "Choose another account, or lend anyway if you will add money first."
 
-/** The person, the note and an expected return date: shared by Lend money and Edit. */
-function DetailsFields({
+/** Who it was lent to: first on Lend money and Edit. */
+function PersonField({ value, error, onChange }: { value: string; error?: string; onChange: (e: React.ChangeEvent<HTMLInputElement>) => void }) {
+  return <TextField name="person" label="Lent to" hint="A name only, no numbers" autoComplete="off" maxLength={LENDING_PERSON_MAX} value={value} error={error} onChange={onChange} />
+}
+
+/** The expected return date and the note: last on Lend money and Edit (the phone's order too). */
+function ReturnFields({
   values,
   set,
   errors,
   minExpected,
 }: {
-  values: { person: string; expectedOn: string; note: string }
-  set: (name: "person" | "expectedOn" | "note") => (e: React.ChangeEvent<HTMLInputElement>) => void
+  values: { expectedOn: string; note: string }
+  set: (name: "expectedOn" | "note") => (e: React.ChangeEvent<HTMLInputElement>) => void
   errors: Record<string, string>
   minExpected: string
 }) {
   return (
     <>
-      <TextField
-        name="person"
-        label="Lent to"
-        hint="A name only, no numbers"
-        autoComplete="off"
-        maxLength={LENDING_PERSON_MAX}
-        value={values.person}
-        error={errors.person}
-        onChange={set("person")}
-      />
       <TextField
         name="expectedOn"
         type="date"
@@ -88,7 +83,7 @@ export function LendForm({ accounts, today, currency, onDone }: { accounts: read
     >
       <Scroll>
         {formError && <FormMessage tone="error">{formError}</FormMessage>}
-        <DetailsFields values={values} set={set} errors={errors} minExpected={values.lentOn || today} />
+        <PersonField value={values.person} error={errors.person} onChange={set("person")} />
         <TextField
           name="amount"
           label={`Amount (${currencySymbol(currency)})`}
@@ -112,6 +107,7 @@ export function LendForm({ accounts, today, currency, onDone }: { accounts: read
           />
           <TextField name="lentOn" type="date" label="Lent on" max={today} value={values.lentOn} error={errors.lentOn} hint={inWords(values.lentOn)} onChange={set("lentOn")} />
         </div>
+        <ReturnFields values={values} set={set} errors={errors} minExpected={values.lentOn || today} />
         <p className="text-xs text-muted-foreground">It comes out of the account but isn&apos;t spending. It counts in net worth as &ldquo;Owed to you&rdquo; until it&apos;s back.</p>
         {warning && <ShortfallWarning warning={warning} pending={pending} actionLabel="Lend anyway" hint={LEND_HINT} onPayAnyway={() => save(true)} />}
       </Scroll>
@@ -178,7 +174,7 @@ export function EditLendingForm({ lending, accounts, today, onDone }: { lending:
     >
       <Scroll>
         {formError && <FormMessage tone="error">{formError}</FormMessage>}
-        <DetailsFields values={values} set={set} errors={errors} minExpected={minExpected} />
+        <PersonField value={values.person} error={errors.person} onChange={set("person")} />
         {writtenOff ? (
           <FormMessage tone="info">The amount and date can&apos;t change while it&apos;s marked &ldquo;won&apos;t get it back&rdquo;. Undo that first.</FormMessage>
         ) : (
@@ -213,6 +209,7 @@ export function EditLendingForm({ lending, accounts, today, onDone }: { lending:
             )}
           </>
         )}
+        <ReturnFields values={values} set={set} errors={errors} minExpected={minExpected} />
         {warning && <ShortfallWarning warning={warning} pending={pending} actionLabel="Lend anyway" hint={LEND_HINT} onPayAnyway={() => save(true)} />}
       </Scroll>
       <Footer pending={pending} label="Save changes" />
