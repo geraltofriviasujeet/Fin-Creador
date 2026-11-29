@@ -7,7 +7,6 @@ import { redirect } from "next/navigation"
 import { z } from "zod"
 import { Sparkles } from "lucide-react"
 import { type OpenConversation, RomaChat } from "@/components/roma/roma-chat"
-import type { ConversationKind } from "@/components/roma/roma-history"
 import { Badge } from "@/components/ui/badge"
 import { buttonVariants } from "@/components/ui/button-variants"
 import { LegalLinks } from "@/components/legal-links"
@@ -17,7 +16,7 @@ import { readKnowledgeConfig, readLlmConfig } from "@/lib/ai/config"
 import { answerBasis, fromDateRangeLiteral } from "@/lib/ai/history"
 import { ROMA_DATA_NOTICE } from "@/lib/ai/wording"
 import { greeting } from "@/lib/greeting"
-import type { Database } from "@fin-creador/api"
+import { type Database, loadRomaConversations } from "@fin-creador/api"
 import { createClient } from "@/lib/supabase/server"
 import { checkedPlanSchema } from "@/lib/ai/plan/types"
 import { shownCard, shownCitations, shownTax } from "@/lib/ai/stored-sources"
@@ -25,9 +24,6 @@ import { shownCard, shownCitations, shownTax } from "@/lib/ai/stored-sources"
 export const metadata: Metadata = { title: "Roma" }
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>
-
-/** Past conversations listed beside the chat, most recent first. */
-const LISTED_CONVERSATIONS = 50
 
 export default function RomaPage({ searchParams }: { searchParams: SearchParams }) {
   return (
@@ -94,14 +90,10 @@ async function RomaContent({ searchParams }: { searchParams: SearchParams }) {
   // was deleted) opens a new conversation with a notice.
   const requested = z.uuid().safeParse((await searchParams).c)
   const [list, opened] = await Promise.all([
-    supabase
-      .from("ai_conversations")
-      .select("id, title, last_message_at")
-      .order("last_message_at", { ascending: false })
-      .limit(LISTED_CONVERSATIONS),
+    loadRomaConversations(supabase),
     requested.success ? loadConversation(supabase, requested.data, profile.time_zone) : Promise.resolve(null),
   ])
-  if (list.error || opened === "error") {
+  if (list === null || opened === "error") {
     return (
       <>
         <RomaHeader />
@@ -112,15 +104,6 @@ async function RomaContent({ searchParams }: { searchParams: SearchParams }) {
     )
   }
 
-  // Which listed conversations hold a plan, and of what kind, for the list's type marker. Only
-  // the plan's kind is read, never the plan; a failed read only shows them as questions.
-  const ids = list.data.map((c) => c.id)
-  const plans = ids.length > 0 ? await supabase.from("ai_messages").select("conversation_id, kind:plan->>kind").not("plan", "is", null).in("conversation_id", ids) : null
-  const kindOf = (id: string): ConversationKind => {
-    const kind = plans?.data?.find((m) => m.conversation_id === id)?.kind
-    return kind === "trip" || kind === "purchase" ? kind : "question"
-  }
-
   // Static text, not a model call: it costs nothing and needs no output check.
   return (
     <>
@@ -129,7 +112,7 @@ async function RomaContent({ searchParams }: { searchParams: SearchParams }) {
         greeting={`${greeting(profile.display_name, profile.time_zone)}.`}
         timeZone={profile.time_zone}
         currency={profile.currency}
-        conversations={list.data.map((c) => ({ id: c.id, title: c.title, lastMessageAt: c.last_message_at, kind: kindOf(c.id) }))}
+        conversations={list}
         open={opened}
         missing={requested.success && opened === null}
         knowledge={readKnowledgeConfig(process.env).status === "on"}

@@ -1,7 +1,8 @@
 import { type NextRequest, NextResponse } from "next/server"
-import { type Json, userToday } from "@fin-creador/api"
+import { type Json, type UserClient, userToday } from "@fin-creador/api"
 import { readKnowledgeConfig, readLlmConfig, readSearchConfig } from "@/lib/ai/config"
-import { type BeginOutcome, type RomaDb, type RomaHistory, handleChat } from "@/lib/ai/handle"
+import { authenticateChat } from "@/lib/ai/chat-auth"
+import { type BeginOutcome, CHAT_MESSAGES, type RomaDb, type RomaHistory, handleChat } from "@/lib/ai/handle"
 import { type StoredTurn, fromDateRangeLiteral, toDateRangeLiteral } from "@/lib/ai/history"
 import { functionEmbedder, mockEmbedder } from "@/lib/ai/knowledge/embedder"
 import type { KnowledgeDb } from "@/lib/ai/knowledge/session"
@@ -9,6 +10,7 @@ import { createProvider } from "@/lib/ai/llm"
 import { createSearchProvider } from "@/lib/ai/search"
 import type { SearchBeginOutcome, SearchDb } from "@/lib/ai/search/session"
 import { getPublicEnv } from "@/lib/env"
+import { createBearerClient } from "@/lib/supabase/bearer"
 import { createClient } from "@/lib/supabase/server"
 
 // Roma (Sprint 10.1): one question, answered from the person's own records. Runs as the
@@ -24,6 +26,10 @@ import { createClient } from "@/lib/supabase/server"
 // question is embedded by the embed Edge Function with the person's own access token (never a
 // service key) and matched with match_knowledge_chunks under the same session.
 //
+// From 13d the phone calls this route with `Authorization: Bearer <access token>` instead of a
+// cookie (lib/ai/chat-auth.ts); it then runs as that user exactly as above, under RLS. Its
+// request timeout sits just above maxDuration.
+//
 // maxDuration is the hard stop; the chat loop's own 45 s deadline (lib/ai/chat.ts) ends a
 // slow answer first with a clear message. Vercel Hobby allows up to 300 s.
 
@@ -32,13 +38,28 @@ export const maxDuration = 60
 const NO_STORE = { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" }
 
 export async function POST(request: NextRequest) {
-  const supabase = await createClient()
-  const { data: auth } = await supabase.auth.getUser()
-
-  // Same-site requests only (cookies carry the session): another site can't spend the budget.
-  if (auth.user && request.headers.get("origin") !== request.nextUrl.origin) {
+  // The web's session cookie, or the phone's Authorization: Bearer token (13d, lib/ai/chat-auth.ts).
+  const who = await authenticateChat<UserClient>(request.headers, request.nextUrl.origin, {
+    publishableKey: getPublicEnv().supabasePublishableKey,
+    async verifyBearer(token) {
+      const client = createBearerClient(token)
+      const { data, error } = await client.auth.getUser(token)
+      return error || !data.user ? null : { client, user: data.user }
+    },
+    async cookieSession() {
+      const client = await createClient()
+      const { data } = await client.auth.getUser()
+      return { client, user: data.user }
+    },
+  })
+  if (who.outcome === "forbidden") {
     return NextResponse.json({ status: "error", code: "forbidden", message: "Not allowed." }, { status: 403, headers: NO_STORE })
   }
+  if (who.outcome === "unauthorized") {
+    return NextResponse.json({ status: "error", code: "signed_out", message: CHAT_MESSAGES.signed_out }, { status: 401, headers: NO_STORE })
+  }
+  const supabase = who.client
+  const auth = { user: who.user }
 
   const db: RomaDb = {
     async begin(provider, model) {
@@ -150,8 +171,14 @@ export async function POST(request: NextRequest) {
   }
 
   const knowledgeConfig = readKnowledgeConfig(process.env)
-  // The person's access token for the embed function; read from the session already checked by getUser.
-  const accessToken = knowledgeConfig.status === "on" && knowledgeConfig.embedder === "supabase" ? ((await supabase.auth.getSession()).data.session?.access_token ?? "") : ""
+  // The person's access token for the embed function: the bearer token itself, or read from the
+  // cookie session already checked by getUser.
+  const accessToken =
+    knowledgeConfig.status !== "on" || knowledgeConfig.embedder !== "supabase"
+      ? ""
+      : who.outcome === "bearer"
+        ? who.accessToken
+        : ((await supabase.auth.getSession()).data.session?.access_token ?? "")
   const searchConfig = readSearchConfig(process.env)
   const config = readLlmConfig(process.env)
   const result = await handleChat(await request.json().catch(() => null), {
