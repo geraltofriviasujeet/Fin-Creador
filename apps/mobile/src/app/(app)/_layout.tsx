@@ -39,7 +39,8 @@ export default function AppLayout() {
       <Stack.Screen name="recurring" options={{ title: "Recurring" }} />
       <Stack.Screen name="budgets" options={{ title: "Budgets" }} />
       <Stack.Screen name="goals" options={{ title: "Goals" }} />
-      <Stack.Screen name="loans" options={{ title: "Loans & dues" }} />
+      <Stack.Screen name="loans" options={{ title: "Loans & liabilities" }} />
+      <Stack.Screen name="net-worth" options={{ title: "Net worth" }} />
       <Stack.Screen name="loan" options={{ title: "Loan" }} />
       <Stack.Screen name="investments" options={{ title: "Investments" }} />
       <Stack.Screen name="add" options={ADD} />

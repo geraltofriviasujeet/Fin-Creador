@@ -10,7 +10,7 @@ export type TabKey = "home" | "activity" | "plan" | "roma";
 export const TAB_ITEMS: readonly { key: TabKey; label: string; icon: LucideIcon }[] = [
   { key: "home", label: "Home", icon: House },
   { key: "activity", label: "Activity", icon: ReceiptText },
-  { key: "plan", label: "Plan", icon: Target },
+  { key: "plan", label: "Goals", icon: Target },
   { key: "roma", label: "Roma", icon: Sparkles },
 ];
 
@@ -25,7 +25,7 @@ export type TabBarProps = {
 const ADD_SIZE = mobile.tabBar.raisedButton;
 
 /**
- * Home · Activity · ＋ · Plan · Roma (design-spec §5). The centre ＋ is a raised forest
+ * Home · Activity · ＋ · Goals · Roma (design-spec §5; Goals was Plan until 13e PR 3). The centre ＋ is a raised forest
  * square with a lime plus that opens Add. Icons carry labels; the active tab is bold too.
  */
 export function TabBar({ active, onSelect, onAdd, noSafeArea }: TabBarProps) {

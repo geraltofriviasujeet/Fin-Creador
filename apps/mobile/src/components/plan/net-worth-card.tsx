@@ -3,15 +3,16 @@ import { type NetWorth, type NetWorthLine, type NotIncluded, NET_WORTH_FLAG_TEXT
 import { useRouter } from "expo-router";
 import { StyleSheet, View } from "react-native";
 import { Text } from "@/components/app-text";
-import { AmountText, Button, Card, SectionHeader } from "@/components/ds";
+import { AmountText, Button, Card } from "@/components/ds";
 import type { NetWorthData } from "@/lib/plan-data";
 import type { LoadedState } from "@/lib/use-loaded";
 import { dsText, fontSize, mobile, spacing } from "@/theme";
 import { SectionProblem, SectionSkeleton, SectionUnavailable } from "./section-state";
 
-// Plan → Net worth (Sprint 13c PR 2): the web Overview's Net worth card (apps/web/components/
-// net-worth/overview-card.tsx) from the same netWorth in packages/domain. Every line says what it
-// is valued as of, and every flag says why. Exact amounts, as the web shows them.
+// Net worth (Sprint 13c PR 2; its own screen from 13e PR 3): the web Overview's Net worth card
+// (apps/web/components/net-worth/overview-card.tsx) from the same netWorth in packages/domain.
+// Every line says what it is valued as of, and every flag says why. The headline is in whole
+// rupees (owner, 13e PR 3); assets, liabilities and every line keep exact amounts.
 
 function asOfText(line: NetWorthLine, today: string): string {
   if (line.key !== "holdings") return line.asOf.to === today ? "Today" : fullDate(line.asOf.to);
@@ -48,16 +49,8 @@ function Lines({ title, lines, view }: { title: string; lines: NetWorthLine[]; v
   );
 }
 
-export function NetWorthSection({ state, retry }: { state: LoadedState<NetWorthData>; retry: () => void }) {
-  return (
-    <View style={styles.section}>
-      <SectionHeader title="Net worth" />
-      <NetWorthBody state={state} retry={retry} />
-    </View>
-  );
-}
-
-function NetWorthBody({ state, retry }: { state: LoadedState<NetWorthData>; retry: () => void }) {
+/** The Net worth card, on its own screen from the avatar menu (13e PR 3; was on Plan). */
+export function NetWorthCard({ state, retry }: { state: LoadedState<NetWorthData>; retry: () => void }) {
   const router = useRouter();
   if (state.status === "loading") return <SectionSkeleton label="Loading net worth" />;
   if (state.status !== "ready") return <SectionUnavailable state={state} what="your net worth" retry={retry} />;
@@ -79,7 +72,7 @@ function NetWorthBody({ state, retry }: { state: LoadedState<NetWorthData>; retr
         <>
           {view.totalMinor !== null ? (
             <View style={styles.total}>
-              <AmountText minor={view.totalMinor} currency={view.currency} whole={false} size="hero" style={styles.totalText} />
+              <AmountText minor={view.totalMinor} currency={view.currency} size="hero" style={styles.totalText} />
               <Text style={dsText.caption}>
                 Assets <AmountText minor={view.assetsMinor ?? 0} currency={view.currency} whole={false} size="caption" /> · Liabilities{" "}
                 <AmountText minor={view.liabilitiesMinor ?? 0} currency={view.currency} whole={false} size="caption" />
@@ -113,7 +106,6 @@ function NetWorthBody({ state, retry }: { state: LoadedState<NetWorthData>; retr
 }
 
 const styles = StyleSheet.create({
-  section: { gap: spacing[2] },
   total: { gap: 2 },
   totalText: { fontSize: fontSize["4xl"], lineHeight: 38 },
   group: { gap: spacing[1] },

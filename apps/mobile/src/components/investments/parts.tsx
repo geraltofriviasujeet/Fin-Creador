@@ -1,30 +1,25 @@
-import { type DepositItem, type HoldingGroup, type HoldingItem, type InvestmentsView, fullDate, money, planInvestments } from "@fin-creador/api";
+import { type DepositItem, type HoldingGroup, type HoldingItem, fullDate, money } from "@fin-creador/api";
 import { type PortfolioTotals, formatPriceScaled, formatUnits } from "@fin-creador/domain";
 import { FD_COMPOUNDING_OPTIONS } from "@fin-creador/schemas";
 import { useRouter } from "expo-router";
-import { ArrowDownRight, ArrowUpRight, Plus } from "lucide-react-native";
+import { ArrowDownRight, ArrowUpRight } from "lucide-react-native";
 import type { ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 import { Text } from "@/components/app-text";
-import { Button, Card, SectionHeader, Tag } from "@/components/ds";
-import { SectionProblem, SectionSkeleton, SectionUnavailable } from "@/components/plan/section-state";
+import { Button, Card, Tag } from "@/components/ds";
 import { depositSheet, holdingSheet } from "@/lib/investments-data";
 import {
-  CATEGORY_LABEL,
   KIND_LABEL,
-  NOT_IN_TOTAL,
   daysLeftText,
   depositName,
   groupBadges,
   priceLabel,
   priceLine,
-  pricesAsOfText,
   profitText,
   recordName,
   valueHeadline,
 } from "@/lib/investments-text";
 import { ratePercent } from "@/lib/loans-text";
-import type { LoadedState } from "@/lib/use-loaded";
 import { dsText, fontFamily, fontSize, mobile, spacing } from "@/theme";
 
 // Investments on the phone (Sprint 13c PR 6, design-spec §5 "Plan"): the Plan section and the
@@ -52,78 +47,6 @@ function Fact({ label, value, children }: { label: string; value?: string; child
       <Text style={dsText.caption}>{label}</Text>
       {children ?? <Text style={styles.factValue}>{value}</Text>}
     </View>
-  );
-}
-
-// ---- Plan section ------------------------------------------------------------------------
-
-/** Plan → Investments: total value, profit or loss, and a line per type (the web Overview card). */
-export function PlanInvestmentsSection({ state, retry }: { state: LoadedState<InvestmentsView>; retry: () => void }) {
-  const router = useRouter();
-  const ready = state.status === "ready" ? state.data : null;
-  return (
-    <View testID="plan-investments" style={styles.section}>
-      <SectionHeader
-        title="Investments"
-        action={ready ? { label: "See all", onPress: () => router.push("/investments"), accessibilityLabel: "See all investments" } : undefined}
-      />
-      {state.status === "loading" ? (
-        <SectionSkeleton label="Loading investments" />
-      ) : state.status !== "ready" ? (
-        <SectionUnavailable state={state} what="your investments" retry={retry} />
-      ) : (
-        <PlanInvestmentsCard view={state.data} problem={<SectionProblem state={state} retry={retry} />} />
-      )}
-    </View>
-  );
-}
-
-function PlanInvestmentsCard({ view, problem }: { view: InvestmentsView; problem: ReactNode }) {
-  const router = useRouter();
-  const plan = planInvestments(view);
-  if (plan.empty) {
-    return (
-      <Card>
-        {problem}
-        <Text style={dsText.bodyStrong}>Track your investments</Text>
-        <Text style={dsText.caption}>Shares, mutual funds and ETFs at the last closing price, and fixed deposits valued today.</Text>
-        <View style={styles.start}>
-          <Button label="Add holding" variant="secondary" icon={Plus} onPress={() => router.push(holdingSheet("add"))} />
-        </View>
-      </Card>
-    );
-  }
-  const { totals } = plan;
-  return (
-    <Card>
-      {problem}
-      <View style={styles.titleRow}>
-        <Text style={dsText.caption}>Current value</Text>
-        <Tag label={NOT_IN_TOTAL} />
-      </View>
-      <Text style={styles.total}>{valueHeadline(totals.valueMinor)}</Text>
-      <ProfitLine minor={totals.profitMinor} bps={totals.profitBps} />
-      <Text style={dsText.caption}>
-        Invested {money(totals.investedMinor, "INR")}
-        {plan.pricesAsOf ? ` · ${pricesAsOfText(plan.pricesAsOf)}` : ""}
-        {plan.depositCount > 0 ? " · Deposits valued today" : ""}
-      </Text>
-      <View accessibilityLabel="By type" style={styles.lines}>
-        {plan.categories.map((c) => (
-          <View key={c.category} style={styles.line}>
-            <Text style={dsText.body}>{CATEGORY_LABEL[c.category]}</Text>
-            {c.count === 0 ? (
-              <Text style={dsText.caption}>None</Text>
-            ) : (
-              <View style={styles.lineValue}>
-                <Text style={styles.factValue}>{money(c.totals.valueMinor, "INR")}</Text>
-                <ProfitLine minor={c.totals.profitMinor} bps={c.totals.profitBps} />
-              </View>
-            )}
-          </View>
-        ))}
-      </View>
-    </Card>
   );
 }
 
@@ -282,17 +205,12 @@ export function ArchivedDepositRow({ deposit: d, first, busy, onRestore }: { dep
 const tabular = { fontVariant: ["tabular-nums" as const] };
 
 const styles = StyleSheet.create({
-  section: { gap: spacing[2] },
-  start: { alignSelf: "flex-start" },
   titleRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", columnGap: spacing[2], rowGap: 4 },
   shrink: { flexShrink: 1 },
   total: { fontFamily: fontFamily.heading, fontSize: fontSize["3xl"], lineHeight: 31, color: mobile.colors.ink, ...tabular },
   profit: { flexDirection: "row", alignItems: "center", gap: 2, flexWrap: "wrap" },
   profitText: { fontFamily: fontFamily.bodySemibold, fontSize: mobile.type.caption.size, lineHeight: mobile.type.caption.lineHeight, ...tabular },
   profitStrong: { fontFamily: fontFamily.bodySemibold, fontSize: fontSize.base, lineHeight: 20, ...tabular },
-  lines: { borderTopWidth: 1, borderTopColor: mobile.colors.line, paddingTop: spacing[2], gap: spacing[2] },
-  line: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: spacing[2], minHeight: 28 },
-  lineValue: { alignItems: "flex-end", gap: 2, flexShrink: 1 },
   facts: { flexDirection: "row", flexWrap: "wrap", rowGap: spacing[3] },
   fact: { width: "50%", gap: 2, paddingRight: spacing[2] },
   factValue: { fontFamily: fontFamily.bodySemibold, fontSize: fontSize.sm, lineHeight: 18, color: mobile.colors.ink, ...tabular },

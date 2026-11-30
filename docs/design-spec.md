@@ -65,9 +65,10 @@ link).
 ### Navigation
 
 - Five tabs: Home · Activity · ＋ (centre, raised forest square with a
-  lime plus, opens Add) · Plan · Roma.
-- Accounts, investments detail, reports and settings sit behind the
-  profile avatar (top-left of Home). Bell top-right of Home.
+  lime plus, opens Add) · Goals · Roma (Goals was Plan until 13e PR 3).
+- Accounts, Loans & liabilities, Net worth, Recurring, Investments,
+  reports and settings sit behind the profile avatar (top-left of Home).
+  Bell top-right of Home.
 
 ### Home
 
@@ -111,15 +112,17 @@ link).
   "Imported" tag; swipe to edit or void.
 - Search and Import UPI in the header.
 
-### Plan
+### Goals (tab)
 
-- Budgets: total left, even-spend marker, per-category bars, orange when
-  over 90%.
-- Goals as progress rings with "Save ₹X a month to make it" and an Ask
-  Roma what-if link.
-- Loans & EMIs: next EMI, Pay button, EMIs paid bar.
-- Bills that repeat as chips.
-- Investments summary row.
+- Only the web Goals page's two sections: Planned expenses (goals as
+  progress rings with "Save ₹X a month to make it" and an Ask Roma
+  what-if link), then Monthly budgets (total left, even-spend marker,
+  per-category bars).
+- Loans & liabilities (the web page's five sections and order: Due soon;
+  Long-term; Short-term & operational; Statutory & legal; Money lent ·
+  Owed to you), Net worth (headline in whole rupees), Investments and
+  Recurring open from the avatar menu; bills that repeat also show in
+  Home's Coming up.
 
 ### Roma
 

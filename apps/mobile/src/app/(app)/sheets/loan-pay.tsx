@@ -85,7 +85,7 @@ function LoanPaySheet() {
         : `${item.label}, due ${fullDate(item.dueDate)}`;
 
   return (
-    <Sheet eyebrow={found?.loan.name ?? "Loans & dues"} title={title}>
+    <Sheet eyebrow={found?.loan.name ?? "Loans & liabilities"} title={title}>
       {state.status === "loading" ? (
         <View style={styles.center} accessibilityLabel="Loading the EMI" accessibilityState={{ busy: true }}>
           <ActivityIndicator color={colors.ink} />
@@ -158,7 +158,7 @@ function DuePaySheet({ kind }: { kind: PayKind }) {
   const paymentId = param(params.payment);
   if (!view) {
     return (
-      <Sheet eyebrow="Loans & dues" title="Pay">
+      <Sheet eyebrow="Loans & liabilities" title="Pay">
         <Loading state={state} refresh={refresh} />
       </Sheet>
     );

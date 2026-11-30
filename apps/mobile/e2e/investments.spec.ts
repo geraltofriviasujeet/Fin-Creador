@@ -1,13 +1,13 @@
 import { type Page, expect, test } from "@playwright/test";
 import { type InvestmentsView, buildInvestmentsView, fullDate, loadInvestmentsData } from "@fin-creador/api";
-import { formatMoney, formatMoneyWhole, formatPriceScaled } from "@fin-creador/domain";
+import { formatMoney, formatPriceScaled } from "@fin-creador/domain";
 import { type Demo, demoClient, seedInvestments } from "./demo-data";
 import { createConfirmedUser } from "./demo-user";
 
 // Investments on the phone (13c PR 6) on Expo web at 390px against CI's throwaway local
 // Supabase, with a fresh demo user (seedInvestments: a share, a mutual fund, an ETF and a fixed
 // deposit, on the fictional instruments CI loads). Figures are checked against the shared view
-// read as the same user. Plan's Investments card, the Investments screen (All and one type, the
+// read as the same user. the avatar menu's Investments, the Investments screen (All and one type, the
 // price with its date), and the holding sheet (search, add, archive, restore). Screenshots (All
 // and the add-holding sheet) go to e2e-screenshots.
 
@@ -40,13 +40,10 @@ async function shot(page: Page, name: string) {
   await page.screenshot({ path: `${SHOTS}/${name}.png` });
 }
 
-const tab = (page: Page, name: string) => page.getByRole("tablist", { name: "Main" }).getByRole("tab", { name, exact: true });
 // Expo web keeps other screens mounted under the current one: scope to the visible screen.
-const plan = (page: Page) => page.getByTestId("plan-screen");
 const screen = (page: Page) => page.getByTestId("investments-screen");
 const inr = (minor: number) => formatMoney(minor, { currency: "INR" });
 /** Value headlines (Current value, Worth today) show whole rupees. */
-const inrWhole = (minor: number) => formatMoneyWhole(minor, { currency: "INR" });
 const toast = (page: Page, text: string) => expect(page.getByText(text, { exact: true })).toBeVisible();
 
 async function view(demo: Demo): Promise<InvestmentsView> {
@@ -55,7 +52,7 @@ async function view(demo: Demo): Promise<InvestmentsView> {
   return buildInvestmentsView(r.data);
 }
 
-test("Investments: the Plan card, the screen by type and the holding sheet", async ({ page }) => {
+test("Investments: from the menu, the screen by type and the holding sheet", async ({ page }) => {
   if (process.env.CI) expect(process.env.MOBILE_E2E_BACKEND, "CI must run these tests against the local Supabase").toBeTruthy();
   const errors = collectErrors(page);
   const { email, password } = await createConfirmedUser("investments");
@@ -67,17 +64,12 @@ test("Investments: the Plan card, the screen by type and the holding sheet", asy
   expect(before.deposits).toHaveLength(1);
 
   await signIn(page, email, password);
-  await tab(page, "Plan").click();
-
-  // 1. Plan → Investments: the total value and a line per type.
-  const card = plan(page).getByTestId("plan-investments");
-  await expect(card.getByText(inrWhole(before.totals.valueMinor), { exact: true })).toBeVisible();
-  await expect(card.getByText("Not included in Total available", { exact: true })).toBeVisible();
-  for (const label of ["Shares", "Mutual funds", "ETFs", "Fixed deposits"]) await expect(card.getByText(label, { exact: true })).toBeVisible();
+  // 1. Menu → Investments (13e PR 3; the Plan card is gone).
+  await page.getByRole("button", { name: "Profile menu" }).click();
+  await page.getByRole("button", { name: /^Investments/ }).click();
+  await expect(screen(page)).toBeVisible();
 
   // 2. The screen, All: holdings grouped by type, the FD with maturity, every price with its date.
-  await plan(page).getByRole("button", { name: "See all investments" }).click();
-  await expect(screen(page)).toBeVisible();
   for (const heading of ["Shares (1)", "Mutual funds (1)", "ETFs (1)", "Fixed deposits (1)"]) {
     await expect(screen(page).getByRole("heading", { name: heading, exact: true })).toBeVisible();
   }

@@ -36,9 +36,10 @@ import { borrowingSheet, cardSheet, duePaySheet, statutorySheet } from "@/lib/lo
 import { getSupabase } from "@/lib/supabase";
 import { explainFailure } from "@/lib/use-save";
 import { dsText, fontFamily, fontSize, mobile, spacing } from "@/theme";
-import { LOANS_WEB_PATH, OpenOnWebSheet } from "./parts";
+import { LOANS_WEB_PATH, LoanCard, OpenOnWebSheet } from "./parts";
 
-// Card dues, money borrowed, and tax and other statutory dues on Loans & dues (13c PR 5). The web's
+// Card dues, money borrowed, and tax and other statutory dues on Loans & liabilities (13c PR 5;
+// grouped as the web's boxes in 13e PR 3). The web's
 // "Short-term & operational liabilities" and "Statutory & legal liabilities" boxes
 // (apps/web/components/cards/short-term.tsx, components/statutory/statutory.tsx): the same
 // views (buildShortTermView, buildStatutoryView) and wording. Each row opens its details with a
@@ -69,32 +70,63 @@ function useRestore(refresh: () => Promise<void>) {
 }
 
 // ---------------------------------------------------------------------------
-// Card dues
+// Short-term & operational liabilities: credit cards, card EMIs, borrowed from people
 // ---------------------------------------------------------------------------
 
-export function CardDuesSection({ view, refresh }: { view: LoansView; refresh: () => Promise<void> }) {
+/** The web's Short-term & operational box (13e PR 3): one section, Credit cards, Card EMIs, Borrowed from people. */
+export function ShortTermSection({ view, refresh }: { view: LoansView; refresh: () => Promise<void> }) {
   const router = useRouter();
   const st = view.shortTerm;
   const [web, setWeb] = useState<string | null>(null);
   if (!st) return null;
+  const empty = st.cards.length === 0 && st.borrowings.length === 0 && st.cardEmis.length === 0;
   return (
-    <View testID="card-dues" style={styles.section}>
-      <SectionHeader title="Card dues" />
-      <View style={styles.start}>
+    <View testID="short-term" style={styles.section}>
+      <SectionHeader title="Short-term & operational liabilities" />
+      <Text style={[dsText.caption, styles.num]}>{empty ? NOT_IN_TOTAL : `Owed ${money(st.totalOwedMinor, view.currency)} · ${NOT_IN_TOTAL}`}</Text>
+      <View style={styles.rowActions}>
         <Button label="Add card" variant="secondary" icon={Plus} onPress={() => router.push(cardSheet("add"))} />
+        <Button label="Add borrowing" variant="secondary" icon={Plus} onPress={() => router.push(borrowingSheet("add"))} />
       </View>
-      {st.cards.length === 0 ? (
+      {empty ? (
         <Card>
-          <Text style={dsText.bodyStrong}>No cards yet</Text>
-          <Text style={dsText.caption}>Add a credit card to track what you owe, its bills and limit. Card EMIs you add as loans show under Loans.</Text>
+          <Text style={dsText.bodyStrong}>No cards or borrowing yet</Text>
+          <Text style={dsText.caption}>
+            Add a credit card to track what you owe, its bills and limit, or money you borrowed from friends, family or others. Card EMIs you add as loans show here too.
+          </Text>
         </Card>
-      ) : (
-        st.cards.map((c) => <CreditCard key={c.card.id} item={c} onImport={() => setWeb(c.card.id)} />)
-      )}
+      ) : null}
+      {st.cards.length > 0 ? (
+        <Group testID="card-dues" title="Credit cards">
+          {st.cards.map((c) => (
+            <CreditCard key={c.card.id} item={c} onImport={() => setWeb(c.card.id)} />
+          ))}
+        </Group>
+      ) : null}
+      {st.cardEmis.length > 0 ? (
+        <Group testID="card-emis" title="Card EMIs">
+          {st.cardEmis.map((l) => (
+            <LoanCard key={l.loan.id} item={l} today={view.today} />
+          ))}
+        </Group>
+      ) : null}
+      {st.borrowings.length > 0 ? (
+        <Group testID="money-borrowed" title="Borrowed from people">
+          {st.borrowings.map((b) => (
+            <Borrowing key={b.borrowing.id} item={b} />
+          ))}
+        </Group>
+      ) : null}
       <Archived
         label="cards"
         items={st.archivedCards.map((c) => ({ id: c.card.id, name: c.name, detail: `Owed ${money(c.owedMinor, c.card.currency)}` }))}
         onRestore={(id) => setCardArchived(getSupabase(), { cardId: id, archived: false })}
+        refresh={refresh}
+      />
+      <Archived
+        label="borrowing"
+        items={st.archivedBorrowings.map((b) => ({ id: b.borrowing.id, name: b.name, detail: `Borrowed ${money(b.borrowing.borrowedMinor, b.borrowing.currency)}` }))}
+        onRestore={(id) => setBorrowingArchived(getSupabase(), { borrowingId: id, archived: false })}
         refresh={refresh}
       />
       <OpenOnWebSheet
@@ -105,6 +137,18 @@ export function CardDuesSection({ view, refresh }: { view: LoansView; refresh: (
         body="Upload your card statement PDF on the FinCreador website. It is read in your browser; ticked lines are saved as card expenses and the statement's figures fill Enter statement."
         path={web ? `${LOANS_WEB_PATH}/import?card=${encodeURIComponent(web)}` : LOANS_WEB_PATH}
       />
+    </View>
+  );
+}
+
+/** A titled group inside a section (the web box's h3). */
+function Group({ testID, title, children }: { testID: string; title: string; children: ReactNode }) {
+  return (
+    <View testID={testID} style={styles.group}>
+      <Text accessibilityRole="header" style={styles.groupTitle}>
+        {title}
+      </Text>
+      {children}
     </View>
   );
 }
@@ -201,39 +245,6 @@ function CreditCard({ item, onImport }: { item: CardItem; onImport: () => void }
         </View>
       ) : null}
     </Card>
-  );
-}
-
-// ---------------------------------------------------------------------------
-// Money borrowed
-// ---------------------------------------------------------------------------
-
-export function BorrowedSection({ view, refresh }: { view: LoansView; refresh: () => Promise<void> }) {
-  const router = useRouter();
-  const st = view.shortTerm;
-  if (!st) return null;
-  return (
-    <View testID="money-borrowed" style={styles.section}>
-      <SectionHeader title="Borrowed from people" />
-      <Text style={dsText.caption}>{NOT_IN_TOTAL}</Text>
-      <View style={styles.start}>
-        <Button label="Add borrowing" variant="secondary" icon={Plus} onPress={() => router.push(borrowingSheet("add"))} />
-      </View>
-      {st.borrowings.length === 0 ? (
-        <Card>
-          <Text style={dsText.bodyStrong}>No borrowing yet</Text>
-          <Text style={dsText.caption}>Money you borrowed from friends, family or others. We remind you when a return date comes.</Text>
-        </Card>
-      ) : (
-        st.borrowings.map((b) => <Borrowing key={b.borrowing.id} item={b} />)
-      )}
-      <Archived
-        label="borrowing"
-        items={st.archivedBorrowings.map((b) => ({ id: b.borrowing.id, name: b.name, detail: `Borrowed ${money(b.borrowing.borrowedMinor, b.borrowing.currency)}` }))}
-        onRestore={(id) => setBorrowingArchived(getSupabase(), { borrowingId: id, archived: false })}
-        refresh={refresh}
-      />
-    </View>
   );
 }
 
@@ -365,7 +376,7 @@ export function StatutorySection({ view, refresh }: { view: LoansView; refresh: 
   if (!s) return null;
   return (
     <View testID="statutory-dues" style={styles.section}>
-      <SectionHeader title="Tax & other dues" />
+      <SectionHeader title="Statutory & legal liabilities" />
       <Card>
         <Text style={dsText.caption}>Still due</Text>
         <Text style={styles.total}>{money(s.totalDueMinor, view.currency)}</Text>
@@ -572,6 +583,8 @@ function Archived({
 
 const styles = StyleSheet.create({
   section: { gap: spacing[3] },
+  group: { gap: spacing[2] },
+  groupTitle: { ...dsText.caption, fontFamily: fontFamily.bodySemibold },
   flex: { flex: 1 },
   shrink: { flexShrink: 1 },
   start: { alignSelf: "flex-start" },

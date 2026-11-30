@@ -35,9 +35,13 @@ async function signIn(page: Page, email: string, password: string) {
   await expect(page.getByRole("tablist", { name: "Main" })).toBeVisible();
 }
 
-const tab = (page: Page, name: string) => page.getByRole("tablist", { name: "Main" }).getByRole("tab", { name, exact: true });
+// Loans & liabilities and Investments open from Home's avatar menu (13e PR 3; they were under Plan).
+async function openFromMenu(page: Page, row: RegExp) {
+  await page.getByRole("tablist", { name: "Main" }).getByRole("tab", { name: "Home", exact: true }).click();
+  await page.getByRole("button", { name: "Profile menu" }).click();
+  await page.getByRole("button", { name: row }).click();
+}
 // Expo web keeps other screens mounted under the current one: scope to the visible screen.
-const plan = (page: Page) => page.getByTestId("plan-screen");
 const loans = (page: Page) => page.getByTestId("loans-screen");
 const inr = (minor: number) => formatMoney(minor, { currency: "INR" });
 const toast = (page: Page, text: string) => expect(page.getByText(text, { exact: true })).toBeVisible();
@@ -59,9 +63,10 @@ test("Card dues, money borrowed and statutory dues: the sections and the shared 
   expect(before.statutory?.totalDueMinor).toBe(1_000_00);
 
   await signIn(page, email, password);
-  await tab(page, "Plan").click();
-  await plan(page).getByRole("button", { name: "See all loans and dues" }).click();
+  await openFromMenu(page, /^Loans & liabilities/);
   await expect(loans(page)).toBeVisible();
+  // Cards and borrowing are one Short-term & operational section, as on the web (13e PR 3).
+  await expect(loans(page).getByTestId("short-term").getByText(`Owed ${inr(before.shortTerm!.totalOwedMinor)} · Not in Total available`, { exact: true })).toBeVisible();
 
   // 1. Card dues: HDFC Freedom owes ₹12,000, 12% of ₹1,00,000 used, no bill yet.
   const cards = loans(page).getByTestId("card-dues");

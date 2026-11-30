@@ -1,43 +1,25 @@
 import { useFocusEffect } from "expo-router";
 import { useCallback, useState } from "react";
 import { RefreshControl, StyleSheet, View } from "react-native";
-import { PlanBillsSection } from "@/components/plan/bills";
 import { PlanBudgetsSection } from "@/components/plan/budgets";
-import { PlanInvestmentsSection } from "@/components/investments/parts";
-import { PlanLoansSection } from "@/components/loans/parts";
 import { PlanGoalsSection } from "@/components/plan/goals";
-import { NetWorthSection } from "@/components/plan/net-worth-card";
 import { Screen } from "@/components/screen";
 import { BellAndSettings, TabHeader } from "@/components/tab-header";
-import { useInvestmentsView } from "@/lib/investments-data";
-import { useLoansView } from "@/lib/loans-data";
-import { useBudgets, useGoalsView, useNetWorth } from "@/lib/plan-data";
-import { useTransactions } from "@/lib/transactions-store";
+import { useBudgets, useGoalsView } from "@/lib/plan-data";
 import { colors } from "@/theme";
 
-// Plan (Sprint 13c, design-spec §5): one scrolling screen of sections, each a summary card that
-// opens its own screen. PR 2: Net worth (the web Overview's netWorth) and Budgets. PR 3: Goals and
-// Bills that repeat (from the shared transactions store, as Recurring). PR 4a: Loans & dues.
-// PR 6: Investments. The header is Activity's pattern: the title with the bell and Settings; the
-// raised + in the tab bar is the only add button (owner). Every section loads on each visit (a
-// change saved in a sheet shows on return) and on its own.
-export default function PlanScreen() {
-  const netWorth = useNetWorth();
+// The Goals tab (was Plan; 13e PR 3): the web Goals page on the phone, Goals then Monthly budgets,
+// each a summary card that opens its own screen. Loans & liabilities, Net worth, Investments and
+// Recurring (bills that repeat) open from Home's avatar menu. The route stays "plan" because
+// /goals is the full Goals screen. The header is Activity's pattern: the title with the bell and
+// Settings; the raised + in the tab bar is the only add button. Both sections load on each visit.
+export default function GoalsTab() {
   const budgets = useBudgets();
   const goals = useGoalsView();
-  const loans = useLoansView();
-  const investments = useInvestmentsView();
-  const { refresh: refreshTransactions } = useTransactions();
   const [pulling, setPulling] = useState(false);
-  const refreshNetWorth = netWorth.refresh;
   const refreshBudgets = budgets.refresh;
   const refreshGoals = goals.refresh;
-  const refreshLoans = loans.refresh;
-  const refreshInvestments = investments.refresh;
-  const refreshAll = useCallback(
-    () => Promise.all([refreshNetWorth(), refreshBudgets(), refreshGoals(), refreshLoans(), refreshInvestments()]),
-    [refreshNetWorth, refreshBudgets, refreshGoals, refreshLoans, refreshInvestments],
-  );
+  const refreshAll = useCallback(() => Promise.all([refreshGoals(), refreshBudgets()]), [refreshGoals, refreshBudgets]);
   useFocusEffect(
     useCallback(() => {
       void refreshAll();
@@ -45,8 +27,8 @@ export default function PlanScreen() {
   );
 
   return (
-    <View testID="plan-screen" style={styles.page}>
-      <TabHeader title="Plan">
+    <View testID="goals-tab" style={styles.page}>
+      <TabHeader title="Goals">
         <BellAndSettings />
       </TabHeader>
       <Screen
@@ -56,18 +38,14 @@ export default function PlanScreen() {
             refreshing={pulling}
             onRefresh={() => {
               setPulling(true);
-              void Promise.all([refreshAll(), refreshTransactions()]).finally(() => setPulling(false));
+              void refreshAll().finally(() => setPulling(false));
             }}
             tintColor={colors.ink}
           />
         }
       >
-        <NetWorthSection state={netWorth.state} retry={() => void refreshNetWorth()} />
-        <PlanBudgetsSection state={budgets.state} retry={() => void refreshBudgets()} />
         <PlanGoalsSection state={goals.state} retry={() => void refreshGoals()} />
-        <PlanLoansSection state={loans.state} retry={() => void refreshLoans()} />
-        <PlanBillsSection />
-        <PlanInvestmentsSection state={investments.state} retry={() => void refreshInvestments()} />
+        <PlanBudgetsSection state={budgets.state} retry={() => void refreshBudgets()} />
       </Screen>
     </View>
   );

@@ -1,16 +1,15 @@
 import { type Page, expect, test } from "@playwright/test";
-import { buildGoalsView, fullDate, goalPaceOf, loadGoalsData, loadNetWorthData, monthLabel } from "@fin-creador/api";
-import { addDays, formatDayMonth, formatMoney, netWorth } from "@fin-creador/domain";
+import { buildGoalsView, goalPaceOf, loadGoalsData, loadNetWorthData, monthLabel } from "@fin-creador/api";
+import { formatMoneyWhole, netWorth } from "@fin-creador/domain";
 import { type Demo, backdateGoal, demoClient, seedPlan, seedPlanGoals } from "./demo-data";
 import { createConfirmedUser } from "./demo-user";
 
-// Plan tab (13c PR 2) on Expo web at 390px against CI's throwaway local Supabase, with a fresh
+// The Goals tab (13c PR 2 as Plan; Goals from 13e PR 3) and Net worth (avatar menu) on Expo web at 390px against CI's throwaway local Supabase, with a fresh
 // demo user (seedPlan: Food & dining ₹5,100 of ₹6,000, near limit; Shopping ₹3,600 of ₹3,000,
 // over budget; Travel ₹500 of ₹4,000). Net worth and the budget figures are checked against the
 // shared loaders read as the same user. Then the Budgets screen, the budget sheet (change, a
 // refused amount keeps the input, set a new one, a later month, remove). 13c PR 3: Goals (the
-// Goals screen and every goal sheet), Bills that repeat (Confirm through Add, Skip, See all) and
-// Recurring's Ended hint (seedPlanGoals, one goal backdated on CI's local database). Screenshots
+// Goals screen and every goal sheet), bills that repeat on Recurring (avatar menu) and its Ended hint (seedPlanGoals, one goal backdated on CI's local database). Screenshots
 // for review go to e2e-screenshots (CI artifact).
 
 const SHOTS = "e2e-screenshots";
@@ -45,7 +44,13 @@ async function shot(page: Page, name: string) {
 
 const tab = (page: Page, name: string) => page.getByRole("tablist", { name: "Main" }).getByRole("tab", { name, exact: true });
 // Expo web keeps other screens mounted under the current one: scope to the visible screen.
-const plan = (page: Page) => page.getByTestId("plan-screen");
+const plan = (page: Page) => page.getByTestId("goals-tab");
+const netWorthScreen = (page: Page) => page.getByTestId("net-worth-screen");
+const openFromMenu = async (page: Page, row: RegExp) => {
+  await tab(page, "Home").click();
+  await page.getByRole("button", { name: "Profile menu" }).click();
+  await page.getByRole("button", { name: row }).click();
+};
 const budgets = (page: Page) => page.getByTestId("budgets-screen");
 // The sheet's scrolling body: its title row and the form (or the confirm step).
 const sheet = (page: Page, title: string) =>
@@ -56,7 +61,7 @@ const row = (scope: ReturnType<Page["getByTestId"]>, name: string) => scope.getB
 const barColour = (bar: ReturnType<Page["getByRole"]>) => bar.evaluate((el) => getComputedStyle(el.firstElementChild as Element).backgroundColor);
 const RED = "rgb(194, 65, 45)"; // mobile warning #c2412d: over budget only
 const AMBER = "rgb(168, 106, 0)"; // mobile cautionFill #a86a00: near limit
-const inr = (minor: number) => formatMoney(minor, { currency: "INR" });
+const inrWhole = (minor: number) => formatMoneyWhole(minor, { currency: "INR" });
 
 async function expectedFigures(demo: Demo) {
   const [worth, goals] = await Promise.all([loadNetWorthData(demo.client), loadGoalsData(demo.client)]);
@@ -64,7 +69,7 @@ async function expectedFigures(demo: Demo) {
   return { worth: netWorth(worth.data), budgets: buildGoalsView(goals.data) };
 }
 
-test("Plan: net worth and budgets, the Budgets screen and the budget sheet", async ({ page }) => {
+test("Goals tab and Net worth: net worth, budgets, the Budgets screen and the budget sheet", async ({ page }) => {
   if (process.env.CI) expect(process.env.MOBILE_E2E_BACKEND, "CI must run these tests against the local Supabase").toBeTruthy();
   const errors = collectErrors(page);
   const { email, password } = await createConfirmedUser("plan");
@@ -76,12 +81,23 @@ test("Plan: net worth and budgets, the Budgets screen and the budget sheet", asy
   expect(expected.budgets.total).toMatchObject({ spentMinor: 9_200_00, budgetMinor: 13_000_00, leftMinor: 3_800_00, level: "ok" });
 
   await signIn(page, email, password);
-  await tab(page, "Plan").click();
 
-  // 1. Plan: Net worth as the shared netWorth says; Budgets: total left, levels in words.
-  await expect(plan(page).getByText(inr(expected.worth.totalMinor!), { exact: true }).first()).toBeVisible();
-  await expect(plan(page).getByText(/^Assets ₹32,800 · Liabilities ₹0$/)).toBeVisible();
-  await expect(plan(page).getByText("Total available", { exact: true })).toBeVisible();
+  // 1. Net worth (avatar menu) as the shared netWorth says: the headline in whole rupees.
+  await openFromMenu(page, /^Net worth/);
+  await expect(netWorthScreen(page).getByText(inrWhole(expected.worth.totalMinor!), { exact: true }).first()).toBeVisible();
+  await expect(netWorthScreen(page).getByText(/^Assets ₹32,800 · Liabilities ₹0$/)).toBeVisible();
+  await expect(netWorthScreen(page).getByText("Total available", { exact: true })).toBeVisible();
+  await expect(netWorthScreen(page).getByText("What you own minus what you owe, today.", { exact: true })).toBeVisible();
+  await page.goBack();
+
+  // The Goals tab: only Planned expenses (goals) and Monthly budgets, as the web Goals page.
+  await tab(page, "Goals").click();
+  await expect(plan(page).getByRole("heading", { name: "Planned expenses", exact: true })).toBeVisible();
+  await expect(plan(page).getByRole("heading", { name: "Monthly budgets", exact: true })).toBeVisible();
+  for (const gone of ["Net worth", "Loans & dues", "Bills that repeat", "Investments"]) {
+    await expect(plan(page).getByRole("heading", { name: gone, exact: true })).toHaveCount(0);
+  }
+  // Budgets: total left, levels in words.
   await expect(plan(page).getByText(`This month · ${monthLabel(demo.today)}`, { exact: true })).toBeVisible();
   await expect(plan(page).getByText("₹3,800", { exact: true })).toBeVisible();
   await expect(plan(page).getByText("1 over budget · 1 near limit", { exact: true })).toBeVisible();
@@ -92,17 +108,16 @@ test("Plan: net worth and budgets, the Budgets screen and the budget sheet", asy
   // Red only when over budget; near limit is amber (owner, 13c PR 3). The words say it too.
   expect(await barColour(plan(page).getByRole("progressbar", { name: "Shopping: 120% used, over budget" }))).toBe(RED);
   expect(await barColour(plan(page).getByRole("progressbar", { name: "Food & dining: 85% used, near limit" }))).toBe(AMBER);
-  // Plan's header: the title with the bell and Settings, and no add button (the tab bar's + only).
-  await expect(plan(page).getByRole("heading", { name: "Plan", exact: true })).toBeVisible();
+  // The header: the title with the bell and Settings, and no add button (the tab bar's + only).
+  await expect(plan(page).getByRole("heading", { name: "Goals", exact: true })).toBeVisible();
   await expect(plan(page).getByRole("button", { name: "Notifications", exact: true })).toBeVisible();
   await expect(plan(page).getByRole("button", { name: "Settings", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Add transaction" })).toHaveCount(0);
-  await expect(plan(page).getByText("What you own minus what you owe, today.", { exact: true })).toBeVisible();
   // Over first, then near limit, then the most used.
   // Budget bars only (goal rings are progress bars too, "…: 20% saved").
   const names = await plan(page).getByRole("progressbar", { name: / used/ }).evaluateAll((bars) => bars.map((b) => b.getAttribute("aria-label")?.split(":")[0]));
   expect(names).toEqual(["All budgets", "Shopping", "Food & dining", "Travel"]);
-  await shot(page, "13c-plan-01-top");
+  await shot(page, "13e-goals-tab");
 
   // 2. Budgets screen: every budget, the even-spend mark, the levels.
   await plan(page).getByRole("button", { name: "See all budgets" }).click();
@@ -167,30 +182,30 @@ test("Plan: net worth and budgets, the Budgets screen and the budget sheet", asy
   const after = await expectedFigures(demo);
   expect(after.budgets.budgets.some((b) => b.category.name === "Shopping")).toBe(true);
 
-  // Back on Plan: the figures follow the change (Food & dining no longer near limit).
+  // Back on the Goals tab: the figures follow the change (Food & dining no longer near limit).
   await page.goBack();
   await expect(plan(page).getByText("1 over budget", { exact: true })).toBeVisible();
 
   expect(errors).toEqual([]);
 });
 
-test("Plan: a section that can't load says so and the others still show", async ({ page }) => {
+test("Goals tab: a section that can't load says so and the other still shows", async ({ page }) => {
   if (process.env.CI) expect(process.env.MOBILE_E2E_BACKEND, "CI must run these tests against the local Supabase").toBeTruthy();
   const { email, password } = await createConfirmedUser("plan-offline");
   const demo = await demoClient(email, password);
   await seedPlan(demo);
   await signIn(page, email, password);
-  // Budgets read dashboard_breakdown; failing it leaves Net worth to show.
+  // Budgets read dashboard_breakdown; failing it leaves the goals to show.
   await page.route(SUPABASE, (route) => (route.request().url().includes("/rpc/dashboard_breakdown") ? route.abort() : route.fallback()));
-  await tab(page, "Plan").click();
-  await expect(plan(page).getByText(/^Assets ₹32,800/)).toBeVisible();
+  await tab(page, "Goals").click();
+  await expect(plan(page).getByRole("heading", { name: "Planned expenses", exact: true })).toBeVisible();
   await expect(plan(page).getByText("We couldn't load your budgets. Please try again.", { exact: true })).toBeVisible();
   await page.unroute(SUPABASE);
   await plan(page).getByRole("button", { name: "Retry: your budgets" }).click();
   await expect(plan(page).getByText("1 over budget · 1 near limit", { exact: true })).toBeVisible();
 });
 
-test("Plan: goals and bills that repeat, the Goals screen, goal sheets and Recurring's Ended hint", async ({ page }) => {
+test("Goals tab: goals, the Goals screen, goal sheets, and bills that repeat on Recurring", async ({ page }) => {
   if (process.env.CI) expect(process.env.MOBILE_E2E_BACKEND, "CI must run these tests against the local Supabase").toBeTruthy();
   const errors = collectErrors(page);
   const { email, password } = await createConfirmedUser("plan-goals");
@@ -210,22 +225,14 @@ test("Plan: goals and bills that repeat, the Goals screen, goal sheets and Recur
   expect(goal("New bike").goal.targetMinor).toBe(130_000_00);
 
   await signIn(page, email, password);
-  await tab(page, "Plan").click();
+  await tab(page, "Goals").click();
 
-  // 1. Plan → Goals: the pace in words; Bills that repeat: due chips first, then coming up.
+  // 1. Goals tab → Planned expenses: the pace in words.
   await expect(plan(page).getByText("1 behind · 1 on track", { exact: true })).toBeVisible();
   await expect(row(plan(page), "New bike").getByText("Behind", { exact: true })).toBeVisible();
   await expect(row(plan(page), "Goa trip").getByText("On track", { exact: true })).toBeVisible();
   // Mint with the success green, as the web's positive badge (13c PR 4b).
   await expect(row(plan(page), "Goa trip").getByText("On track", { exact: true })).toHaveCSS("color", "rgb(26, 107, 75)");
-  await expect(plan(page).getByText("2 to confirm", { exact: true })).toBeVisible();
-  await expect(plan(page).getByText(`Overdue · ${formatDayMonth(addDays(demo.today, -3))}`, { exact: true })).toBeVisible();
-  await expect(plan(page).getByText("Overdue", { exact: true })).toBeVisible();
-  await expect(plan(page).getByRole("button", { name: "Confirm Internet", exact: true })).toBeVisible();
-  await expect(plan(page).getByRole("button", { name: "Skip Newspaper, Today", exact: true })).toBeVisible();
-  await expect(plan(page).getByRole("button", { name: /^Electricity, -₹2,400, / })).toBeVisible();
-  await plan(page).getByRole("heading", { name: "Goals", exact: true }).evaluate((el) => el.scrollIntoView({ block: "start" }));
-  await shot(page, "13c-plan-04-goals-bills");
 
   // 2. Goals screen: rings, saved of target, On track / Behind and how far behind.
   await plan(page).getByRole("button", { name: "See all goals" }).click();
@@ -280,23 +287,12 @@ test("Plan: goals and bills that repeat, the Goals screen, goal sheets and Recur
   if (!after.ok) throw new Error("Shared goals loader failed for the demo user");
   expect(after.data.goals.map((g) => g.name).sort()).toEqual(["Emergency fund", "Goa trip", "New bike", "Old laptop"]);
 
-  // 6. Bills that repeat: Confirm through Add, Skip through its sheet.
+  // 6. Bills that repeat (no longer on this tab): Recurring from the avatar menu lists the two due
+  // to confirm or skip; an Ended item's Edit says how to restart it.
   await page.goBack();
-  await plan(page).getByRole("button", { name: "Confirm Internet", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Add expense", exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Save ₹1,000 expense", exact: true }).click();
-  await expect(page.getByText("Expense saved.", { exact: true })).toBeVisible();
-  await expect(plan(page).getByRole("button", { name: "Confirm Internet", exact: true })).toHaveCount(0);
-  await plan(page).getByRole("button", { name: "Skip Newspaper, Today", exact: true }).click();
-  await expect(page.getByRole("heading", { name: `Skip ${fullDate(demo.today)}?`, exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Skip", exact: true }).click();
-  await expect(page.getByText("Skipped. Nothing was saved for this date.", { exact: true })).toBeVisible();
-  await expect(plan(page).getByRole("button", { name: /^Skip Newspaper/ })).toHaveCount(0);
-
-  // 7. See all → Recurring; an Ended item's Edit says how to restart it.
-  // The toast clears first, so the screenshot shows the whole sheet.
-  await expect(page.getByText("Skipped. Nothing was saved for this date.", { exact: true })).toBeHidden({ timeout: 10_000 });
-  await plan(page).getByRole("button", { name: "See all bills that repeat" }).click();
+  await openFromMenu(page, /^Recurring/);
+  await expect(page.getByRole("button", { name: /^Internet, / }).first()).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Newspaper, / }).first()).toBeVisible();
   await page.getByRole("button", { name: /^Gym membership, / }).click();
   await expect(page.getByRole("heading", { name: "Edit recurring", exact: true })).toBeVisible();
   await expect(

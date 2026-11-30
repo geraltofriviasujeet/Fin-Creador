@@ -4,10 +4,10 @@ import { formatMoney } from "@fin-creador/domain";
 import { type Demo, demoClient, seedLoans } from "./demo-data";
 import { createConfirmedUser } from "./demo-user";
 
-// Loans & dues on the phone (13c PR 4a) on Expo web at 390px against CI's throwaway local
+// Loans & liabilities on the phone (13c PR 4a; the web's five sections from 13e PR 3) on Expo web at 390px against CI's throwaway local
 // Supabase, with a fresh demo user (seedLoans: a car loan due today and a laptop loan, HDFC Bank
 // ₹50,000 and Cash ₹500). Figures are checked against the shared loader read as the same user.
-// Plan's Loans & dues card, the list, the Pay sheet (before → after, the shortfall with Pay
+// The sections and Due soon, the list, the Pay sheet (before → after, the shortfall with Pay
 // anyway, paying), the loan screen (Will pay later, edit and void a payment, edit with review),
 // then add, archive and delete a loan. Screenshots (list and Pay sheet) go to e2e-screenshots.
 
@@ -40,9 +40,13 @@ async function shot(page: Page, name: string) {
   await page.screenshot({ path: `${SHOTS}/${name}.png` });
 }
 
-const tab = (page: Page, name: string) => page.getByRole("tablist", { name: "Main" }).getByRole("tab", { name, exact: true });
+// Loans & liabilities and Investments open from Home's avatar menu (13e PR 3; they were under Plan).
+async function openFromMenu(page: Page, row: RegExp) {
+  await page.getByRole("tablist", { name: "Main" }).getByRole("tab", { name: "Home", exact: true }).click();
+  await page.getByRole("button", { name: "Profile menu" }).click();
+  await page.getByRole("button", { name: row }).click();
+}
 // Expo web keeps other screens mounted under the current one: scope to the visible screen.
-const plan = (page: Page) => page.getByTestId("plan-screen");
 const loans = (page: Page) => page.getByTestId("loans-screen");
 const loanScreen = (page: Page) => page.getByTestId("loan-screen");
 const inr = (minor: number) => formatMoney(minor, { currency: "INR" });
@@ -54,7 +58,7 @@ async function view(demo: Demo): Promise<LoansView> {
 }
 const loanNamed = (v: LoansView, name: string) => [...v.loans, ...v.archived].find((l) => l.name === name)!;
 
-test("Loans & dues: the list, the Pay sheet, the loan screen and the loan sheets", async ({ page }) => {
+test("Loans & liabilities: the sections, the list, the Pay sheet, the loan screen and the loan sheets", async ({ page }) => {
   if (process.env.CI) expect(process.env.MOBILE_E2E_BACKEND, "CI must run these tests against the local Supabase").toBeTruthy();
   const errors = collectErrors(page);
   const { email, password } = await createConfirmedUser("loans");
@@ -69,26 +73,27 @@ test("Loans & dues: the list, the Pay sheet, the loan screen and the loan sheets
   const principal = next.split!.principalMinor;
 
   await signIn(page, email, password);
-  await tab(page, "Plan").click();
+  await openFromMenu(page, /^Loans & liabilities/);
+  await expect(loans(page)).toBeVisible();
 
-  // 1. Plan → Loans & dues: what loans owe and the next due.
-  const section = plan(page).getByTestId("plan-loans");
-  await expect(section.getByText(inr(before.totalOutstandingMinor), { exact: true })).toBeVisible();
-  await expect(section.getByText("2 loans", { exact: true })).toBeVisible();
-  await expect(section.getByText(`${next.label} · ${fullDate(demo.today)}`, { exact: true })).toBeVisible();
+  // 1. The web's five sections in its order (13e PR 3); Due soon lists the car loan's EMI with Pay.
+  const headings = await loans(page).getByRole("heading").allInnerTexts();
+  const order = ["Due soon", "Long-term liabilities", "Short-term & operational liabilities", "Statutory & legal liabilities", "Money lent · Owed to you"];
+  expect(headings.filter((h) => order.includes(h))).toEqual(order);
+  const dueSoon = loans(page).getByTestId("due-soon");
+  await expect(dueSoon.getByText(`${next.label} · due ${fullDate(demo.today)}`, { exact: true })).toBeVisible();
+  await expect(dueSoon.getByRole("button", { name: `Pay ${next.label} of Car loan`, exact: true })).toBeVisible();
+  await expect(loans(page).getByTestId("long-term").getByText(`Outstanding ${inr(before.longTermOutstandingMinor)} · Loans are not in Total available`, { exact: true })).toBeVisible();
 
   // 2. The list: owed, the next EMI with Pay, the status in words and the EMIs paid bar.
-  await plan(page).getByRole("button", { name: "See all loans and dues" }).click();
-  await expect(loans(page)).toBeVisible();
   await expect(loans(page).getByText(inr(4_50_000_00), { exact: true })).toBeVisible();
   await expect(loans(page).getByText(inr(30_000_00), { exact: true })).toBeVisible();
   await expect(loans(page).getByText("Due", { exact: true })).toBeVisible();
   await expect(loans(page).getByRole("progressbar", { name: /^Car loan: 0 of \d+ EMIs paid$/ })).toBeVisible();
-  await expect(loans(page).getByText("Loans are not in Total available", { exact: true })).toBeVisible();
-  await shot(page, "13c-loans-01-list");
+  await shot(page, "13e-loans-liabilities");
 
   // 3. Pay sheet: the split from the schedule, the account and the loan before → after.
-  await loans(page).getByRole("button", { name: `Pay ${next.label} of Car loan` }).click();
+  await loans(page).getByTestId("long-term").getByRole("button", { name: `Pay ${next.label} of Car loan` }).click();
   await expect(page.getByRole("heading", { name: `${next.label}, due ${fullDate(demo.today)}`, exact: true })).toBeVisible();
   await expect(page.getByTestId("pay-total")).toHaveText(inr(total));
   await expect(page.getByLabel(/^Paid from: HDFC Bank, /)).toBeVisible();

@@ -317,6 +317,17 @@ test("avatar menu: Accounts, Recurring and Settings open, coming soon items say 
   await expect(page.getByRole("heading", { name: "Recurring", exact: true })).toHaveCount(1);
   await page.goBack();
 
+  // Loans & liabilities and Net worth (13e PR 3; they were under Plan).
+  await menu();
+  await page.getByRole("button", { name: /^Loans & liabilities/ }).click();
+  await expect(page.getByTestId("loans-screen")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Loans & liabilities", exact: true })).toHaveCount(1);
+  await page.goBack();
+  await menu();
+  await page.getByRole("button", { name: /^Net worth/ }).click();
+  await expect(page.getByTestId("net-worth-screen").getByText("What you own minus what you owe, today.", { exact: true })).toBeVisible();
+  await page.goBack();
+
   await menu();
   await page.getByRole("button", { name: /^Investments/ }).click();
   await expect(page.getByTestId("investments-screen")).toBeVisible();

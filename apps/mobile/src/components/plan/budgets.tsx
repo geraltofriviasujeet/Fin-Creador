@@ -109,7 +109,7 @@ export function PlanBudgetsSection({ state, retry }: { state: LoadedState<GoalsV
   return (
     <View style={styles.section}>
       <SectionHeader
-        title="Budgets"
+        title="Monthly budgets"
         action={ready ? { label: "See all", onPress: () => router.push("/budgets"), accessibilityLabel: "See all budgets" } : undefined}
       />
       {state.status === "loading" ? (
