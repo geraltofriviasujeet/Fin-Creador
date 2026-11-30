@@ -77,9 +77,11 @@ test("Loans & liabilities: the sections, the list, the Pay sheet, the loan scree
   await expect(loans(page)).toBeVisible();
 
   // 1. The web's five sections in its order (13e PR 3); Due soon lists the car loan's EMI with Pay.
-  const headings = await loans(page).getByRole("heading").allInnerTexts();
   const order = ["Due soon", "Long-term liabilities", "Short-term & operational liabilities", "Statutory & legal liabilities", "Money lent · Owed to you"];
-  expect(headings.filter((h) => order.includes(h))).toEqual(order);
+  // allInnerTexts doesn't wait: poll until the loaded sections are listed.
+  await expect
+    .poll(async () => (await loans(page).getByRole("heading").allInnerTexts()).filter((h) => order.includes(h)))
+    .toEqual(order);
   const dueSoon = loans(page).getByTestId("due-soon");
   await expect(dueSoon.getByText(`${next.label} · due ${fullDate(demo.today)}`, { exact: true })).toBeVisible();
   await expect(dueSoon.getByRole("button", { name: `Pay ${next.label} of Car loan`, exact: true })).toBeVisible();
