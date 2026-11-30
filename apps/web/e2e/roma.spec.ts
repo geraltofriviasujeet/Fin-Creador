@@ -54,10 +54,11 @@ test("turn Roma on, ask what I spent this month, find entries, allow description
   await box.press("Enter")
 
   const answers = page.getByRole("list", { name: "Roma's answers" })
-  await expect(answers.getByText(/^You spent ₹1,634\.50 from 1 [A-Z][a-z]{2}(?: to \d{1,2} [A-Z][a-z]{2})? \d{4}, across 2 expenses\./)).toBeVisible()
+  await expect(answers.getByText(/^You spent ₹1,635 from 1 [A-Z][a-z]{2}(?: to \d{1,2} [A-Z][a-z]{2})? \d{4}, across 2 expenses\./)).toBeVisible()
   await expect(answers.getByText(/^From your records · 1 [A-Z][a-z]{2}(?: to \d{1,2} [A-Z][a-z]{2})? \d{4}$/)).toBeVisible()
   await expect(answers.getByText("From your records", { exact: true })).toBeVisible()
   await expect(answers.getByText("From the knowledge base", { exact: true })).toHaveCount(0)
+  // The prose is in whole rupees; the table keeps the exact figure (13e PR 2).
   // The figures are a table, with where they came from and the period under it.
   await expect(answers.getByRole("cell").first()).toHaveText("₹1,634.50")
   await expect(answers.getByRole("columnheader", { name: "Figure" })).toBeVisible()
