@@ -18,7 +18,7 @@ const money = (minor: number) => formatMoneyWhole(minor, { currency: "INR" })
 
 const card = (page: Page, title: string) => page.locator("[data-slot=card]").filter({ has: page.getByRole("heading", { name: title, exact: true }) })
 const safe = (page: Page) => card(page, "Safe to spend today")
-/** The hero's shared figures from packages/api (Savings rate, web only, comes after them). */
+/** The hero's shared figures from packages/api, with "at start of today" under the first once something is spent (Savings rate, web only, comes after them). */
 const heroFigures = (page: Page) =>
   safe(page).locator("dl > div").filter({ hasNot: page.getByText("Savings rate", { exact: true }) }).getByRole("definition")
 const comingUp = (page: Page) => card(page, "Coming up")
@@ -60,8 +60,8 @@ test("normal month: the same Safe to spend as the phone, ₹4,875 a day and ₹3
   await expect(safe(page).getByText("₹3,675 left today", { exact: true })).toBeVisible()
   await expect(safe(page).getByRole("progressbar", { name: "₹1,200 spent today of ₹4,875" })).toBeVisible()
   // The shared breakdown from packages/api, then this month's Savings rate (Money left is the first card below).
-  await expect(heroFigures(page)).toHaveText(hero.figures.map((f) => money(f.minor)))
-  await expect(heroFigures(page)).toHaveText(["₹42,000", "₹3,000", "₹5,000"])
+  await expect(heroFigures(page)).toHaveText(hero.figures.flatMap((f) => (f.caption ? [money(f.minor), f.caption] : [money(f.minor)])))
+  await expect(heroFigures(page)).toHaveText(["₹42,000", "at start of today", "₹3,000", "₹5,000"])
   await expect(safe(page).getByRole("term")).toHaveText(["Money left with you", "Bills", "Goals", "Savings rate"])
   await expect(safe(page).getByTestId("amount-total-available")).toHaveCount(0)
 
@@ -88,7 +88,7 @@ test("overdue bill: counted as due now and labelled Overdue, ₹4,750 a day as o
   await expect(headline(page, "₹4,750")).toBeVisible()
   await expect(safe(page).getByText(hero.suffix, { exact: true })).toBeVisible()
   await expect(safe(page).getByText("₹3,550 left today", { exact: true })).toBeVisible()
-  await expect(heroFigures(page)).toHaveText(["₹42,000", "₹4,000", "₹5,000"])
+  await expect(heroFigures(page)).toHaveText(["₹42,000", "at start of today", "₹4,000", "₹5,000"])
 
   // Overdue first, with its label, then the bills still to come.
   const bills = comingUp(page).getByRole("list", { name: "Bills coming up" }).getByRole("listitem")
@@ -111,7 +111,7 @@ test("paise: the EMI row and Bills round the same way, so the rows add up", asyn
   expect(hero.amountMinor).toBe(3_447_00)
 
   await expect(headline(page, "₹3,447")).toBeVisible()
-  await expect(heroFigures(page)).toHaveText(["₹42,000", "₹14,424", "₹5,000"])
+  await expect(heroFigures(page)).toHaveText(["₹42,000", "at start of today", "₹14,424", "₹5,000"])
   const bills = comingUp(page).getByRole("list", { name: "Bills coming up" }).getByRole("listitem")
   await expect(bills).toHaveCount(3)
   await expect(bills.filter({ hasText: "Education EMI" })).toContainText("₹11,424")
@@ -140,7 +140,7 @@ test("short: ₹0 a day, the shortfall before payday and the account named", asy
   await expect(shortLine).toHaveText(`Warning: ${hero.lines[0]}`)
   await expect(shortLine).toHaveCSS("color", "rgb(255, 168, 148)")
   await expect(safe(page).getByRole("progressbar")).toHaveCount(0)
-  await expect(heroFigures(page)).toHaveText(hero.figures.map((f) => money(f.minor)))
+  await expect(heroFigures(page)).toHaveText(hero.figures.flatMap((f) => (f.caption ? [money(f.minor), f.caption] : [money(f.minor)])))
   await expect(heroFigures(page)).toHaveText(["₹9,000", "₹12,000", "₹0"])
   await expect(comingUp(page).getByText(warning!)).toBeVisible()
   await shots(page, "13a-overview-safe-short")
@@ -178,6 +178,6 @@ test("daily spend limit: '₹800 left of your ₹2,000 daily limit' and the spen
   await expect(safe(page).getByRole("progressbar", { name: "₹1,200 spent today of ₹2,000" })).toBeVisible()
   await expect(safe(page).getByText(AFTER_BILLS_LINE, { exact: true })).toHaveCount(0)
   // The figures row stays as it is.
-  await expect(heroFigures(page)).toHaveText(["₹42,000", "₹3,000", "₹5,000"])
+  await expect(heroFigures(page)).toHaveText(["₹42,000", "at start of today", "₹3,000", "₹5,000"])
   await shots(page, "pre13b-overview-spend-limit")
 })
