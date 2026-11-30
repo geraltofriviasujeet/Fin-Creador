@@ -1,6 +1,7 @@
 import { Pencil, Undo2, type LucideIcon } from "lucide-react-native";
 import { type ReactNode, useEffect, useState } from "react";
-import { Animated, PanResponder, Platform, Pressable, StyleSheet, Text, View, type ViewStyle } from "react-native";
+import { Animated, PanResponder, Platform, Pressable, StyleSheet, View, type ViewStyle } from "react-native";
+import { Text } from "@/components/app-text";
 import { useReducedMotion } from "@/components/ds";
 import { fontFamily, mobile, spacing } from "@/theme";
 

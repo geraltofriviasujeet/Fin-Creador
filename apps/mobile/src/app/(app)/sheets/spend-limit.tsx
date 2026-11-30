@@ -11,7 +11,8 @@ import {
 import { useRouter } from "expo-router";
 import { RotateCw } from "lucide-react-native";
 import { useEffect, useState } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { StyleSheet, View } from "react-native";
+import { Text } from "@/components/app-text";
 import { Button } from "@/components/button";
 import { FormMessage } from "@/components/form-message";
 import { Sheet } from "@/components/income/sheet";

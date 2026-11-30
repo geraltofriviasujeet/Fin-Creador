@@ -16,7 +16,8 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
 import { RotateCw } from "lucide-react-native";
 import { useEffect, useMemo, useState } from "react";
-import { ActivityIndicator, StyleSheet, Switch, Text, View } from "react-native";
+import { ActivityIndicator, StyleSheet, Switch, View } from "react-native";
+import { Text } from "@/components/app-text";
 import { Button } from "@/components/button";
 import { FormMessage } from "@/components/form-message";
 import { DateField } from "@/components/income/date-field";
@@ -32,7 +33,7 @@ import { romaWebUrl } from "@/lib/roma-data";
 import { type PlanHandOver, planGoalAdded, shownPlan } from "@/lib/roma-plan-handover";
 import { getSupabase } from "@/lib/supabase";
 import { useSave } from "@/lib/use-save";
-import { TOUCH_TARGET, colors, fontFamily, radius, spacing, text } from "@/theme";
+import { colors, fontFamily, fontSize, radius, spacing, text, TOUCH_TARGET } from "@/theme";
 
 // Goal sheets (Sprint 13c PR 3): add a trip, a vehicle or something else; edit; update the saved
 // amount; archive; delete an archived goal permanently. Same questions, wording and checks as the
@@ -414,5 +415,5 @@ const styles = StyleSheet.create({
   pair: { flexDirection: "row", gap: spacing[3] },
   switchRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", minHeight: TOUCH_TARGET },
   preview: { gap: 4, padding: spacing[4], borderRadius: radius.control, backgroundColor: colors.canvas },
-  previewAmount: { fontFamily: fontFamily.heading, fontSize: 24, color: colors.ink, fontVariant: ["tabular-nums"] },
+  previewAmount: { fontFamily: fontFamily.heading, fontSize: fontSize["2xl"], color: colors.ink, fontVariant: ["tabular-nums"] },
 });

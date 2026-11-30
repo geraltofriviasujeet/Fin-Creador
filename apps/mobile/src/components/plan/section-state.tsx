@@ -1,6 +1,7 @@
 import { formatClockTime } from "@fin-creador/domain";
 import { CircleAlert, CloudOff } from "lucide-react-native";
-import { StyleSheet, Text, View } from "react-native";
+import { StyleSheet, View } from "react-native";
+import { Text } from "@/components/app-text";
 import { Button, Card } from "@/components/ds";
 import type { LoadedState } from "@/lib/use-loaded";
 import { dsText, mobile, spacing } from "@/theme";

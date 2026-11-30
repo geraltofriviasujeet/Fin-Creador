@@ -12,7 +12,8 @@ import {
 import { useRouter } from "expo-router";
 import { BriefcaseBusiness, House, MoreHorizontal, Plus } from "lucide-react-native";
 import { useMemo } from "react";
-import { Alert, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Alert, Pressable, RefreshControl, ScrollView, StyleSheet, View } from "react-native";
+import { Text } from "@/components/app-text";
 import { Badge } from "@/components/badge";
 import { Button } from "@/components/button";
 import { Card, CardDescription, CardTitle } from "@/components/card";

@@ -1,7 +1,8 @@
 import { type LedgerAccount, money } from "@fin-creador/api";
 import { accountBalance } from "@fin-creador/domain";
 import { Banknote, Check, ChevronRight, CreditCard, Landmark, Wallet } from "lucide-react-native";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
+import { Text } from "@/components/app-text";
 import { BottomSheet, IconTile } from "@/components/ds";
 import { cardPosition } from "@/lib/add-entry";
 import { dsText, fontFamily, mobile, spacing } from "@/theme";

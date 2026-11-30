@@ -1,6 +1,7 @@
 import type { ReactElement, ReactNode } from "react";
-import { KeyboardAvoidingView, Platform, type RefreshControlProps, ScrollView, StyleSheet, View } from "react-native";
+import { type RefreshControlProps, ScrollView, StyleSheet, View } from "react-native";
 import { type Edge, SafeAreaView } from "react-native-safe-area-context";
+import { KeyboardAvoider } from "@/components/keyboard-avoider";
 import { TAB_SCREEN_BOTTOM_PADDING } from "@/components/ds";
 import { colors, spacing } from "@/theme";
 
@@ -20,7 +21,7 @@ type Props = {
 export function Screen({ children, edges = [], centered, refreshControl, aboveTabBar }: Props) {
   return (
     <SafeAreaView edges={edges} style={styles.safe}>
-      <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+      <KeyboardAvoider style={styles.flex}>
         <ScrollView
           contentContainerStyle={[styles.content, centered && styles.centered, aboveTabBar && styles.aboveTabBar]}
           keyboardShouldPersistTaps="handled"
@@ -29,7 +30,7 @@ export function Screen({ children, edges = [], centered, refreshControl, aboveTa
         >
           <View style={styles.inner}>{children}</View>
         </ScrollView>
-      </KeyboardAvoidingView>
+      </KeyboardAvoider>
     </SafeAreaView>
   );
 }

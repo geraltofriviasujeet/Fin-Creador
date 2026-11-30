@@ -1,6 +1,8 @@
 import { Check, ChevronDown, CircleAlert, Search, X } from "lucide-react-native";
 import { useMemo, useState } from "react";
-import { FlatList, Modal, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { FlatList, Modal, Pressable, StyleSheet, View } from "react-native";
+import { Text, TextInput } from "@/components/app-text";
+import { KeyboardAvoider } from "@/components/keyboard-avoider";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "@/components/button";
 import { colors, fontFamily, fontSize, radius, spacing, text } from "@/theme";
@@ -89,33 +91,36 @@ export function SelectField({ label, value, options, onChange, hint, error, sear
               style={styles.searchInput}
             />
           </View>
-          <FlatList
-            data={filtered}
-            keyExtractor={(o) => o.value}
-            keyboardShouldPersistTaps="handled"
-            initialNumToRender={20}
-            getItemLayout={(_, index) => ({ length: ROW_HEIGHT, offset: ROW_HEIGHT * index, index })}
-            ListEmptyComponent={<Text style={[text.bodySmall, styles.empty]}>No matches for “{query.trim()}”.</Text>}
-            renderItem={({ item }) => {
-              const isSelected = item.value === value;
-              return (
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityState={{ selected: isSelected }}
-                  onPress={() => {
-                    onChange(item.value);
-                    close();
-                  }}
-                  style={({ pressed }) => [styles.row, pressed && styles.pressed]}
-                >
-                  <Text style={[styles.rowText, isSelected && styles.rowSelected]} numberOfLines={1}>
-                    {item.label}
-                  </Text>
-                  {isSelected ? <Check size={18} color={colors.ink} /> : null}
-                </Pressable>
-              );
-            }}
-          />
+          {/* The list's last rows stay reachable above the keyboard. */}
+          <KeyboardAvoider style={styles.flex}>
+            <FlatList
+              data={filtered}
+              keyExtractor={(o) => o.value}
+              keyboardShouldPersistTaps="handled"
+              initialNumToRender={20}
+              getItemLayout={(_, index) => ({ length: ROW_HEIGHT, offset: ROW_HEIGHT * index, index })}
+              ListEmptyComponent={<Text style={[text.bodySmall, styles.empty]}>No matches for “{query.trim()}”.</Text>}
+              renderItem={({ item }) => {
+                const isSelected = item.value === value;
+                return (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: isSelected }}
+                    onPress={() => {
+                      onChange(item.value);
+                      close();
+                    }}
+                    style={({ pressed }) => [styles.row, pressed && styles.pressed]}
+                  >
+                    <Text style={[styles.rowText, isSelected && styles.rowSelected]} numberOfLines={1}>
+                      {item.label}
+                    </Text>
+                    {isSelected ? <Check size={18} color={colors.ink} /> : null}
+                  </Pressable>
+                );
+              }}
+            />
+          </KeyboardAvoider>
         </SafeAreaView>
       </Modal>
     </View>

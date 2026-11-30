@@ -1,7 +1,8 @@
 import { currencySymbol } from "@fin-creador/domain";
 import { CircleAlert } from "lucide-react-native";
 import { useState } from "react";
-import { Platform, StyleSheet, Text, TextInput, View } from "react-native";
+import { Platform, StyleSheet, View } from "react-native";
+import { Text, TextInput } from "@/components/app-text";
 import { cleanAmountTyping, groupTypedAmount } from "@/components/ds/logic";
 import { colors, fontFamily, fontSize, radius, spacing, text } from "@/theme";
 

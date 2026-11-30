@@ -1,7 +1,8 @@
 import { planHeading } from "@fin-creador/api";
 import { useRouter } from "expo-router";
 import { useState } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { StyleSheet, View } from "react-native";
+import { Text } from "@/components/app-text";
 import { Button } from "@/components/ds";
 import { FormMessage } from "@/components/form-message";
 import { Sheet } from "@/components/income/sheet";

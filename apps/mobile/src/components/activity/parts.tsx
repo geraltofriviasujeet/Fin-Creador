@@ -2,7 +2,8 @@ import { type LedgerItem, type Lookup, type TransactionTotals, accountChipText, 
 import { type IsoDate, formatMoney } from "@fin-creador/domain";
 import { ArrowLeftRight, ScanLine, Search, X } from "lucide-react-native";
 import { useState } from "react";
-import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
+import { Text, TextInput } from "@/components/app-text";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AmountText, Card, IconTile, Tag } from "@/components/ds";
 import { SWIPE_ACCESSIBILITY_ACTIONS, SwipeRow } from "@/components/activity/swipe-row";

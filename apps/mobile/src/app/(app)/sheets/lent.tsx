@@ -19,7 +19,8 @@ import { LENDING_NOTE_MAX, LENDING_PERSON_MAX, type PayingAccount, lendShortfall
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { RotateCw } from "lucide-react-native";
 import { useEffect, useState } from "react";
-import { ActivityIndicator, StyleSheet, Switch, Text, View } from "react-native";
+import { ActivityIndicator, StyleSheet, Switch, View } from "react-native";
+import { Text } from "@/components/app-text";
 import { Button } from "@/components/button";
 import { BalanceCard } from "@/components/ds";
 import { FormMessage } from "@/components/form-message";

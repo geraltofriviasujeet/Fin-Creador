@@ -50,9 +50,13 @@ const period = (page: Page, title: Title, name: string) => sheet(page, title).ge
 async function expectHomeMatchesShared(page: Page, demo: Demo) {
   const hero = heroText(await expectedHome(demo));
   await expect(page.getByLabel(hero.label)).toBeVisible();
-  await expect(page.getByText(hero.suffix, { exact: true })).toBeVisible();
+  await expect(page.getByText(hero.cardSuffix, { exact: true })).toBeVisible();
   return hero;
 }
+
+/** The card opens its details sheet: the explanation, the figures, the note and the limit button (13e PR 2). */
+const openDetails = (page: Page) => page.getByTestId("safe-to-spend").click();
+const closeDetails = (page: Page) => page.getByRole("button", { name: "Close Safe to spend today", exact: true }).click();
 
 test("set a weekly limit from Activity, change it from Home, see the note, remove it", async ({ page }) => {
   if (process.env.CI) expect(process.env.MOBILE_E2E_BACKEND, "CI must run these tests against the local Supabase").toBeTruthy();
@@ -63,7 +67,9 @@ test("set a weekly limit from Activity, change it from Home, see the note, remov
   await signIn(page, email, password);
 
   // 1. Activity: no limit yet; set ₹14,000 a week.
+  await openDetails(page);
   await expect(page.getByRole("button", { name: "Set a daily limit", exact: true })).toBeVisible();
+  await closeDetails(page);
   await tab(page, "Activity").click();
   await activity(page).getByRole("button", { name: "Set daily spend limit", exact: true }).click();
   const set = sheet(page, "Set a spend limit");
@@ -83,11 +89,12 @@ test("set a weekly limit from Activity, change it from Home, see the note, remov
   let hero = await expectHomeMatchesShared(page, demo);
   expect(hero.suffix).toBe("left of your ₹2,000 daily limit");
   expect(hero.amountMinor).toBe(800_00);
-  await expect(page.getByText("₹1,200 spent today of ₹2,000", { exact: true })).toBeVisible();
+  await expect(page.getByText("₹1,200 spent today", { exact: true })).toBeVisible();
+  await openDetails(page);
   await expect(page.getByText(AFTER_BILLS_LINE, { exact: true })).toHaveCount(0);
   await expect(page.getByText(LIMIT_NOTE, { exact: true })).toHaveCount(0);
 
-  // 3. Change it from the card's link: the sheet opens with what was set.
+  // 3. Change it from the details' button: the details close and the sheet opens with what was set.
   await page.getByRole("button", { name: "Change limit", exact: true }).click();
   const change = sheet(page, "Change your spend limit");
   await expect(period(page, "Change your spend limit", "1 week")).toHaveAttribute("aria-selected", "true");
@@ -120,6 +127,8 @@ test("set a weekly limit from Activity, change it from Home, see the note, remov
   hero = await expectHomeMatchesShared(page, demo);
   expect(hero.suffix).toBe("left of your ₹50,000 daily limit");
   expect(hero.note).toBe(LIMIT_NOTE);
+  await expect(page.getByText(LIMIT_NOTE, { exact: true })).toHaveCount(0); // in the details, not on the card
+  await openDetails(page);
   await expect(page.getByText(LIMIT_NOTE, { exact: true })).toBeVisible();
 
   // 5. Remove it (with a confirm): Home goes back to Safe to spend after bills.
@@ -136,9 +145,11 @@ test("set a weekly limit from Activity, change it from Home, see the note, remov
   hero = await expectHomeMatchesShared(page, demo);
   expect(hero.suffix).toMatch(/^a day, until \d{1,2} [A-Z][a-z]{2}$/);
   expect(hero.amountMinor).toBe(4_875_00);
+  await openDetails(page);
   await expect(page.getByText(AFTER_BILLS_LINE, { exact: true })).toBeVisible();
   await expect(page.getByText(LIMIT_NOTE, { exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Set a daily limit", exact: true })).toBeVisible();
+  await closeDetails(page);
 
   await tab(page, "Activity").click();
   await expect(activity(page).getByRole("button", { name: "Set daily spend limit", exact: true })).toBeVisible();

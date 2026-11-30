@@ -1,6 +1,7 @@
 import { useRouter } from "expo-router";
 import { useRef, useState } from "react";
-import { StyleSheet, Text, type TextInputInstance, View } from "react-native";
+import { StyleSheet, type TextInputInstance, View } from "react-native";
+import { Text } from "@/components/app-text";
 import { AuthShell, OrDivider } from "@/components/auth-shell";
 import { Button } from "@/components/button";
 import { FormMessage } from "@/components/form-message";

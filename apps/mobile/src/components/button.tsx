@@ -1,5 +1,6 @@
 import type { LucideIcon } from "lucide-react-native";
-import { ActivityIndicator, Pressable, type PressableProps, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Pressable, type PressableProps, StyleSheet, View } from "react-native";
+import { Text } from "@/components/app-text";
 import { TOUCH_TARGET, colors, fontFamily, fontSize, radius, spacing } from "@/theme";
 
 type Variant = "primary" | "secondary" | "ghost" | "brand";

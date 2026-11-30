@@ -259,15 +259,32 @@ export const mobile = {
     lavender: colors.lavender,
     grey: colors.tintGrey,
   },
-  /** Type scale in px: size / weight / line height. Never under MIN_FONT_SIZE. */
+  /**
+   * Type scale in px: size / weight / line height. Never under MIN_FONT_SIZE. About 12%
+   * under the first scale (13e PR 2: too big on a real phone).
+   */
   type: {
-    hero: { size: 44, weight: 800, lineHeight: 52 },
-    screenTitle: { size: 28, weight: 800, lineHeight: 34 },
-    cardTitle: { size: 18, weight: 700, lineHeight: 24 },
-    body: { size: 16, weight: 400, lineHeight: 24 },
-    caption: { size: 13, weight: 400, lineHeight: 18 },
+    hero: { size: 38, weight: 800, lineHeight: 46 },
+    screenTitle: { size: 24, weight: 800, lineHeight: 30 },
+    cardTitle: { size: 16, weight: 700, lineHeight: 22 },
+    body: { size: 14, weight: 400, lineHeight: 21 },
+    caption: { size: 12, weight: 400, lineHeight: 17 },
     min: { size: MIN_FONT_SIZE, weight: 500, lineHeight: 16 },
   },
+  /** The phone's general font sizes (the web's fontSize, about 12% smaller, never under 12). */
+  fontSize: {
+    xs: MIN_FONT_SIZE,
+    sm: 13,
+    base: 14,
+    lg: 16,
+    xl: 18,
+    "2xl": 21,
+    "3xl": 26,
+    "4xl": 32,
+    "5xl": 38,
+  },
+  /** Cap on the system font scale, so large text grows but layouts don't break. */
+  maxFontSizeMultiplier: 1.3,
   radius: {
     card: 22,
     tileSm: 14,

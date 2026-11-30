@@ -2,7 +2,8 @@ import { type ActivityFilters, type LedgerCategory, activityRange, initialActivi
 import { type IsoDate, monthRange } from "@fin-creador/domain";
 import { Check, ChevronLeft, ChevronRight } from "lucide-react-native";
 import { useState } from "react";
-import { Pressable, StyleSheet, Switch, Text, View } from "react-native";
+import { Pressable, StyleSheet, Switch, View } from "react-native";
+import { Text } from "@/components/app-text";
 import { BottomSheet, Button } from "@/components/ds";
 import { DateField } from "@/components/income/date-field";
 import { PICKER_FIRST_YEAR, pickerMonths } from "@/lib/activity-text";

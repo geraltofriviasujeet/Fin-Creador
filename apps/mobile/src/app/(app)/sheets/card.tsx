@@ -16,7 +16,8 @@ import { addMinor, cardDueDate, emisInCycle, latestStatementCycle, minorToInputS
 import { CARD_EMI_NOTE, CARD_ISSUERS, CARD_PRODUCTS, type CardIssuer } from "@fin-creador/schemas";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { StyleSheet, View } from "react-native";
+import { Text } from "@/components/app-text";
 import { Button } from "@/components/button";
 import { FormMessage } from "@/components/form-message";
 import { DateField } from "@/components/income/date-field";
@@ -29,7 +30,7 @@ import { param } from "@/lib/income-format";
 import { type CardAction, findCard, useLoansView } from "@/lib/loans-data";
 import { getSupabase } from "@/lib/supabase";
 import { useSave } from "@/lib/use-save";
-import { colors, fontFamily, radius, spacing, text } from "@/theme";
+import { colors, fontFamily, fontSize, radius, spacing, text } from "@/theme";
 
 // Credit cards on the phone (13c PR 5): add or edit a card, enter or delete a statement, archive
 // and delete. The web's CardForm, StatementForm and confirms (apps/web/components/cards), same
@@ -322,5 +323,5 @@ function StatementForm({ view, item }: { view: LoansView; item: CardItem }) {
 
 const styles = StyleSheet.create({
   total: { flexDirection: "row", alignItems: "baseline", justifyContent: "space-between", padding: spacing[4], borderRadius: radius.control, backgroundColor: colors.canvas },
-  totalAmount: { fontFamily: fontFamily.heading, fontSize: 24, color: colors.ink, fontVariant: ["tabular-nums"] },
+  totalAmount: { fontFamily: fontFamily.heading, fontSize: fontSize["2xl"], color: colors.ink, fontVariant: ["tabular-nums"] },
 });

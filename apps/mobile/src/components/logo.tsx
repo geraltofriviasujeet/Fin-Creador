@@ -1,5 +1,6 @@
 import { logo, logoRingPath } from "@fin-creador/design-tokens";
-import { StyleSheet, Text, View } from "react-native";
+import { StyleSheet, View } from "react-native";
+import { Text } from "@/components/app-text";
 import Svg, { G, Path, Rect } from "react-native-svg";
 import { colors, fontFamily } from "@/theme";
 

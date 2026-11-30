@@ -22,7 +22,7 @@ const safe = (page: Page) => card(page, "Safe to spend today")
 const heroFigures = (page: Page) =>
   safe(page).locator("dl > div").filter({ hasNot: page.getByText("Savings rate", { exact: true }) }).getByRole("definition")
 const comingUp = (page: Page) => card(page, "Coming up")
-/** The big figure: the first match in the card (a figure below it may show the same amount, e.g. For goals ₹0). */
+/** The big figure: the first match in the card (a figure below it may show the same amount, e.g. Goals ₹0). */
 const headline = (page: Page, amount: string) => safe(page).getByText(amount, { exact: true }).first()
 
 /** A confirmed demo user, signed in on the web, with the phone's demo data written through the public API (RLS). */
@@ -62,7 +62,7 @@ test("normal month: the same Safe to spend as the phone, ₹4,875 a day and ₹3
   // The shared breakdown from packages/api, then this month's Savings rate (Money left is the first card below).
   await expect(heroFigures(page)).toHaveText(hero.figures.map((f) => money(f.minor)))
   await expect(heroFigures(page)).toHaveText(["₹42,000", "₹3,000", "₹5,000"])
-  await expect(safe(page).getByRole("term")).toHaveText(["At start of today", "Bills due", "For goals", "Savings rate"])
+  await expect(safe(page).getByRole("term")).toHaveText(["Money left with you", "Bills", "Goals", "Savings rate"])
   await expect(safe(page).getByTestId("amount-total-available")).toHaveCount(0)
 
   // Coming up: both bills, soonest first, with their account; nothing overdue.
@@ -104,7 +104,7 @@ test("overdue bill: counted as due now and labelled Overdue, ₹4,750 a day as o
   await shots(page, "13a-overview-safe-overdue")
 })
 
-test("paise: the EMI row and Bills due round the same way, so the rows add up", async ({ page }) => {
+test("paise: the EMI row and Bills round the same way, so the rows add up", async ({ page }) => {
   const home = await demoUser(page, "paise", seedPaise)
   const hero = heroText(home)
   expect(home.safe.billsMinor).toBe(14_423_40) // exact

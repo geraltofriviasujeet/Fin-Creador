@@ -1,6 +1,7 @@
 import DateTimePicker, { DateTimePickerAndroid } from "@react-native-community/datetimepicker";
 import { Calendar, CircleAlert } from "lucide-react-native";
-import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
+import { Platform, Pressable, StyleSheet, View } from "react-native";
+import { Text } from "@/components/app-text";
 import { isoToLocalDate, localDateToIso, shortDate } from "@/lib/income-format";
 import { colors, fontFamily, fontSize, radius, spacing, text } from "@/theme";
 

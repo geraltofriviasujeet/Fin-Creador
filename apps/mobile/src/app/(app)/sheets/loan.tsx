@@ -18,7 +18,8 @@ import { CARD_EMI_NOTE, LOAN_RATE_KIND_OPTIONS, LOAN_TYPE_OPTIONS, MORATORIUM_IN
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { RotateCw } from "lucide-react-native";
 import { useEffect, useMemo, useState } from "react";
-import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, StyleSheet, View } from "react-native";
+import { Text } from "@/components/app-text";
 import { Button } from "@/components/button";
 import { Chip } from "@/components/ds";
 import { FormMessage } from "@/components/form-message";
@@ -34,7 +35,7 @@ import { findLoan, useLoansView } from "@/lib/loans-data";
 import { bpsToInput } from "@/lib/loans-text";
 import { getSupabase } from "@/lib/supabase";
 import { explainFailure, useSave } from "@/lib/use-save";
-import { colors, fontFamily, radius, spacing, text } from "@/theme";
+import { colors, fontFamily, fontSize, radius, spacing, text } from "@/theme";
 
 // Loan sheets (Sprint 13c PR 4a): add a loan in two steps (type, then lender and details), edit it
 // (the add form pre-filled, checked as on the day the loan was added, saved through revise_loan
@@ -489,5 +490,5 @@ const styles = StyleSheet.create({
   chips: { flexDirection: "row", flexWrap: "wrap", gap: spacing[2] },
   typeRow: { flexDirection: "row", alignItems: "center", gap: spacing[2] },
   preview: { gap: 4, padding: spacing[4], borderRadius: radius.control, backgroundColor: colors.canvas },
-  previewLine: { fontFamily: fontFamily.heading, fontSize: 20, color: colors.ink, fontVariant: ["tabular-nums"] },
+  previewLine: { fontFamily: fontFamily.heading, fontSize: fontSize.xl, color: colors.ink, fontVariant: ["tabular-nums"] },
 });

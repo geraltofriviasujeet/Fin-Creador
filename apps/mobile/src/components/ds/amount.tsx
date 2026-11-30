@@ -1,5 +1,6 @@
 import { Delete } from "lucide-react-native";
-import { Pressable, StyleSheet, Text, type TextStyle, View } from "react-native";
+import { Pressable, StyleSheet, type TextStyle, View } from "react-native";
+import { Text } from "@/components/app-text";
 import { dsText, fontFamily, mobile, spacing } from "@/theme";
 import { KEYPAD_ROWS, type Direction, type KeypadKey, amountInputState, formatAmount, keypadKeyLabel } from "./logic";
 

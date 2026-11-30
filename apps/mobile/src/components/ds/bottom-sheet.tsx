@@ -1,7 +1,9 @@
 import { X } from "lucide-react-native";
 import type { ReactNode } from "react";
-import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Modal, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { Text } from "@/components/app-text";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { KeyboardAvoider } from "@/components/keyboard-avoider";
 import { dsText, mobile, spacing } from "@/theme";
 import { useReducedMotion } from "./motion";
 
@@ -56,11 +58,11 @@ export function BottomSheet({ visible, title, onClose, children, inline }: Botto
       onRequestClose={onClose}
       statusBarTranslucent
     >
-      {/* iOS: a text field in the sheet (Add's note) lifts the panel above the keyboard. */}
-      <KeyboardAvoidingView style={styles.backdropWrap} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+      {/* A text field in the sheet (Add's note) lifts the panel above the keyboard (iOS and Android). */}
+      <KeyboardAvoider style={styles.backdropWrap}>
         <Pressable accessibilityRole="button" accessibilityLabel="Close sheet" style={styles.backdrop} onPress={onClose} />
         {panel}
-      </KeyboardAvoidingView>
+      </KeyboardAvoider>
     </Modal>
   );
 }

@@ -93,12 +93,14 @@ describe("minimum text size", () => {
 
 describe("mobile design system (design-spec §5)", () => {
   it("type scale matches the approved sizes and never goes under 12px", () => {
-    expect(mobile.type.hero).toMatchObject({ size: 44, weight: 800 });
-    expect(mobile.type.screenTitle).toMatchObject({ size: 28, weight: 800 });
-    expect(mobile.type.cardTitle).toMatchObject({ size: 18, weight: 700 });
-    expect(mobile.type.body.size).toBe(16);
-    expect(mobile.type.caption.size).toBe(13);
+    expect(mobile.type.hero).toMatchObject({ size: 38, weight: 800 });
+    expect(mobile.type.screenTitle).toMatchObject({ size: 24, weight: 800 });
+    expect(mobile.type.cardTitle).toMatchObject({ size: 16, weight: 700 });
+    expect(mobile.type.body.size).toBe(14);
+    expect(mobile.type.caption.size).toBe(12);
     for (const step of Object.values(mobile.type)) expect(step.size).toBeGreaterThanOrEqual(MIN_FONT_SIZE);
+    for (const size of Object.values(mobile.fontSize)) expect(size).toBeGreaterThanOrEqual(MIN_FONT_SIZE);
+    expect(mobile.maxFontSizeMultiplier).toBeGreaterThan(1);
   });
 
   it("uses the approved colours, radii and tap target", () => {

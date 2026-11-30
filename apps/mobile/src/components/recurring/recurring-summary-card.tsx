@@ -1,7 +1,8 @@
 import { money } from "@fin-creador/api";
 import { useRouter } from "expo-router";
 import { ChevronRight } from "lucide-react-native";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
+import { Text } from "@/components/app-text";
 import { Card } from "@/components/card";
 import { useRecurringView } from "@/lib/recurring";
 import { colors, fontFamily, fontSize, radius, spacing, text } from "@/theme";

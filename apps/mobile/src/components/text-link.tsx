@@ -1,4 +1,5 @@
-import { Pressable, StyleSheet, Text } from "react-native";
+import { Pressable, StyleSheet } from "react-native";
+import { Text } from "@/components/app-text";
 import { TOUCH_TARGET, colors, fontFamily, fontSize } from "@/theme";
 
 /** Inline text action: ink, underlined (never colour alone), 44pt tall touch area. */

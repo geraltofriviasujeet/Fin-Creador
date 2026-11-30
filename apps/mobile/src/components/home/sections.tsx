@@ -20,9 +20,10 @@ import {
   Wallet,
 } from "lucide-react-native";
 import { useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
+import { Text } from "@/components/app-text";
 import { formatAmount } from "@/components/ds/logic";
-import { AmountText, Card, IconTile, ListRow, ProgressBar, SectionHeader, WarningBanner } from "@/components/ds";
+import { AmountText, BottomSheet, Button, Card, IconTile, ListRow, ProgressBar, SectionHeader, WarningBanner } from "@/components/ds";
 import { ImportUpiSheet } from "@/components/import-upi-sheet";
 import { categoryIcon } from "@/components/transactions/entry-icon";
 import { lentSheet } from "@/lib/loans-data";
@@ -35,75 +36,119 @@ import { dsText, fontFamily, mobile, spacing } from "@/theme";
 
 const addSheet = (type: "expense" | "income" | "transfer"): Href => ({ pathname: "/add", params: { type } });
 
+/**
+ * Safe to spend on Home (13e PR 2: a calmer card after the real-device test). The card keeps
+ * the title, the big figure and its "a day · until" or limit wording, a shortfall or what is
+ * left or over today, and the spent bar. Tapping it opens the details: the explanation, the
+ * three figures, the safety note and "Set a daily limit" / "Change limit".
+ */
 export function HeroCard({ home }: { home: HomeData }) {
   const hero = heroText(home);
+  const [details, setDetails] = useState(false);
   return (
-    <Card tone="forest" style={styles.hero}>
-      <View accessible accessibilityLabel={hero.label} style={styles.heroTop}>
-        <Text style={[dsText.label, styles.onForestMuted]}>{hero.title}</Text>
-        <View style={styles.heroLine}>
-          <AmountText minor={hero.amountMinor} currency={home.currency} size="hero" onDark />
-          {hero.suffix ? <Text style={[dsText.body, styles.onForestMuted]}>{hero.suffix}</Text> : null}
-        </View>
-        {hero.lines.map((line) =>
-          hero.short && line === hero.lines[0] ? (
-            // The shortfall reads as a problem: warning colour and icon (never lime, which reads as good).
-            <View key={line} style={styles.shortLine}>
-              <CircleAlert size={18} color={mobile.colors.warningOnForest} style={styles.shortIcon} />
-              <Text style={[dsText.bodyStrong, styles.warningOnForest, styles.shrink]}>{line}</Text>
+    <>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={hero.label}
+        accessibilityHint="Opens how Safe to spend is worked out"
+        onPress={() => setDetails(true)}
+        style={({ pressed }) => [pressed && styles.pressed]}
+        testID="safe-to-spend"
+      >
+        <Card tone="forest" style={styles.hero}>
+          <View style={styles.heroTop}>
+            <View style={styles.heroTitleRow}>
+              <Text style={[dsText.label, styles.onForestMuted]}>{hero.title}</Text>
+              <ChevronRight size={18} color={mobile.colors.onForestMuted} />
             </View>
-          ) : (
-            <Text key={line} style={[dsText.bodyStrong, styles.onForest]}>
-              {line}
-            </Text>
-          ),
-        )}
-      </View>
-      {hero.spentBar ? (
-        <View style={styles.bar}>
-          <ProgressBar value={hero.spentBar.value} label={hero.spentBar.label} warnAt={null} color={mobile.colors.lime} />
-          <Text style={[dsText.caption, styles.onForestMuted]}>{hero.spentBar.label}</Text>
-        </View>
-      ) : null}
-      {/* The safety note: information only, one quiet line under the bar (same text as web). */}
-      {hero.note ? (
-        <View style={styles.noteLine}>
-          <Info size={14} color={mobile.colors.onForestMuted} style={styles.noteIcon} />
-          <Text style={[dsText.caption, styles.onForestMuted, styles.shrink]}>{hero.note}</Text>
-        </View>
-      ) : null}
-      <SpendLimitLink home={home} />
+            <View style={styles.heroLine}>
+              <AmountText minor={hero.amountMinor} currency={home.currency} size="hero" onDark />
+              <Text style={[dsText.body, styles.onForestMuted]}>{hero.cardSuffix}</Text>
+            </View>
+            {hero.cardLines.map((line, i) =>
+              hero.short && i === 0 ? (
+                // The shortfall reads as a problem: warning colour and icon (never lime, which reads as good).
+                <View key={line} style={styles.shortLine}>
+                  <CircleAlert size={18} color={mobile.colors.warningOnForest} style={styles.shortIcon} />
+                  <Text style={[dsText.bodyStrong, styles.warningOnForest, styles.shrink]}>{line}</Text>
+                </View>
+              ) : (
+                <Text key={line} style={[dsText.bodyStrong, styles.onForest]}>
+                  {line}
+                </Text>
+              ),
+            )}
+          </View>
+          {hero.spentBar ? (
+            <View style={styles.bar}>
+              <ProgressBar value={hero.spentBar.value} label={hero.spentBar.label} warnAt={null} color={mobile.colors.lime} />
+              <Text style={[dsText.caption, styles.onForestMuted]}>{hero.spentBar.text}</Text>
+            </View>
+          ) : null}
+        </Card>
+      </Pressable>
+      <HeroDetails home={home} visible={details} onClose={() => setDetails(false)} />
+    </>
+  );
+}
+
+/** The hero's details sheet: how the figure is worked out, the three figures, the limit button. */
+function HeroDetails({ home, visible, onClose }: { home: HomeData; visible: boolean; onClose: () => void }) {
+  const hero = heroText(home);
+  return (
+    <BottomSheet visible={visible} title={hero.title} onClose={onClose}>
+      {hero.detailLines.map((line) => (
+        <Text key={line} style={dsText.body}>
+          {line}
+        </Text>
+      ))}
       <View style={styles.figures}>
         {hero.figures.map((f) => (
-          <View key={f.label} style={styles.figure} accessible accessibilityLabel={`${f.label}: ${formatAmount(f.minor, { currency: home.currency }).label}`}>
-            <Text style={[dsText.label, styles.onForestMuted]}>{f.label}</Text>
-            <AmountText minor={f.minor} currency={home.currency} size="body" onDark />
+          <View
+            key={f.label}
+            style={styles.figure}
+            accessible
+            accessibilityLabel={`${f.label}: ${formatAmount(f.minor, { currency: home.currency }).label}${f.caption ? `, ${f.caption}` : ""}`}
+          >
+            <Text style={dsText.label}>{f.label}</Text>
+            <AmountText minor={f.minor} currency={home.currency} size="body" />
+            {f.caption ? <Text style={dsText.label}>{f.caption}</Text> : null}
           </View>
         ))}
       </View>
-    </Card>
+      {/* The safety note: information only (same text as web). */}
+      {hero.note ? (
+        <View style={styles.noteLine}>
+          <Info size={14} color={mobile.colors.muted} style={styles.noteIcon} />
+          <Text style={[dsText.caption, styles.shrink]}>{hero.note}</Text>
+        </View>
+      ) : null}
+      <SpendLimitButton home={home} onOpen={onClose} />
+    </BottomSheet>
   );
 }
 
 /**
  * "Set a daily limit" / "Change limit" (pre-13b 2 PR 4), opening the spend limit sheet. A limit
  * in another currency than the profile's isn't in home.limit, so the saved one is checked too.
+ * The details sheet closes first, so the limit sheet never opens over it.
  */
-function SpendLimitLink({ home }: { home: HomeData }) {
+function SpendLimitButton({ home, onOpen }: { home: HomeData; onOpen: () => void }) {
   const router = useRouter();
   const { state } = useTransactions();
   const stored = state.status === "ready" ? state.spendLimit?.limit : null;
   const saved = home.limit !== null || !!stored;
   return (
-    <Pressable
-      accessibilityRole="button"
+    <Button
+      label={saved ? "Change limit" : "Set a daily limit"}
+      variant="secondary"
+      fullWidth
       accessibilityHint="Opens the daily spend limit"
-      onPress={() => router.push("/sheets/spend-limit")}
-      hitSlop={8}
-      style={({ pressed }) => [styles.limitLink, pressed && styles.pressed]}
-    >
-      <Text style={[dsText.bodyStrong, styles.onForest, styles.underline]}>{saved ? "Change limit" : "Set a daily limit"}</Text>
-    </Pressable>
+      onPress={() => {
+        onOpen();
+        router.push("/sheets/spend-limit");
+      }}
+    />
   );
 }
 
@@ -316,6 +361,7 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   hero: { gap: spacing[4] },
   heroTop: { gap: spacing[1] },
+  heroTitleRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: spacing[2] },
   heroLine: { flexDirection: "row", alignItems: "baseline", flexWrap: "wrap", columnGap: spacing[2] },
   onForest: { color: mobile.colors.onForest },
   onForestMuted: { color: mobile.colors.onForestMuted },
@@ -324,10 +370,8 @@ const styles = StyleSheet.create({
   shortIcon: { marginTop: 2 },
   shrink: { flexShrink: 1 },
   bar: { gap: spacing[1] },
-  noteLine: { flexDirection: "row", alignItems: "flex-start", gap: spacing[1], marginTop: -spacing[2] },
+  noteLine: { flexDirection: "row", alignItems: "flex-start", gap: spacing[1] },
   noteIcon: { marginTop: 2 },
-  limitLink: { alignSelf: "flex-start", minHeight: mobile.tapTarget, justifyContent: "center", marginVertical: -spacing[2] },
-  underline: { textDecorationLine: "underline" },
   figures: { flexDirection: "row", gap: spacing[3] },
   figure: { flex: 1, gap: 2 },
   actions: { flexDirection: "row", gap: spacing[2] },

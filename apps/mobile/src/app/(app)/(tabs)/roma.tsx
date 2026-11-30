@@ -5,9 +5,11 @@ import { useFocusEffect, useRouter } from "expo-router";
 import type { RomaConversationSummary } from "@fin-creador/api";
 import { ArrowUp, CloudOff, History, MessageSquarePlus, Sparkles } from "lucide-react-native";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, type ScrollViewInstance, StyleSheet, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, Pressable, ScrollView, type ScrollViewInstance, StyleSheet, View } from "react-native";
+import { Text, TextInput } from "@/components/app-text";
 import { Button, Chip, EmptyState, OfflineBanner, RAISED_ADD_OVERLAP } from "@/components/ds";
 import { FormMessage } from "@/components/form-message";
+import { KeyboardAvoider } from "@/components/keyboard-avoider";
 import { QuestionBubble, RomaAnswer, RomaMark } from "@/components/roma/answer";
 import { RomaHistorySheet } from "@/components/roma/history-sheet";
 import { PlanIntake } from "@/components/roma/plan-intake";
@@ -263,7 +265,7 @@ export default function RomaScreen() {
     const chips = romaFollowUps(turns.map((t) => t.question));
     const canSend = !pending && !offline && question.trim() !== "";
     body = (
-      <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+      <KeyboardAvoider style={styles.flex}>
         <ScrollView
           ref={scroll}
           style={styles.flex}
@@ -376,7 +378,7 @@ export default function RomaScreen() {
             </Pressable>
           </View>
         </View>
-      </KeyboardAvoidingView>
+      </KeyboardAvoider>
     );
   }
 

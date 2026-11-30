@@ -72,10 +72,16 @@ link).
 ### Home
 
 - Greeting and date.
-- Forest hero card: "Safe to spend today ₹X a day, until <next income
-  date>", a spent-today bar and three figures: At start of today, Bills
-  due, For goals. Bills due is the sum of the Coming up rows as shown
-  (each bill rounded up to a whole rupee), so they add up.
+- Forest hero card (13e PR 2): "Safe to spend today", the big figure,
+  "a day · until <next income date>" (or the limit wording), a
+  shortfall or what is left or over today ("left today" only once
+  something is spent or lent), and the spent bar with "₹X spent today".
+  Tapping it opens a details sheet: the explanation, three figures
+  (Money left with you, with "at start of today" under it once
+  something is spent; Bills; Goals), the safety note and "Set a daily
+  limit" / "Change limit". Bills is the sum of the Coming up rows as
+  shown (each bill rounded up to a whole rupee), so they add up. The
+  web Overview shows the same figures on its card.
 - Quick actions: Expense / Income / Import UPI / Transfer.
 - "Coming up" list (date, name, account, amount; "Overdue" for an
   unpaid bill past its date, "Missed" only for income that didn't
@@ -131,14 +137,15 @@ link).
   tints: Peach #FEE5D9, Mint #DFF6DC, Blue #DDECF8, Lavender #E8E6FF,
   Grey #F0F3F1. Values live in `packages/design-tokens` as the `mobile`
   object (Sprint 12c); components in `apps/mobile/src/components/ds`.
-- Type: Manrope for amounts and titles (hero 44/800, screen title
-  28/800, card title 18/700); DM Sans body 16, captions 13, never under
-  12.
+- Type: Manrope for amounts and titles (hero 38/800, screen title
+  24/800, card title 16/700); DM Sans body 14, captions 12, never under
+  12 (13e PR 2: about 12% under the first scale after the real-device
+  test). System font scale is respected, capped at 1.3×.
 - Rules: 44×44 tap targets; Indian digit grouping, whole rupees on
   summaries; money out with a minus, money in with a plus and green,
   never colour alone; one primary action per screen; cards white,
-  radius 22, padding 18, 16 apart, no shadows; plain words (At start of
-  today, Bills due, Safe to spend); no ads. Tab screens pad their
+  radius 22, padding 18, 16 apart, no shadows; plain words (Money left
+  with you, Bills, Safe to spend); no ads. Tab screens pad their
   bottom just clear of the raised ＋ plus 24px (the tab bar sits below
   the screen and pads itself for the safe area).
 - Warnings on the forest hero (the "₹X short before {date}" line) use

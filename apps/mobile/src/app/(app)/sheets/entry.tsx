@@ -18,7 +18,8 @@ import {
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { HandCoins, History, Pencil, RotateCw, Undo2 } from "lucide-react-native";
 import { useEffect, useMemo, useState } from "react";
-import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, StyleSheet, View } from "react-native";
+import { Text } from "@/components/app-text";
 import { Badge } from "@/components/badge";
 import { Button } from "@/components/button";
 import { FormMessage } from "@/components/form-message";

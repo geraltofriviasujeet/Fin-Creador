@@ -13,7 +13,8 @@ import {
   Wallet,
 } from "lucide-react-native";
 import { useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
+import { Text } from "@/components/app-text";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { BottomSheet, ListRow } from "@/components/ds";
 import { useToast } from "@/components/toast";

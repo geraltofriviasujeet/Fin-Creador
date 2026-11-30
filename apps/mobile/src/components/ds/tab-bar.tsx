@@ -1,5 +1,6 @@
 import { House, type LucideIcon, Plus, ReceiptText, Sparkles, Target } from "lucide-react-native";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
+import { Text } from "@/components/app-text";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { fontFamily, mobile, spacing } from "@/theme";
 import { RAISED_ADD_LIFT, TAB_BAR_BORDER_TOP, TAB_BAR_PADDING_TOP } from "./logic";

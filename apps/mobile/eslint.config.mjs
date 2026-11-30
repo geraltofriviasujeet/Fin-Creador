@@ -21,9 +21,30 @@ const hermesSafeFormatting = {
   },
 };
 
+// Text and TextInput come from @/components/app-text, which caps the system font scale.
+const cappedFontScale = {
+  files: ["src/**/*.{ts,tsx}"],
+  ignores: ["src/components/app-text.tsx"],
+  rules: {
+    "no-restricted-imports": [
+      "error",
+      {
+        paths: [
+          {
+            name: "react-native",
+            importNames: ["Text", "TextInput"],
+            message: "Import Text and TextInput from @/components/app-text (caps the system font scale).",
+          },
+        ],
+      },
+    ],
+  },
+};
+
 export default defineConfig([
   expoConfig,
   sharedRules,
   hermesSafeFormatting,
+  cappedFontScale,
   globalIgnores([...sharedIgnores, "ios/**", "android/**"]),
 ]);
