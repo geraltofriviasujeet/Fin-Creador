@@ -80,7 +80,7 @@ export type RomaAskOutcome =
   | { kind: "server" };
 
 export async function askRoma(request: RomaChatRequest, deps: RomaCallDeps): Promise<RomaAskOutcome> {
-  const sent = await authorised(deps, "/api/ai/chat", { method: "POST", body: JSON.stringify({ question: request.question, conversationId: request.conversationId ?? null }) });
+  const sent = await authorised(deps, "/api/ai/chat", { method: "POST", body: JSON.stringify({ question: request.question, conversationId: request.conversationId ?? null, ...(request.plan ? { plan: request.plan } : {}) }) });
   if (sent.kind !== "response") return sent;
   const parsed = romaChatResponseSchema.safeParse(sent.body);
   if (!parsed.success) return { kind: "server" };

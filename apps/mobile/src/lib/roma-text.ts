@@ -61,38 +61,8 @@ export function problemFor(outcome: Exclude<RomaAskOutcome, { kind: "answer" }>)
   }
 }
 
-/** "1234567.5" as "12,34,567.5" for INR, "1,234,567.5" otherwise (no Intl). */
-export function groupDigits(amount: string, currency: string): string {
-  const [whole = "0", fraction] = amount.split(".");
-  const digits = whole.replace(/^0+(?=\d)/, "");
-  let grouped: string;
-  if (currency === "INR" && digits.length > 3) {
-    const head = digits.slice(0, -3);
-    grouped = `${head.replace(/\B(?=(\d{2})+$)/g, ",")},${digits.slice(-3)}`;
-  } else {
-    grouped = digits.replace(/\B(?=(\d{3})+$)/g, ",");
-  }
-  return fraction ? `${grouped}.${fraction}` : grouped;
-}
-
-const SCALE_WORDS: Record<string, string> = { none: "", thousand: " thousand", lakh: " Lakh", crore: " crore", million: " million" };
-const PER_WORDS: Record<string, string> = { total: "", night: " a night", person: " a person", person_night: " a person a night", day_person: " a person a day", day: " a day" };
-const BOUND_WORDS: Record<string, string> = { from: "from ", up_to: "up to " };
-
-/** A web price as found, in the web's words (apps/web/lib/ai/web-format.ts): "from INR 3,413 a person". */
-export function webPrice(f: { amount: string; scale: string; currency: string; per: string; bound?: string }): string {
-  return `${f.bound ? (BOUND_WORDS[f.bound] ?? "") : ""}${f.currency} ${groupDigits(f.amount, f.currency)}${SCALE_WORDS[f.scale] ?? ""}${PER_WORDS[f.per] ?? ""}`;
-}
-
-/** A web total, as the web writes it. */
-export function webTotal(t: { currency: string; low: string; high: string; bound?: string }): string {
-  const low = groupDigits(t.low, t.currency);
-  const high = groupDigits(t.high, t.currency);
-  if (t.bound === "at_least") return `at least ${t.currency} ${low}`;
-  if (t.bound === "at_most") return `at most ${t.currency} ${high}`;
-  const amount = t.low === t.high ? `${t.currency} ${low}` : `${t.currency} ${low} to ${high}`;
-  return t.bound === "mixed" ? `${amount} (mixes "from" and "up to" prices: neither a minimum nor a maximum)` : amount;
-}
+/** Web prices and totals, in the web's words (shared, no Intl). */
+export { groupDigits, webPrice, webTotal } from "@fin-creador/api";
 
 /** The label of a check card, as on the web. */
 export function checkLabel(c: { kind?: "trip" | "what_if"; goal: string; web?: unknown }): string {

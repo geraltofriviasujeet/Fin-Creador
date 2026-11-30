@@ -1,4 +1,4 @@
-import { type GoalItem, type GoalsView, deleteGoal, money, newRequestKey, saveGoal, setGoalArchived, setGoalSaved } from "@fin-creador/api";
+import { type GoalItem, type GoalsView, deleteGoal, goalFromPlan, money, newRequestKey, saveGoal, setGoalArchived, setGoalSaved } from "@fin-creador/api";
 import { type GoalDetails, TRIP_COST_LINES, goalFigures, minorToInputString } from "@fin-creador/domain";
 import {
   EMI_ROUNDING_NOTE,
@@ -13,6 +13,7 @@ import {
   goalFormSchema,
 } from "@fin-creador/schemas";
 import { useLocalSearchParams, useRouter } from "expo-router";
+import * as WebBrowser from "expo-web-browser";
 import { RotateCw } from "lucide-react-native";
 import { useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, StyleSheet, Switch, Text, View } from "react-native";
@@ -27,6 +28,8 @@ import { TextField } from "@/components/text-field";
 import { param } from "@/lib/income-format";
 import { NETWORK_ERROR } from "@/lib/income-store";
 import { useGoalsView } from "@/lib/plan-data";
+import { romaWebUrl } from "@/lib/roma-data";
+import { type PlanHandOver, planGoalAdded, shownPlan } from "@/lib/roma-plan-handover";
 import { getSupabase } from "@/lib/supabase";
 import { useSave } from "@/lib/use-save";
 import { TOUCH_TARGET, colors, fontFamily, radius, spacing, text } from "@/theme";
@@ -37,8 +40,10 @@ import { TOUCH_TARGET, colors, fontFamily, radius, spacing, text } from "@/theme
 // save while typing, and the shared writers (saveGoal, setGoalSaved, setGoalArchived, deleteGoal)
 // check everything again. House, furniture, electronics and mobile goals are planned and edited
 // on the web for now. A failed save, offline included, keeps what was typed.
+// 13d PR 6: "Add to my goals" from a Roma plan (action "plan"): the same form, prefilled from the
+// plan in code (packages/api roma/plan-goal.ts, the web's), linked to the plan's turn on save.
 
-type Action = "add" | "edit" | "saved" | "archive" | "delete";
+type Action = "add" | "plan" | "edit" | "saved" | "archive" | "delete";
 type Values = Record<string, string>;
 
 /** The kinds the phone plans (owner, 13c plan); the rest stay on the web for now. */
@@ -55,6 +60,7 @@ const NEW_GOAL: Values = { type: "trip", scope: "domestic", payment: "cash", veh
 
 const TITLES: Record<Action, (name: string) => string> = {
   add: () => "Plan a goal",
+  plan: () => "Add to my goals",
   edit: (name) => `Edit ${name}`,
   saved: (name) => `Saved for ${name}`,
   archive: (name) => `Archive ${name}?`,
@@ -64,7 +70,7 @@ const TITLES: Record<Action, (name: string) => string> = {
 export default function GoalSheet() {
   const params = useLocalSearchParams<{ action?: string; id?: string }>();
   const raw = param(params.action);
-  const action: Action = raw === "edit" || raw === "saved" || raw === "archive" || raw === "delete" ? raw : "add";
+  const action: Action = raw === "plan" || raw === "edit" || raw === "saved" || raw === "archive" || raw === "delete" ? raw : "add";
   const id = param(params.id);
   const { state, refresh } = useGoalsView();
   // Read again on open: the goal may have changed on another device since the list loaded.
@@ -72,6 +78,7 @@ export default function GoalSheet() {
     void refresh();
   }, [refresh]);
 
+  const [fromPlan] = useState(() => (action === "plan" ? shownPlan() : null));
   const view = state.status === "ready" ? state.data : null;
   const item = view && id ? [...view.active, ...view.archived].find((g) => g.goal.id === id) : undefined;
   return (
@@ -88,6 +95,8 @@ export default function GoalSheet() {
           />
           <Button label="Try again" variant="secondary" icon={RotateCw} onPress={() => void refresh()} />
         </View>
+      ) : action === "plan" ? (
+        fromPlan ? <FromPlan view={view} shown={fromPlan} /> : <FormMessage tone="error" message="This plan isn't open any more. Go back to Roma and open it again." />
       ) : action !== "add" && !item ? (
         <FormMessage tone="error" message="We couldn't find that goal. Go back and pull to refresh." />
       ) : action === "saved" ? (
@@ -102,6 +111,37 @@ export default function GoalSheet() {
         <GoalForm view={view} item={action === "edit" ? item : undefined} />
       )}
     </Sheet>
+  );
+}
+
+// ---- Add from a plan ---------------------------------------------------------------------
+
+/** The goal form prefilled from a Roma plan; the person changes anything and adds it, as on the web. */
+function FromPlan({ view, shown }: { view: GoalsView; shown: PlanHandOver }) {
+  const [prefill] = useState(() => goalFromPlan(shown.plan, { currency: view.currency, today: view.today }));
+  if (!shown.messageId) return <FormMessage tone="error" message="This plan wasn't saved, so it can't be added to your goals. Ask again to make it once more." />;
+  if (!isPhoneType(prefill.values.type ?? "")) {
+    return (
+      <View style={styles.gap}>
+        <FormMessage tone="info" message="A house goal is added on the web for now." />
+        <Button
+          label="Open on the web"
+          variant="secondary"
+          fullWidth
+          onPress={() => void WebBrowser.openBrowserAsync(romaWebUrl(shown.conversationId ? `/roma?c=${shown.conversationId}` : "/roma"))}
+        />
+      </View>
+    );
+  }
+  const messageId = shown.messageId;
+  return (
+    <View style={styles.gap} testID="plan-goal-form">
+      <Text style={text.body}>Filled in from the plan. Check each answer and change anything you like: nothing is added until you press Add goal.</Text>
+      {prefill.notes.map((n) => (
+        <FormMessage key={n} tone="info" message={n} />
+      ))}
+      <GoalForm view={view} initial={prefill.values} planMessageId={messageId} />
+    </View>
   );
 }
 
@@ -136,14 +176,14 @@ function valuesFrom(item: GoalItem): Values {
   return v;
 }
 
-function GoalForm({ view, item }: { view: GoalsView; item?: GoalItem }) {
+function GoalForm({ view, item, initial, planMessageId }: { view: GoalsView; item?: GoalItem; /** Prefilled answers (a plan's). */ initial?: Values; /** The plan's turn the new goal links to. */ planMessageId?: string }) {
   const router = useRouter();
   const editing = Boolean(item);
   const currency = item?.goal.currency ?? view.currency;
   // One key per opened sheet; a retry after a failure reuses it, so the goal is added once.
   const [requestKey] = useState(newRequestKey);
-  const [values, setValues] = useState<Values>(() => (item ? valuesFrom(item) : NEW_GOAL));
-  const [hasDate, setHasDate] = useState(Boolean(item?.goal.targetDate));
+  const [values, setValues] = useState<Values>(() => (item ? valuesFrom(item) : initial ? { ...NEW_GOAL, ...initial } : NEW_GOAL));
+  const [hasDate, setHasDate] = useState(Boolean(item ? item.goal.targetDate : initial?.targetDate));
   const { save, busy, fieldErrors: errors, formError } = useSave();
   const type = (isPhoneType(values.type ?? "") ? values.type : "trip") as PhoneType;
   const set = (name: string) => (value: string) => setValues((v) => ({ ...v, [name]: value }));
@@ -163,12 +203,18 @@ function GoalForm({ view, item }: { view: GoalsView; item?: GoalItem }) {
   }, [values, targetDate, currency, view.today, item?.goal.targetDate]);
 
   const submit = () =>
-    void save(() =>
-      saveGoal(getSupabase(), { ...values, targetDate, goalId: item?.goal.id ?? "", idempotencyKey: editing ? "" : requestKey }).catch(() => ({
-        status: "error" as const,
-        message: NETWORK_ERROR,
-      })),
-    );
+    void save(async () => {
+      const r = await saveGoal(getSupabase(), {
+        ...values,
+        targetDate,
+        goalId: item?.goal.id ?? "",
+        idempotencyKey: editing ? "" : requestKey,
+        ...(planMessageId && !editing ? { planMessageId } : {}),
+      }).catch(() => ({ status: "error" as const, message: NETWORK_ERROR }));
+      // The plan sheet and the chat say "Added to your goals" once this closes.
+      if (r.status === "success" && planMessageId && "goalId" in r) planGoalAdded(planMessageId, { id: r.goalId, name: (values.name ?? "").trim() });
+      return r;
+    });
 
   const field = (name: string, label: string, props: Partial<React.ComponentProps<typeof TextField>> = {}) => (
     <TextField label={label} value={v(name)} onChangeText={set(name)} error={errors[name]} {...props} />

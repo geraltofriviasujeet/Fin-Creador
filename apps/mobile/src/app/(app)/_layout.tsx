@@ -54,6 +54,7 @@ export default function AppLayout() {
       <Stack.Screen name="sheets/spend-limit" options={SHEET} />
       <Stack.Screen name="sheets/budget" options={SHEET} />
       <Stack.Screen name="sheets/goal" options={SHEET} />
+      <Stack.Screen name="sheets/roma-plan" options={SHEET} />
       <Stack.Screen name="sheets/loan" options={SHEET} />
       <Stack.Screen name="sheets/loan-pay" options={SHEET} />
       <Stack.Screen name="sheets/lent" options={SHEET} />

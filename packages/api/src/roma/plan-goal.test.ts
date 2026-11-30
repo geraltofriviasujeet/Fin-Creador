@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest"
 import { goalFormSchema } from "@fin-creador/schemas"
-import { goalFromPlan, targetDateOf } from "./goal"
-import { type CheckedPlan, type PlanLine, checkedPlanSchema } from "./types"
+import { goalFromPlan, targetDateOf } from "./plan-goal"
+import { type CheckedPlan, type PlanLine, checkedPlanSchema } from "@fin-creador/schemas"
 
 const TODAY = "2026-11-08"
 const web = (line: PlanLine["line"], low: string, high: string, bound?: "at_least"): PlanLine => ({

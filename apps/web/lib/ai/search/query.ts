@@ -1,5 +1,5 @@
 import { z } from "zod"
-import { VEHICLE_CATALOGUE, countryName, normalizePlace, tripPlaceScope } from "@fin-creador/schemas"
+import { PURCHASE_USES, type PurchaseUse, TRIP_STYLES, type TripStyle, VEHICLE_CATALOGUE, countryName, normalizePlace, tripPlaceScope } from "@fin-creador/schemas"
 
 // Web lookup queries (Sprint 10.8) are built here from a fixed template, never written by the
 // model. The model fills fixed fields; every variable word comes from a list in code:
@@ -17,9 +17,8 @@ export const WEB_TRIP_LINES = ["transport", "stay", "food", "activities", "visa"
 /** 10.9 plans add these; only plan code sends them (the model's web_price_lookup can't). */
 export const PLAN_TRIP_LINES = [...WEB_TRIP_LINES, "local_travel", "shopping", "carriers", "hotels"] as const
 export type WebTripLine = (typeof PLAN_TRIP_LINES)[number]
-/** A plan's travel style (10.9): which hotels the stay and hotels lookups look for. */
-export const TRIP_STYLES = ["budget", "comfort", "luxury"] as const
-export type TripStyle = (typeof TRIP_STYLES)[number]
+/** A plan's travel style (10.9): which hotels the stay and hotels lookups look for (shared with the phone in packages/schemas). */
+export { TRIP_STYLES, type TripStyle }
 
 const month = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/)
 const placeText = z.string().trim().min(1).max(40)
@@ -51,8 +50,7 @@ const vehicleLookup = z
   .strict()
 
 /** A purchase plan's main use and price band (10.9 model shortlists), each from a list in code. */
-export const PURCHASE_USES = ["commute", "touring", "family", "first"] as const
-export type PurchaseUse = (typeof PURCHASE_USES)[number]
+export { PURCHASE_USES, type PurchaseUse }
 export const PRICE_BANDS = ["entry-level", "mid-range", "premium"] as const
 export type PriceBand = (typeof PRICE_BANDS)[number]
 
