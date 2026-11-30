@@ -4,7 +4,8 @@ import { FD_COMPOUNDING_OPTIONS, fixedDepositFormSchema } from "@fin-creador/sch
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { RotateCw } from "lucide-react-native";
 import { useEffect, useMemo, useState } from "react";
-import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, StyleSheet, View } from "react-native";
+import { Text } from "@/components/app-text";
 import { Button } from "@/components/button";
 import { FormMessage } from "@/components/form-message";
 import { DateField } from "@/components/income/date-field";
@@ -19,7 +20,7 @@ import { FD_NOTE, depositName } from "@/lib/investments-text";
 import { bpsToInput } from "@/lib/loans-text";
 import { getSupabase } from "@/lib/supabase";
 import { useSave } from "@/lib/use-save";
-import { colors, dsText, fontFamily, radius, spacing, text } from "@/theme";
+import { colors, dsText, fontFamily, fontSize, radius, spacing, text } from "@/theme";
 
 // Fixed deposit sheet (Sprint 13c PR 6): add, edit, archive, or delete an archived one
 // permanently. The web's fields and wording (apps/web/components/investments/deposit-form.tsx);
@@ -181,5 +182,5 @@ const styles = StyleSheet.create({
   center: { paddingVertical: spacing[10], alignItems: "center" },
   gap: { gap: spacing[4] },
   preview: { gap: 4, padding: spacing[4], borderRadius: radius.control, backgroundColor: colors.canvas },
-  previewAmount: { fontFamily: fontFamily.heading, fontSize: 24, color: colors.ink, fontVariant: ["tabular-nums"] },
+  previewAmount: { fontFamily: fontFamily.heading, fontSize: fontSize["2xl"], color: colors.ink, fontVariant: ["tabular-nums"] },
 });

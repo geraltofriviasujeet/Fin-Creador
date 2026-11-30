@@ -1,11 +1,12 @@
 import { fullDate } from "@fin-creador/api";
 import { type NetWorth, type NetWorthLine, type NotIncluded, NET_WORTH_FLAG_TEXT, NET_WORTH_LINE_LABEL, NET_WORTH_PART_LABEL } from "@fin-creador/domain";
 import { useRouter } from "expo-router";
-import { StyleSheet, Text, View } from "react-native";
+import { StyleSheet, View } from "react-native";
+import { Text } from "@/components/app-text";
 import { AmountText, Button, Card, SectionHeader } from "@/components/ds";
 import type { NetWorthData } from "@/lib/plan-data";
 import type { LoadedState } from "@/lib/use-loaded";
-import { dsText, mobile, spacing } from "@/theme";
+import { dsText, fontSize, mobile, spacing } from "@/theme";
 import { SectionProblem, SectionSkeleton, SectionUnavailable } from "./section-state";
 
 // Plan → Net worth (Sprint 13c PR 2): the web Overview's Net worth card (apps/web/components/
@@ -114,7 +115,7 @@ function NetWorthBody({ state, retry }: { state: LoadedState<NetWorthData>; retr
 const styles = StyleSheet.create({
   section: { gap: spacing[2] },
   total: { gap: 2 },
-  totalText: { fontSize: 36, lineHeight: 42 },
+  totalText: { fontSize: fontSize["4xl"], lineHeight: 38 },
   group: { gap: spacing[1] },
   groupTitle: { ...dsText.caption, fontSize: mobile.type.min.size, letterSpacing: 1.2 },
   line: { gap: 2, paddingVertical: spacing[2] },

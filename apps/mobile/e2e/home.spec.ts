@@ -45,6 +45,9 @@ async function signIn(page: Page, email: string, password: string) {
 const greeting = (page: Page) => page.getByRole("heading", { name: /^Good (morning|afternoon|evening)/ });
 const tab = (page: Page, name: string) => page.getByRole("tablist", { name: "Main" }).getByRole("tab", { name, exact: true });
 const money = (minor: number) => formatAmount(minor).text;
+/** The Safe to spend card opens its details: the explanation, the three figures, the limit button (13e PR 2). */
+const openDetails = (page: Page) => page.getByTestId("safe-to-spend").click();
+const closeDetails = (page: Page) => page.getByRole("button", { name: "Close Safe to spend today", exact: true }).click();
 
 /** The whole Home in one picture (Expo web scrolls inside the page, so make the page tall). */
 async function shot(page: Page, name: string) {
@@ -73,12 +76,19 @@ test("Home shows the demo user's Safe to spend, Coming up, Where it went and You
   await expect(greeting(page)).toHaveText(/^Good (morning|afternoon|evening), Demo$/);
   await expect(page.getByLabel(hero.label)).toBeVisible();
   await expect(page.getByText(money(hero.amountMinor), { exact: true }).first()).toBeVisible();
-  await expect(page.getByText(hero.suffix, { exact: true })).toBeVisible();
-  await expect(page.getByText(AFTER_BILLS_LINE, { exact: true })).toBeVisible();
+  await expect(page.getByText(hero.cardSuffix, { exact: true })).toBeVisible();
   await expect(page.getByText("₹3,675 left today", { exact: true })).toBeVisible();
-  await expect(page.getByLabel("At start of today: ₹42,000")).toBeVisible();
-  await expect(page.getByLabel("Bills due: ₹3,000")).toBeVisible();
-  await expect(page.getByLabel("For goals: ₹5,000")).toBeVisible();
+  await expect(page.getByText("₹1,200 spent today", { exact: true })).toBeVisible();
+  // The explanation and the figures are in the details sheet, not on the card.
+  await expect(page.getByText(AFTER_BILLS_LINE, { exact: true })).toHaveCount(0);
+  await openDetails(page);
+  await expect(page.getByText(AFTER_BILLS_LINE, { exact: true })).toBeVisible();
+  await expect(page.getByLabel("Money left with you: ₹42,000, at start of today")).toBeVisible();
+  await expect(page.getByLabel("Bills: ₹3,000")).toBeVisible();
+  await expect(page.getByLabel("Goals: ₹5,000")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Set a daily limit", exact: true })).toBeVisible();
+  await page.screenshot({ path: `${SHOTS}/13e-home-safe-details.png` });
+  await closeDetails(page);
 
   // Coming up: both bills, soonest first, with the account; Where it went: food with its budget.
   await expect(page.getByLabel(/^Electricity, \d{1,2} [A-Z][a-z]{2} · HDFC Bank, Money out, ₹2,400$/)).toBeVisible();
@@ -124,7 +134,7 @@ test("Home shows the demo user's Safe to spend, Coming up, Where it went and You
   expect(errors).toEqual([]);
 });
 
-test("paise: the EMI row and Bills due round the same way, so the rows add up", async ({ page }) => {
+test("paise: the EMI row and Bills round the same way, so the rows add up", async ({ page }) => {
   const errors = collectErrors(page);
   const { email, password, demo } = await newUser("paise", seedPaise);
   const home = await expectedHome(demo);
@@ -134,7 +144,9 @@ test("paise: the EMI row and Bills due round the same way, so the rows add up", 
   expect(hero.amountMinor).toBe(3_447_00);
 
   await signIn(page, email, password);
-  await expect(page.getByLabel("Bills due: ₹14,424")).toBeVisible();
+  await openDetails(page);
+  await expect(page.getByLabel("Bills: ₹14,424")).toBeVisible();
+  await closeDetails(page);
   await expect(page.getByLabel(/^Education EMI, \d{1,2} [A-Z][a-z]{2} · HDFC Bank, Money out, ₹11,424$/)).toBeVisible();
   await expect(page.getByLabel(/^Electricity, .*, Money out, ₹2,400$/)).toBeVisible();
   await expect(page.getByLabel(/^Phone, .*, Money out, ₹600$/)).toBeVisible();
@@ -176,7 +188,9 @@ test("overdue: an unpaid bill past its date is subtracted and listed first in Co
   await signIn(page, email, password);
   await expect(page.getByLabel(hero.label)).toBeVisible();
   await expect(page.getByText("₹3,550 left today", { exact: true })).toBeVisible();
-  await expect(page.getByLabel("Bills due: ₹4,000")).toBeVisible();
+  await openDetails(page);
+  await expect(page.getByLabel("Bills: ₹4,000")).toBeVisible();
+  await closeDetails(page);
   // First row of Coming up, with the label in text (not colour alone). Next month's internet
   // (about 27 days ahead) is in Coming up's 30 days too, but not overdue and not before payday.
   const rows = page.getByLabel(/^(Internet|Electricity|Phone), \d{1,2} [A-Z][a-z]{2} · HDFC Bank, /);
@@ -199,7 +213,7 @@ test("no income date: a daily figure to the month's end, with no income-date pro
 
   await signIn(page, email, password);
   await expect(page.getByLabel(hero.label)).toBeVisible();
-  await expect(page.getByText(hero.suffix, { exact: true })).toBeVisible();
+  await expect(page.getByText(hero.cardSuffix, { exact: true })).toBeVisible();
   await expect(page.getByText("Money left this month", { exact: true })).toHaveCount(0);
   await shot(page, "13a-home-no-income-date");
 
@@ -275,8 +289,8 @@ test("daily spend limit: '₹800 left of your ₹2,000 daily limit' with the spe
 
   await signIn(page, email, password);
   await expect(page.getByLabel(hero.label)).toBeVisible();
-  await expect(page.getByText(hero.suffix, { exact: true })).toBeVisible();
-  await expect(page.getByText("₹1,200 spent today of ₹2,000", { exact: true })).toBeVisible();
+  await expect(page.getByText(hero.cardSuffix, { exact: true })).toBeVisible();
+  await expect(page.getByText("₹1,200 spent today", { exact: true })).toBeVisible();
   await expect(page.getByText(AFTER_BILLS_LINE, { exact: true })).toHaveCount(0);
   await shot(page, "pre13b-home-spend-limit");
   expect(errors).toEqual([]);

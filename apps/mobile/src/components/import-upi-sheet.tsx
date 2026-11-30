@@ -1,7 +1,8 @@
 import * as WebBrowser from "expo-web-browser";
 import { ExternalLink } from "lucide-react-native";
 import { useState } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { StyleSheet, View } from "react-native";
+import { Text } from "@/components/app-text";
 import { BottomSheet, Button } from "@/components/ds";
 import { getPublicEnv } from "@/lib/env";
 import { dsText, mobile, spacing } from "@/theme";

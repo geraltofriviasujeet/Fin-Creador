@@ -22,7 +22,8 @@ import { STATUTORY_TYPES_WITH_INTEREST, type StatutoryType, addMinor, minorToInp
 import { type PayingAccount, shortfallMessage } from "@fin-creador/schemas";
 import { useRouter } from "expo-router";
 import { useState } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { StyleSheet, View } from "react-native";
+import { Text } from "@/components/app-text";
 import { Button } from "@/components/button";
 import { BalanceCard, Chip } from "@/components/ds";
 import { FormMessage } from "@/components/form-message";
@@ -34,7 +35,7 @@ import { minimumLeftMinor } from "@/lib/dues-text";
 import { NETWORK_ERROR } from "@/lib/income-store";
 import { getSupabase } from "@/lib/supabase";
 import { useSave } from "@/lib/use-save";
-import { colors, fontFamily, mobile, radius, spacing, text } from "@/theme";
+import { colors, fontFamily, fontSize, mobile, radius, spacing, text } from "@/theme";
 
 // The Pay sheet's forms for a card bill, money borrowed and a statutory due (13c PR 5), beside the
 // loan EMI form (sheets/loan-pay). The web's CardPayForm, RepayForm, statutory PayForm and their
@@ -420,7 +421,7 @@ const styles = StyleSheet.create({
   gap: { gap: spacing[4] },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: spacing[2] },
   total: { flexDirection: "row", alignItems: "baseline", justifyContent: "space-between", padding: spacing[4], borderRadius: radius.control, backgroundColor: colors.canvas },
-  totalAmount: { fontFamily: fontFamily.heading, fontSize: 24, color: colors.ink, fontVariant: ["tabular-nums"] },
+  totalAmount: { fontFamily: fontFamily.heading, fontSize: fontSize["2xl"], color: colors.ink, fontVariant: ["tabular-nums"] },
   warning: { gap: 4, padding: spacing[3], borderRadius: radius.control, backgroundColor: mobile.categoryTints.peach },
   warningTitle: { ...text.bodySmall, fontFamily: fontFamily.bodySemibold, color: mobile.colors.warning },
 });

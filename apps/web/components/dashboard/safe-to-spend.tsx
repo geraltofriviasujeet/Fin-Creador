@@ -79,6 +79,7 @@ export function SafeToSpendCard({ home, savingsRateBp, spendLimit }: { home: Hom
           <div key={f.label} className="grid min-w-0 gap-1">
             <dt className="text-xs text-nav-text">{f.label}</dt>
             <dd className="truncate font-heading text-lg font-semibold tabular-nums">{whole(f.minor, currency)}</dd>
+            {f.caption && <dd className="text-xs text-nav-text">{f.caption}</dd>}
           </div>
         ))}
         {/* This month's savings rate (web only; Money left is the first card in the row below). */}

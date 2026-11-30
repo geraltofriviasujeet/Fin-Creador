@@ -1,4 +1,4 @@
-import { colors, fontSize, layout, letterSpacing, mobile, radius, spacing } from "@fin-creador/design-tokens";
+import { colors, layout, letterSpacing, mobile, radius, spacing } from "@fin-creador/design-tokens";
 import { StyleSheet } from "react-native";
 
 // Native styles built only from @fin-creador/design-tokens (design-spec §2–3).
@@ -16,6 +16,9 @@ export const fontFamily = {
 } as const;
 
 /** Minimum touch target in points (Apple HIG 44pt; Android asks 48dp, which our 48px controls meet). */
+/** The phone's font sizes (mobile.fontSize: the web scale about 12% smaller, 13e PR 2). */
+export const fontSize = mobile.fontSize;
+
 export const TOUCH_TARGET = 44;
 
 /** Floating elements (toasts) sit this far above the bottom safe area, clear of the tab bar. */
@@ -36,13 +39,13 @@ export const text = StyleSheet.create({
   body: {
     fontFamily: fontFamily.body,
     fontSize: fontSize.base,
-    lineHeight: 24,
+    lineHeight: 21,
     color: colors.ink,
   },
   bodySmall: {
     fontFamily: fontFamily.body,
     fontSize: fontSize.sm,
-    lineHeight: 20,
+    lineHeight: 19,
     color: colors.muted,
   },
   label: {
@@ -106,4 +109,4 @@ export const dsText = StyleSheet.create({
   },
 });
 
-export { colors, fontSize, mobile, radius, spacing };
+export { colors, mobile, radius, spacing };

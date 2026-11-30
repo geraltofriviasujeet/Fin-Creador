@@ -3,14 +3,15 @@ import * as WebBrowser from "expo-web-browser";
 import { useRouter } from "expo-router";
 import { ChevronRight, ExternalLink, Plus } from "lucide-react-native";
 import { type ReactNode, useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
+import { Text } from "@/components/app-text";
 import { SectionProblem, SectionSkeleton, SectionUnavailable } from "@/components/plan/section-state";
 import { BottomSheet, Button, Card, ProgressBar, SectionHeader, Tag } from "@/components/ds";
 import { getPublicEnv } from "@/lib/env";
 import { duePaySheet, loanHref, loanSheet, paySheet } from "@/lib/loans-data";
 import { dueAmount, emisPaid, emisPaidText, loanBadgeTag } from "@/lib/loans-text";
 import type { LoadedState } from "@/lib/use-loaded";
-import { dsText, fontFamily, mobile, spacing } from "@/theme";
+import { dsText, fontFamily, fontSize, mobile, spacing } from "@/theme";
 
 // Loans on the phone (Sprint 13c PR 4a, design-spec §5 "Loans & EMIs: next EMI, Pay button, EMIs
 // paid bar"). Figures from the web's view (buildLoansView, planLoans); exact amounts.
@@ -250,8 +251,8 @@ const styles = StyleSheet.create({
   head: { flexDirection: "row", alignItems: "center", gap: spacing[2], minHeight: mobile.tapTarget },
   titleRow: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", columnGap: spacing[2], rowGap: 4 },
   figures: { flexDirection: "row", gap: spacing[3] },
-  amount: { fontFamily: fontFamily.heading, fontSize: 18, color: mobile.colors.ink, fontVariant: ["tabular-nums"] },
-  total: { fontFamily: fontFamily.heading, fontSize: 24, color: mobile.colors.ink, fontVariant: ["tabular-nums"] },
+  amount: { fontFamily: fontFamily.heading, fontSize: fontSize.lg, color: mobile.colors.ink, fontVariant: ["tabular-nums"] },
+  total: { fontFamily: fontFamily.heading, fontSize: fontSize["2xl"], color: mobile.colors.ink, fontVariant: ["tabular-nums"] },
   summary: { fontFamily: fontFamily.bodySemibold, color: mobile.colors.ink },
   bar: { gap: 4 },
   num: { fontVariant: ["tabular-nums"] },

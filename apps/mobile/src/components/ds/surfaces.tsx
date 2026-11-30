@@ -1,7 +1,8 @@
 import type { CategoryTint } from "@fin-creador/design-tokens";
 import { ChevronRight, type LucideIcon } from "lucide-react-native";
 import type { ReactNode } from "react";
-import { Pressable, StyleSheet, Text, View, type ViewStyle } from "react-native";
+import { Pressable, StyleSheet, View, type ViewStyle } from "react-native";
+import { Text } from "@/components/app-text";
 import { categoryLabelSize } from "@/lib/category-label";
 import { colors, dsText, fontFamily, mobile, spacing } from "@/theme";
 import { AmountText } from "./amount";

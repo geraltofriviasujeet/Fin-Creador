@@ -1,7 +1,8 @@
 import { type IncomePageData, updateCashOnHand } from "@fin-creador/api";
 import { useRouter } from "expo-router";
 import { useState } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { StyleSheet, View } from "react-native";
+import { Text } from "@/components/app-text";
 import { Button } from "@/components/button";
 import { FormMessage } from "@/components/form-message";
 import { IncomeGate } from "@/components/income/income-gate";

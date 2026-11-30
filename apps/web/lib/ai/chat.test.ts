@@ -25,7 +25,7 @@ describe("Roma's chat loop", () => {
     const run = await runChat({ provider: mockProvider(), tools, context, question: "What did I spend last month?" })
     expect(run.result).toMatchObject({
       kind: "answer",
-      text: "You spent ₹12,345.50 from 1 Oct to 31 Oct 2026, across 17 expenses. (Test answer.)",
+      text: "You spent ₹12,346 from 1 Oct to 31 Oct 2026, across 17 expenses. (Test answer.)",
       periods: [{ start: "2026-10-01", end: "2026-10-31" }],
     })
     expect(run.calls).toBe(2)
@@ -63,7 +63,7 @@ describe("Roma's chat loop", () => {
     expect(JSON.parse(sent).amounts).toContainEqual({ write: "{fig:spent}", is: "₹12,345.50", label: "Spent" })
     // The model's ₹ before a placeholder is dropped (the amount carries its own); an id this
     // question's results don't have is marked left out, never guessed.
-    expect(run.result).toMatchObject({ kind: "answer", text: "You spent ₹12,345.50 across 17 expenses, [amount left out] back." })
+    expect(run.result).toMatchObject({ kind: "answer", text: "You spent ₹12,346 across 17 expenses, [amount left out] back." })
   })
 
   it("still refuses a bare amount that matches no figure, beside placeholders", async () => {
@@ -183,7 +183,7 @@ describe("Roma's chat loop", () => {
         (_req, round) => (round === 0 ? mockToolCall("spending_for_period", { period: "last_month" }) : mockText("You spent ₹12,345.50 last month.")),
         { history },
       )
-      expect(run.result).toMatchObject({ kind: "answer", text: "You spent ₹12,345.50 last month.", toolsRan: ["spending_for_period"], descriptionsSent: false })
+      expect(run.result).toMatchObject({ kind: "answer", text: "You spent ₹12,346 last month.", toolsRan: ["spending_for_period"], descriptionsSent: false })
     })
 
     it("sends recent turns as plain text and the summary as a third system block, unchanged between rounds", async () => {

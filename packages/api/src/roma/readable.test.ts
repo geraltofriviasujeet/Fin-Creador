@@ -19,6 +19,13 @@ describe("readableAnswer", () => {
     expect(readableAnswer("₹1,1 expenses")).toBe("₹1,1 expenses")
   })
 
+  it("writes rupee amounts in whole rupees, rounding half up", () => {
+    expect(readableAnswer("You have ₹55,359.59 left, after ₹1,20,000.50 and ₹12.4.")).toBe("You have ₹55,360 left, after ₹1,20,001 and ₹12.")
+    expect(readableAnswer("Spent ₹ 999.49 and −₹250.5 back.")).toBe("Spent ₹999 and −₹251 back.")
+    expect(readableAnswer("₹400 and ₹1,500 stay as they are; so does 12.5%.")).toBe("₹400 and ₹1,500 stay as they are; so does 12.5%.")
+    expect(readableAnswer("A rate of ₹1.2345 per unit.")).toBe("A rate of ₹1.2345 per unit.")
+  })
+
   it("leaves text without dates or counts alone", () => {
     expect(readableAnswer("Yes. You can reach Goa trip by March 2028.")).toBe("Yes. You can reach Goa trip by March 2028.")
   })

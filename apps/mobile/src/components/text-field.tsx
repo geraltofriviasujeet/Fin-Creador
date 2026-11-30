@@ -1,6 +1,7 @@
 import { CircleAlert } from "lucide-react-native";
 import { type Ref, useState } from "react";
-import { StyleSheet, Text, TextInput, type TextInputInstance, type TextInputProps, View } from "react-native";
+import { StyleSheet, type TextInputInstance, type TextInputProps, View } from "react-native";
+import { Text, TextInput } from "@/components/app-text";
 import { colors, fontFamily, fontSize, radius, spacing, text } from "@/theme";
 
 type Props = Omit<TextInputProps, "style"> & {

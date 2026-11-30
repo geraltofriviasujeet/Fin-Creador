@@ -1,7 +1,8 @@
 import { type IntakeQuestion, buildPlan, canShortlist, intakeQuestions, lookupsNotice, modelsOf } from "@fin-creador/api";
 import { type PlanRequest, type RomaLookupsLeft, tripPlaceScope } from "@fin-creador/schemas";
 import { useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
+import { Text } from "@/components/app-text";
 import { Button } from "@/components/ds";
 import { FormMessage } from "@/components/form-message";
 import { SelectField } from "@/components/select-field";

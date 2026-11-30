@@ -4,7 +4,8 @@ import { FD_COMPOUNDING_OPTIONS } from "@fin-creador/schemas";
 import { useRouter } from "expo-router";
 import { ArrowDownRight, ArrowUpRight, Plus } from "lucide-react-native";
 import type { ReactNode } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { StyleSheet, View } from "react-native";
+import { Text } from "@/components/app-text";
 import { Button, Card, SectionHeader, Tag } from "@/components/ds";
 import { SectionProblem, SectionSkeleton, SectionUnavailable } from "@/components/plan/section-state";
 import { depositSheet, holdingSheet } from "@/lib/investments-data";
@@ -24,7 +25,7 @@ import {
 } from "@/lib/investments-text";
 import { ratePercent } from "@/lib/loans-text";
 import type { LoadedState } from "@/lib/use-loaded";
-import { dsText, fontFamily, mobile, spacing } from "@/theme";
+import { dsText, fontFamily, fontSize, mobile, spacing } from "@/theme";
 
 // Investments on the phone (Sprint 13c PR 6, design-spec §5 "Plan"): the Plan section and the
 // pieces of the Investments screen. Figures from the web page's view (buildInvestmentsView);
@@ -285,16 +286,16 @@ const styles = StyleSheet.create({
   start: { alignSelf: "flex-start" },
   titleRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", columnGap: spacing[2], rowGap: 4 },
   shrink: { flexShrink: 1 },
-  total: { fontFamily: fontFamily.heading, fontSize: 28, lineHeight: 34, color: mobile.colors.ink, ...tabular },
+  total: { fontFamily: fontFamily.heading, fontSize: fontSize["3xl"], lineHeight: 31, color: mobile.colors.ink, ...tabular },
   profit: { flexDirection: "row", alignItems: "center", gap: 2, flexWrap: "wrap" },
   profitText: { fontFamily: fontFamily.bodySemibold, fontSize: mobile.type.caption.size, lineHeight: mobile.type.caption.lineHeight, ...tabular },
-  profitStrong: { fontFamily: fontFamily.bodySemibold, fontSize: 16, lineHeight: 22, ...tabular },
+  profitStrong: { fontFamily: fontFamily.bodySemibold, fontSize: fontSize.base, lineHeight: 20, ...tabular },
   lines: { borderTopWidth: 1, borderTopColor: mobile.colors.line, paddingTop: spacing[2], gap: spacing[2] },
   line: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: spacing[2], minHeight: 28 },
   lineValue: { alignItems: "flex-end", gap: 2, flexShrink: 1 },
   facts: { flexDirection: "row", flexWrap: "wrap", rowGap: spacing[3] },
   fact: { width: "50%", gap: 2, paddingRight: spacing[2] },
-  factValue: { fontFamily: fontFamily.bodySemibold, fontSize: 15, lineHeight: 20, color: mobile.colors.ink, ...tabular },
+  factValue: { fontFamily: fontFamily.bodySemibold, fontSize: fontSize.sm, lineHeight: 18, color: mobile.colors.ink, ...tabular },
   tags: { flexDirection: "row", flexWrap: "wrap", gap: spacing[2] },
   records: { backgroundColor: mobile.colors.canvas, borderRadius: mobile.radius.tileSm, paddingHorizontal: spacing[3] },
   record: { gap: 4, paddingVertical: spacing[3] },

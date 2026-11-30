@@ -2,11 +2,12 @@ import { type Lending, type LendingsData, fullDate, money } from "@fin-creador/a
 import { useRouter } from "expo-router";
 import { ChevronDown, ChevronUp, Plus } from "lucide-react-native";
 import { useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
+import { Text } from "@/components/app-text";
 import { Button, Card, SectionHeader, Tag } from "@/components/ds";
 import { lentFromLine, lentTag, OWED_NOTE, receiptLine, removeBlockedText, writtenOffLine } from "@/lib/lent-text";
 import { lentSheet } from "@/lib/loans-data";
-import { dsText, fontFamily, mobile, spacing } from "@/theme";
+import { dsText, fontFamily, fontSize, mobile, spacing } from "@/theme";
 
 // "Owed to you" on Loans & dues (13c PR 4b): the web's "Money lent · Owed to you" box
 // (apps/web/components/lending/money-lent.tsx) with the same figures (packages/api lending,
@@ -197,7 +198,7 @@ const styles = StyleSheet.create({
   shrink: { flexShrink: 1 },
   start: { alignSelf: "flex-start" },
   pressed: { backgroundColor: mobile.colors.canvas },
-  total: { fontFamily: fontFamily.heading, fontSize: 24, color: mobile.colors.ink, fontVariant: ["tabular-nums"] },
+  total: { fontFamily: fontFamily.heading, fontSize: fontSize["2xl"], color: mobile.colors.ink, fontVariant: ["tabular-nums"] },
   head: { flexDirection: "row", alignItems: "center", gap: spacing[2], minHeight: mobile.tapTarget },
   titleRow: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", columnGap: spacing[2], rowGap: 4 },
   figures: { flexDirection: "row", gap: spacing[3] },

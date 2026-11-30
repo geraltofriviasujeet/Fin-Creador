@@ -19,11 +19,13 @@ import { PAYMENT_MODES } from "@fin-creador/schemas";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { CalendarDays, Check, Info, LayoutGrid, NotebookPen, X } from "lucide-react-native";
 import { useEffect, useState } from "react";
-import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { Text } from "@/components/app-text";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AccountPicker, AccountRow } from "@/components/add/account-picker";
 import { AmountInput, BottomSheet, Button, CategoryTile, Chip, IconTile, NumberKeypad, SegmentedControl, WarningBanner, applyKeypadKey } from "@/components/ds";
 import { FormMessage } from "@/components/form-message";
+import { KeyboardAvoider } from "@/components/keyboard-avoider";
 import { DateField } from "@/components/income/date-field";
 import { SelectField } from "@/components/select-field";
 import { TextField } from "@/components/text-field";
@@ -93,7 +95,7 @@ export default function AddScreen() {
   const eyebrow = ruleId && recurring?.date ? `Recurring · ${fullDate(recurring.date)}` : null;
 
   return (
-    <KeyboardAvoidingView style={[styles.screen, { paddingTop: insets.top }]} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+    <KeyboardAvoider style={[styles.screen, { paddingTop: insets.top }]}>
       <View style={styles.header}>
         <Pressable
           accessibilityRole="button"
@@ -150,7 +152,7 @@ export default function AddScreen() {
           }
         </TransactionsGate>
       </View>
-    </KeyboardAvoidingView>
+    </KeyboardAvoider>
   );
 }
 

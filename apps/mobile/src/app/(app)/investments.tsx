@@ -2,7 +2,8 @@ import { type InvestmentsView, setFixedDepositArchived, setHoldingArchived } fro
 import { useFocusEffect, useRouter } from "expo-router";
 import { Plus } from "lucide-react-native";
 import { useCallback, useState } from "react";
-import { RefreshControl, StyleSheet, Text, View } from "react-native";
+import { RefreshControl, StyleSheet, View } from "react-native";
+import { Text } from "@/components/app-text";
 import { Button, Card, SegmentedControl } from "@/components/ds";
 import { ArchivedDepositRow, ArchivedHoldingRow, DepositCard, GroupCard, Summary } from "@/components/investments/parts";
 import { PageHeader } from "@/components/page-header";

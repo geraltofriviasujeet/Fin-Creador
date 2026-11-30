@@ -1,5 +1,6 @@
 import { ArrowRight, CloudOff, type LucideIcon, TriangleAlert } from "lucide-react-native";
-import { StyleSheet, Text, View } from "react-native";
+import { StyleSheet, View } from "react-native";
+import { Text } from "@/components/app-text";
 import Svg, { Circle } from "react-native-svg";
 import { dsText, fontFamily, mobile, spacing } from "@/theme";
 import { Button } from "./button";

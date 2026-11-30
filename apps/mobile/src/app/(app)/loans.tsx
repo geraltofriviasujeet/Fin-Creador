@@ -2,7 +2,8 @@ import { type LoanItem, type LoansView, money, setLoanArchived } from "@fin-crea
 import { useFocusEffect, useRouter } from "expo-router";
 import { FileUp, Plus } from "lucide-react-native";
 import { useCallback, useState } from "react";
-import { RefreshControl, StyleSheet, Text, View } from "react-native";
+import { RefreshControl, StyleSheet, View } from "react-native";
+import { Text } from "@/components/app-text";
 import { Button, Card } from "@/components/ds";
 import { OwedToYouSection } from "@/components/loans/money-lent";
 import { BorrowedSection, CardDuesSection, StatutorySection } from "@/components/loans/dues";
@@ -15,7 +16,7 @@ import { NETWORK_ERROR } from "@/lib/income-store";
 import { loanSheet, useLoansView } from "@/lib/loans-data";
 import { getSupabase } from "@/lib/supabase";
 import { explainFailure } from "@/lib/use-save";
-import { colors, dsText, fontFamily, mobile, spacing } from "@/theme";
+import { colors, dsText, fontFamily, fontSize, mobile, spacing } from "@/theme";
 
 // Loans & dues (Sprint 13c PR 4a), opened from Plan: every loan and credit card EMI with what it
 // owes, its next EMI with Pay, and the EMIs paid bar; Add loan; loan statement import on the web;
@@ -165,7 +166,7 @@ const styles = StyleSheet.create({
   page: { gap: spacing[4] },
   flex: { flex: 1 },
   start: { alignSelf: "flex-start" },
-  total: { fontFamily: fontFamily.heading, fontSize: 28, color: mobile.colors.ink, fontVariant: ["tabular-nums"] },
+  total: { fontFamily: fontFamily.heading, fontSize: fontSize["3xl"], color: mobile.colors.ink, fontVariant: ["tabular-nums"] },
   actions: { flexDirection: "row", gap: spacing[3] },
   archived: { gap: spacing[3] },
   list: { gap: 0, paddingVertical: spacing[2] },

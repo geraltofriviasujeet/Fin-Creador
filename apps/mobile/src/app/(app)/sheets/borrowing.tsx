@@ -14,7 +14,8 @@ import { type BorrowingReturnPlan, borrowingSchedule, minorToInputString, parseA
 import { BORROWING_RECEIVED_OPTIONS, BORROWING_RELATIONSHIP_OPTIONS, BORROWING_RETURN_PLAN_OPTIONS, type PayingAccount } from "@fin-creador/schemas";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { type Dispatch, type SetStateAction, useEffect, useState } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { StyleSheet, View } from "react-native";
+import { Text } from "@/components/app-text";
 import { Button } from "@/components/button";
 import { FormMessage } from "@/components/form-message";
 import { DateField } from "@/components/income/date-field";

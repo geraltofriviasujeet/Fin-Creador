@@ -17,7 +17,8 @@ import {
   Zap,
 } from "lucide-react-native";
 import { type ReactNode, useState } from "react";
-import { ScrollView, StyleSheet, Text, View } from "react-native";
+import { ScrollView, StyleSheet, View } from "react-native";
+import { Text } from "@/components/app-text";
 import { SafeAreaView } from "react-native-safe-area-context";
 import type { CategoryTint } from "@fin-creador/design-tokens";
 import {

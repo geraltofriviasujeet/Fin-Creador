@@ -18,7 +18,8 @@ import { shortfallMessage } from "@fin-creador/schemas";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { RotateCw } from "lucide-react-native";
 import { useEffect, useState } from "react";
-import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, StyleSheet, View } from "react-native";
+import { Text } from "@/components/app-text";
 import { Button } from "@/components/button";
 import { BalanceCard } from "@/components/ds";
 import { FormMessage } from "@/components/form-message";
@@ -36,7 +37,7 @@ import { type PayKind, findBorrowing, findCard, findDue, findStatutory, useLoans
 import { dueAmount, payEffect } from "@/lib/loans-text";
 import { getSupabase } from "@/lib/supabase";
 import { useSave } from "@/lib/use-save";
-import { colors, fontFamily, mobile, radius, spacing, text } from "@/theme";
+import { colors, fontFamily, fontSize, mobile, radius, spacing, text } from "@/theme";
 
 // The one Pay sheet (Sprint 13c PR 4a): "Paid" or "Will pay later" for an EMI, change a payment, or
 // void it. 13c PR 5: the same sheet pays a card bill, money borrowed and a statutory due
@@ -464,7 +465,7 @@ const styles = StyleSheet.create({
   center: { paddingVertical: spacing[10], alignItems: "center" },
   gap: { gap: spacing[4] },
   total: { flexDirection: "row", alignItems: "baseline", justifyContent: "space-between", padding: spacing[4], borderRadius: radius.control, backgroundColor: colors.canvas },
-  totalAmount: { fontFamily: fontFamily.heading, fontSize: 24, color: colors.ink, fontVariant: ["tabular-nums"] },
+  totalAmount: { fontFamily: fontFamily.heading, fontSize: fontSize["2xl"], color: colors.ink, fontVariant: ["tabular-nums"] },
   warning: { gap: 4, padding: spacing[3], borderRadius: radius.control, backgroundColor: mobile.categoryTints.peach },
   warningTitle: { ...text.bodySmall, fontFamily: fontFamily.bodySemibold, color: mobile.colors.warning },
 });

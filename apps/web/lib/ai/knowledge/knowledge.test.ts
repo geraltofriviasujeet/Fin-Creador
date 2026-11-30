@@ -431,7 +431,7 @@ describe("Roma's chat loop with the knowledge base", () => {
       question: "I spent on crypto this month, is crypto good?",
       route: "both",
     })
-    expect(run.result).toMatchObject({ kind: "answer", text: `You spent ₹500.00 this month.\n\n${NO_MATERIAL_PART}` })
+    expect(run.result).toMatchObject({ kind: "answer", text: `You spent ₹500 this month.\n\n${NO_MATERIAL_PART}` })
   })
 
   it("on the small-talk route, refuses any money figure as before", async () => {

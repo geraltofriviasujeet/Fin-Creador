@@ -1,8 +1,10 @@
 import { useRouter } from "expo-router";
 import { X } from "lucide-react-native";
 import type { ReactNode } from "react";
-import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Platform, ScrollView, StyleSheet, View } from "react-native";
+import { Text } from "@/components/app-text";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { KeyboardAvoider } from "@/components/keyboard-avoider";
 import { Button } from "@/components/button";
 import { colors, fontFamily, fontSize, spacing, text } from "@/theme";
 
@@ -15,7 +17,7 @@ export function Sheet({ eyebrow, title, children }: { eyebrow?: string; title: s
   const router = useRouter();
   const insets = useSafeAreaInsets();
   return (
-    <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === "ios" ? "padding" : "height"}>
+    <KeyboardAvoider style={styles.flex}>
       <ScrollView
         style={styles.flex}
         contentContainerStyle={[
@@ -37,7 +39,7 @@ export function Sheet({ eyebrow, title, children }: { eyebrow?: string; title: s
         </View>
         {children}
       </ScrollView>
-    </KeyboardAvoidingView>
+    </KeyboardAvoider>
   );
 }
 

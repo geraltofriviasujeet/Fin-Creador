@@ -13,7 +13,8 @@ import {
 import { useRouter } from "expo-router";
 import { ChevronDown, ChevronUp, Plus } from "lucide-react-native";
 import { type ReactNode, useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
+import { Text } from "@/components/app-text";
 import { Button, Card, ProgressBar, SectionHeader, Tag } from "@/components/ds";
 import { useToast } from "@/components/toast";
 import {
@@ -34,7 +35,7 @@ import { NETWORK_ERROR } from "@/lib/income-store";
 import { borrowingSheet, cardSheet, duePaySheet, statutorySheet } from "@/lib/loans-data";
 import { getSupabase } from "@/lib/supabase";
 import { explainFailure } from "@/lib/use-save";
-import { dsText, fontFamily, mobile, spacing } from "@/theme";
+import { dsText, fontFamily, fontSize, mobile, spacing } from "@/theme";
 import { LOANS_WEB_PATH, OpenOnWebSheet } from "./parts";
 
 // Card dues, money borrowed, and tax and other statutory dues on Loans & dues (13c PR 5). The web's
@@ -581,8 +582,8 @@ const styles = StyleSheet.create({
   head: { flexDirection: "row", alignItems: "center", gap: spacing[2], minHeight: mobile.tapTarget },
   titleRow: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", columnGap: spacing[2], rowGap: 4 },
   figures: { flexDirection: "row", gap: spacing[3] },
-  amount: { fontFamily: fontFamily.heading, fontSize: 18, color: mobile.colors.ink },
-  total: { fontFamily: fontFamily.heading, fontSize: 24, color: mobile.colors.ink, fontVariant: ["tabular-nums"] },
+  amount: { fontFamily: fontFamily.heading, fontSize: fontSize.lg, color: mobile.colors.ink },
+  total: { fontFamily: fontFamily.heading, fontSize: fontSize["2xl"], color: mobile.colors.ink, fontVariant: ["tabular-nums"] },
   bar: { gap: 4 },
   level: { ...dsText.caption, fontFamily: fontFamily.bodySemibold, color: mobile.colors.ink },
   danger: { color: mobile.colors.warning },

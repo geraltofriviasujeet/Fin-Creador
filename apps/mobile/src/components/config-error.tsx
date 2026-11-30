@@ -1,4 +1,5 @@
-import { StyleSheet, Text, View } from "react-native";
+import { StyleSheet, View } from "react-native";
+import { Text } from "@/components/app-text";
 import { Card, CardTitle } from "@/components/card";
 import { Logo } from "@/components/logo";
 import { Screen } from "@/components/screen";

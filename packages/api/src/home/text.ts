@@ -7,25 +7,43 @@ import type { HomeData } from "./view"
 // shortfall or a bill up) and formatted with formatMoneyWhole. A total made of listed rows is
 // the sum of the rows as rounded, so what is on screen adds up; the maths stays in paise.
 
+export type HeroFigure = {
+  label: string
+  minor: number
+  /** A small line under the figure: "at start of today" once something is spent today. */
+  caption?: string
+}
+
 export type HeroText = {
   title: "Safe to spend today"
   /** The big figure, already rounded down to whole units (never below 0). */
   amountMinor: number
   /** "a day, until 1 Dec", or with a limit "left of your ₹1,000 daily limit". */
   suffix: string
-  /** "After you pay your bills, …", "₹3,300 left today", "₹3,000 short before 1 Dec"; may be empty. */
+  /** The phone card's shorter suffix: "a day · until 1 Dec", or the limit wording. */
+  cardSuffix: string
+  /** Every line, in order (web Overview): "After you pay your bills, …", "₹3,300 left today", a shortfall; may be empty. */
   lines: string[]
-  /** The shortfall (lines[0]) is shown as a warning. */
+  /** The lines the phone keeps on the card: a shortfall, left or over today, money lent today. */
+  cardLines: string[]
+  /** The lines the phone moves into the details sheet: the after-bills explanation, payday pending. */
+  detailLines: string[]
+  /** The shortfall (lines[0] and cardLines[0]) is shown as a warning. */
   short: boolean
   /** One quiet line under the spent bar, information only: the limit is more than money left after bills. */
   note: string | null
-  /** The hero's figures: At start of today, Bills due, For goals (whole units). */
-  figures: { label: string; minor: number }[]
-  /** Spent today against the daily figure (0..1, may pass 1), or null when short. */
-  spentBar: { value: number; label: string } | null
+  /** The hero's figures: Money left with you, Bills, Goals (whole units). */
+  figures: HeroFigure[]
+  /** Spent today against the daily figure (0..1, may pass 1), or null when short. `text` is "₹1,200 spent today". */
+  spentBar: { value: number; label: string; text: string } | null
   /** Everything above in one sentence, for screen readers. */
   label: string
 }
+
+/** The figures' names (13e PR 2; were At start of today, Bills due, For goals). */
+export const FIGURE_LABELS = { moneyLeft: "Money left with you", bills: "Bills", goals: "Goals" } as const
+/** Under Money left with you once something is spent today: the figure is the start-of-day balance. */
+export const START_OF_TODAY_CAPTION = "at start of today"
 
 /** Under the no-limit figure (owner, decisions log 2026-11-24 "Daily spend limit: final rule"). */
 export const AFTER_BILLS_LINE = "After you pay your bills, you can spend this much each day."
@@ -59,9 +77,11 @@ const sentence = (parts: readonly string[]) => parts.map((p) => p.replace(/\.$/,
 
 function bar(spentMinor: number, dailyMinor: number, shownDailyMinor: number, currency: string) {
   const bps = dailyMinor > 0 ? ratioToBasisPoints(spentMinor, dailyMinor) : null
+  const spent = `${money(up(spentMinor, currency), currency)} spent today`
   return {
     value: bps === null ? (spentMinor > 0 ? 1 : 0) : bps / 10_000,
-    label: `${money(up(spentMinor, currency), currency)} spent today of ${money(shownDailyMinor, currency)}`,
+    label: `${spent} of ${money(shownDailyMinor, currency)}`,
+    text: spent,
   }
 }
 
@@ -70,15 +90,21 @@ function bar(spentMinor: number, dailyMinor: number, shownDailyMinor: number, cu
  * With a limit: only "₹X left of your ₹Y daily limit" and the spent bar (no shortfall there),
  * a "₹Z over today's limit" line once today's spending passes it, and the safety note.
  * Without: (money left − bills) ÷ days left as "₹Y a day, until {date}", the after-bills line
- * and what is left today, or "₹X short before {date}" when the bills need more.
+ * and what is left today, or "₹X short before {date}" when the bills need more. "Left today"
+ * is left out while nothing is spent or lent today: it would repeat the big figure.
  */
 export function heroText(home: Pick<HomeData, "safe" | "currency" | "spentTodayMinor" | "limit">): HeroText {
   const { safe, currency, limit } = home
-  const figures = [
-    { label: "At start of today", minor: down(safe.moneyLeftMinor, currency) },
+  const figures: HeroFigure[] = [
+    // The start-of-day balance the maths uses; once something is spent today, say so.
+    {
+      label: FIGURE_LABELS.moneyLeft,
+      minor: down(safe.moneyLeftMinor, currency),
+      ...(home.spentTodayMinor > 0 ? { caption: START_OF_TODAY_CAPTION } : {}),
+    },
     // The counted bills as each row shows them (exact total: safe.billsMinor).
-    { label: "Bills due", minor: addMinor(...safe.bills.map(billDisplayMinor)) },
-    { label: "For goals", minor: up(safe.goalSavingMinor, currency) },
+    { label: FIGURE_LABELS.bills, minor: addMinor(...safe.bills.map(billDisplayMinor)) },
+    { label: FIGURE_LABELS.goals, minor: up(safe.goalSavingMinor, currency) },
   ]
   const title = "Safe to spend today" as const
 
@@ -93,7 +119,10 @@ export function heroText(home: Pick<HomeData, "safe" | "currency" | "spentTodayM
       title,
       amountMinor,
       suffix,
+      cardSuffix: suffix,
       lines,
+      cardLines: lines,
+      detailLines: [],
       short: false,
       note,
       figures,
@@ -108,23 +137,29 @@ export function heroText(home: Pick<HomeData, "safe" | "currency" | "spentTodayM
   const inAccounts = accounts.length > 0 ? ` in ${accounts.join(" and ")}` : ""
   const amountMinor = down(safe.dailyMinor, currency)
   const short = safe.shortMinor > 0
-  const lines: string[] = []
+  const cardLines: string[] = []
+  const detailLines: string[] = []
   if (short) {
-    lines.push(`${money(up(safe.shortMinor, currency), currency)} short before ${until}${inAccounts}`)
+    cardLines.push(`${money(up(safe.shortMinor, currency), currency)} short before ${until}${inAccounts}`)
   } else {
-    lines.push(AFTER_BILLS_LINE)
-    if (safe.leftTodayMinor >= 0) lines.push(`${money(down(safe.leftTodayMinor, currency), currency)} left today`)
-    else lines.push(`${money(up(-safe.leftTodayMinor, currency), currency)} over today's figure`)
+    detailLines.push(AFTER_BILLS_LINE)
+    if (safe.leftTodayMinor < 0) cardLines.push(`${money(up(-safe.leftTodayMinor, currency), currency)} over today's figure`)
+    else if (home.spentTodayMinor > 0 || safe.lentTodayMinor > 0) cardLines.push(`${money(down(safe.leftTodayMinor, currency), currency)} left today`)
     // Money lent today lowers what is left, but it isn't spending (not on the spent bar).
-    if (safe.lentTodayMinor > 0) lines.push(lentTodayLine(safe.lentTodayMinor, currency))
+    if (safe.lentTodayMinor > 0) cardLines.push(lentTodayLine(safe.lentTodayMinor, currency))
   }
-  if (safe.paydayPending) lines.push("Income due today isn't counted until you record it.")
+  if (safe.paydayPending) detailLines.push("Income due today isn't counted until you record it.")
+  // The web shows them all: a shortfall first, else the explanation above what is left today.
+  const lines = short ? [...cardLines, ...detailLines] : [detailLines[0]!, ...cardLines, ...detailLines.slice(1)]
   const suffix = `a day, until ${until}`
   return {
     title,
     amountMinor,
     suffix,
+    cardSuffix: `a day · until ${until}`,
     lines,
+    cardLines,
+    detailLines,
     short,
     note: null,
     figures,

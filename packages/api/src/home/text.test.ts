@@ -31,14 +31,19 @@ describe("heroText", () => {
     expect(h.title).toBe("Safe to spend today")
     expect(h.amountMinor).toBe(R(4_750))
     expect(h.suffix).toBe("a day, until 1 Dec")
+    expect(h.cardSuffix).toBe("a day · until 1 Dec")
     expect(h.lines).toEqual([AFTER_BILLS_LINE, "₹3,550 left today"])
+    // The phone: left today on the card, the explanation in the details sheet.
+    expect(h.cardLines).toEqual(["₹3,550 left today"])
+    expect(h.detailLines).toEqual([AFTER_BILLS_LINE])
     expect(h.note).toBeNull()
     expect(h.figures).toEqual([
-      { label: "At start of today", minor: R(42_000) },
-      { label: "Bills due", minor: R(4_000) },
-      { label: "For goals", minor: R(2_000) },
+      { label: "Money left with you", minor: R(42_000), caption: "at start of today" },
+      { label: "Bills", minor: R(4_000) },
+      { label: "Goals", minor: R(2_000) },
     ])
     expect(h.spentBar?.label).toBe("₹1,200 spent today of ₹4,750")
+    expect(h.spentBar?.text).toBe("₹1,200 spent today")
     expect(h.spentBar?.value).toBeCloseTo(1_200 / 4_750, 3)
     expect(h.short).toBe(false)
     expect(h.label).toBe(
@@ -52,6 +57,14 @@ describe("heroText", () => {
     expect(h.amountMinor).toBe(R(3_000))
   })
 
+  it("nothing spent today: no 'left today' (it would repeat the big figure) and no start-of-day caption", () => {
+    const h = heroText(home({ spentTodayMinor: 0 }))
+    expect(h.lines).toEqual([AFTER_BILLS_LINE])
+    expect(h.cardLines).toEqual([])
+    expect(h.figures[0]).toEqual({ label: "Money left with you", minor: R(42_000) })
+    expect(h.spentBar?.text).toBe("₹0 spent today")
+  })
+
   it("bills with paise: each row and Bills due round up the same way, so the rows add up", () => {
     // An EMI of ₹11,423.40 and a phone bill of ₹600.30: exact total ₹12,023.70.
     const bills = [
@@ -62,7 +75,7 @@ describe("heroText", () => {
     expect(h.safe.billsMinor).toBe(R(12_023) + 70) // the maths stays exact
     expect(bills.map(billDisplayMinor)).toEqual([R(11_424), R(601)])
     // ₹11,424 + ₹601, not the exact total rounded up (₹12,024).
-    expect(heroText(h).figures[1]).toEqual({ label: "Bills due", minor: R(12_025) })
+    expect(heroText(h).figures[1]).toEqual({ label: "Bills", minor: R(12_025) })
     // A single bill: the row and the total are the same figure.
     const one = heroText(home({ bills: [bills[0]!] }))
     expect(one.figures[1]!.minor).toBe(billDisplayMinor(bills[0]!))
@@ -79,6 +92,7 @@ describe("heroText", () => {
     const h = heroText(home(input))
     expect(h.amountMinor).toBe(0)
     expect(h.lines[0]).toBe("₹3,000 short before 1 Dec in HDFC Savings")
+    expect(h.cardLines[0]).toBe("₹3,000 short before 1 Dec in HDFC Savings") // stays on the phone's card
     expect(h.short).toBe(true)
     expect(h.spentBar).toBeNull()
     expect(shortWarnings(home(input))).toEqual(["Rent on 28 Nov leaves you ₹3,000 short in HDFC Savings"])
@@ -106,12 +120,15 @@ describe("heroText", () => {
   it("spending past today's figure says how far over, never a negative 'left'", () => {
     const h = heroText(home({ spentTodayMinor: R(5_000) }))
     expect(h.lines).toEqual([AFTER_BILLS_LINE, "₹250 over today's figure"])
+    expect(h.cardLines).toEqual(["₹250 over today's figure"])
     expect(h.spentBar?.value).toBeGreaterThan(1)
   })
 
   it("payday before the salary is recorded says so", () => {
     const h = heroText(home({ incomes: [{ ...salary, schedule: { ...salary.schedule, startDate: "2026-01-23" } }] }))
     expect(h.lines).toContain("Income due today isn't counted until you record it.")
+    expect(h.detailLines).toContain("Income due today isn't counted until you record it.")
+    expect(h.cardLines).not.toContain("Income due today isn't counted until you record it.")
   })
 
   it("payday-pending line keeps one full stop in the screen-reader label", () => {
@@ -131,13 +148,15 @@ describe("heroText with a daily spend limit", () => {
     const h = heroText({ ...home({}), limit: limit(R(1_750) + 50, R(1_200)) })
     expect(h.amountMinor).toBe(R(550))
     expect(h.suffix).toBe("left of your ₹1,750 daily limit")
+    expect(h.cardSuffix).toBe(h.suffix)
     expect(h.lines).toEqual([])
     expect(h.short).toBe(false)
     expect(h.note).toBeNull()
     expect(h.spentBar?.label).toBe("₹1,200 spent today of ₹1,750")
     expect(h.spentBar?.value).toBeCloseTo(1_200 / 1_750.5, 3)
     // The figures row stays as it is.
-    expect(h.figures.map((f) => f.label)).toEqual(["At start of today", "Bills due", "For goals"])
+    expect(h.figures.map((f) => f.label)).toEqual(["Money left with you", "Bills", "Goals"])
+    expect(h.spentBar?.text).toBe("₹1,200 spent today")
     expect(h.label).toBe("Safe to spend today: ₹550 left of your ₹1,750 daily limit")
   })
 
@@ -153,6 +172,7 @@ describe("heroText with a daily spend limit", () => {
     const h = heroText({ ...home({}), limit: limit(R(1_000), R(1_200)) })
     expect(h.amountMinor).toBe(0)
     expect(h.lines).toEqual(["₹200 over today's limit"])
+    expect(h.cardLines).toEqual(["₹200 over today's limit"])
     expect(h.spentBar?.value).toBeGreaterThan(1)
   })
 

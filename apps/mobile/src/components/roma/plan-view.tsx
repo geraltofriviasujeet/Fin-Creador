@@ -22,9 +22,10 @@ import type { CheckedPlan, PlanCandidate, PlanCandidates, PlanLine, PlanNames, P
 import * as WebBrowser from "expo-web-browser";
 import { ChevronDown, ChevronUp } from "lucide-react-native";
 import { type ReactNode, useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
+import { Text } from "@/components/app-text";
 import { Button, Tag } from "@/components/ds";
-import { dsText, fontFamily, mobile, spacing } from "@/theme";
+import { dsText, fontFamily, fontSize, mobile, spacing } from "@/theme";
 
 // A checked plan on the phone (13d PR 6), as the web's (apps/web/components/roma/plan-modal.tsx):
 // the summary card in the chat, and the plan itself in a sheet: the verdict card (the records-only
@@ -492,7 +493,7 @@ const styles = StyleSheet.create({
   headRow: { flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", gap: spacing[2] },
   stats: { gap: spacing[2] },
   stat: { gap: 2, borderWidth: 1, borderColor: mobile.colors.line, borderRadius: mobile.radius.tileSm, padding: spacing[3], backgroundColor: mobile.colors.surface },
-  statValue: { fontFamily: fontFamily.heading, fontSize: 20, lineHeight: 26, color: mobile.colors.ink, fontVariant: ["tabular-nums"] },
+  statValue: { fontFamily: fontFamily.heading, fontSize: fontSize.xl, lineHeight: 24, color: mobile.colors.ink, fontVariant: ["tabular-nums"] },
   negative: { color: mobile.colors.danger },
   note: { backgroundColor: mobile.categoryTints.blue, borderRadius: mobile.radius.tileSm, padding: spacing[3] },
   panel: { gap: spacing[3], backgroundColor: mobile.colors.surface, borderWidth: 1, borderColor: mobile.colors.line, borderRadius: mobile.radius.tile, padding: spacing[4] },
@@ -508,7 +509,7 @@ const styles = StyleSheet.create({
   statusOnForest: { borderWidth: 1, borderColor: mobile.colors.onForestMuted, borderRadius: 999, paddingHorizontal: spacing[2], paddingVertical: 2 },
   onForestSmall: { ...dsText.caption, color: mobile.colors.onForest, fontFamily: fontFamily.bodySemibold },
   onForest: { ...dsText.body, color: mobile.colors.onForest },
-  verdictHeadline: { fontFamily: fontFamily.heading, fontSize: 20, lineHeight: 26, color: mobile.colors.onForest },
+  verdictHeadline: { fontFamily: fontFamily.heading, fontSize: fontSize.xl, lineHeight: 24, color: mobile.colors.onForest },
   decided: { flexDirection: "row", alignItems: "center", gap: spacing[1], minHeight: 44, alignSelf: "flex-start" },
   decidedText: { ...dsText.caption, color: mobile.colors.lime, fontFamily: fontFamily.bodySemibold },
   signals: { gap: spacing[2], borderTopWidth: 1, borderTopColor: mobile.colors.onForestMuted, paddingTop: spacing[2] },

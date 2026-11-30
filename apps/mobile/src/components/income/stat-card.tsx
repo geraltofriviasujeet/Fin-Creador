@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { StyleSheet, View } from "react-native";
+import { Text } from "@/components/app-text";
 import { Card } from "@/components/card";
 import { letterSpacing } from "@fin-creador/design-tokens";
 import { colors, fontFamily, fontSize, spacing, text } from "@/theme";

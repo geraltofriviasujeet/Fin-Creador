@@ -1,7 +1,8 @@
 import type { RomaConversationSummary } from "@fin-creador/api";
 import { Trash2 } from "lucide-react-native";
 import { useEffect, useState } from "react";
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
+import { Text } from "@/components/app-text";
 import { BottomSheet, Button, Tag } from "@/components/ds";
 import { FormMessage } from "@/components/form-message";
 import { shortDateInZone } from "@/lib/income-format";

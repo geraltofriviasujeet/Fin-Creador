@@ -2,14 +2,15 @@ import { type DueItem, type LoanItem, fullDate, money } from "@fin-creador/api";
 import { LOAN_TYPE_LABELS } from "@fin-creador/domain";
 import { Stack, useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useState } from "react";
-import { RefreshControl, StyleSheet, Text, View } from "react-native";
+import { RefreshControl, StyleSheet, View } from "react-native";
+import { Text } from "@/components/app-text";
 import { Button, Card, ProgressBar, Tag } from "@/components/ds";
 import { SectionProblem, SectionSkeleton, SectionUnavailable } from "@/components/plan/section-state";
 import { Screen } from "@/components/screen";
 import { param } from "@/lib/income-format";
 import { findLoan, loanSheet, paySheet, useLoansView } from "@/lib/loans-data";
 import { dueAmount, emisPaid, emisPaidText, loanBadgeTag, payableIds, ratePercent } from "@/lib/loans-text";
-import { colors, dsText, fontFamily, mobile, spacing } from "@/theme";
+import { colors, dsText, fontFamily, fontSize, mobile, spacing } from "@/theme";
 
 // One loan (Sprint 13c PR 4a), opened from Loans & dues: what it owes, the next EMI (Pay, Will pay
 // later), the loan's facts, Edit, Archive, Link to card for a credit card EMI, and the schedule
@@ -233,8 +234,8 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   start: { alignSelf: "flex-start" },
   titleRow: { flexDirection: "row", alignItems: "center", gap: spacing[2] },
-  total: { fontFamily: fontFamily.heading, fontSize: 28, color: mobile.colors.ink, fontVariant: ["tabular-nums"] },
-  amount: { fontFamily: fontFamily.heading, fontSize: 22, color: mobile.colors.ink, fontVariant: ["tabular-nums"] },
+  total: { fontFamily: fontFamily.heading, fontSize: fontSize["3xl"], color: mobile.colors.ink, fontVariant: ["tabular-nums"] },
+  amount: { fontFamily: fontFamily.heading, fontSize: fontSize.xl, color: mobile.colors.ink, fontVariant: ["tabular-nums"] },
   bar: { gap: 4 },
   short: { ...dsText.caption, fontFamily: fontFamily.bodySemibold, color: mobile.colors.warning },
   actions: { flexDirection: "row", gap: spacing[3], marginTop: spacing[1] },

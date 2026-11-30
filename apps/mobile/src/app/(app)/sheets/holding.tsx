@@ -17,7 +17,8 @@ import { holdingFormSchema } from "@fin-creador/schemas";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { RotateCw } from "lucide-react-native";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
+import { Text } from "@/components/app-text";
 import { Button } from "@/components/button";
 import { Tag } from "@/components/ds";
 import { FormMessage } from "@/components/form-message";
@@ -31,7 +32,7 @@ import { type HoldingAction, useInvestmentsView } from "@/lib/investments-data";
 import { KIND_LABEL, priceLine, recordName } from "@/lib/investments-text";
 import { getSupabase } from "@/lib/supabase";
 import { useSave } from "@/lib/use-save";
-import { colors, dsText, fontFamily, radius, spacing, text } from "@/theme";
+import { colors, dsText, fontFamily, fontSize, radius, spacing, text } from "@/theme";
 
 // Holding sheet (Sprint 13c PR 6): add a record in two steps (search the fund or share, then
 // units, buy price and date), edit one (the instrument stays), archive, or delete an archived
@@ -280,10 +281,10 @@ const styles = StyleSheet.create({
   titleRow: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: spacing[2] },
   chosen: { flexDirection: "row", alignItems: "flex-start", gap: spacing[3], padding: spacing[3], borderRadius: radius.control, backgroundColor: colors.canvas },
   preview: { gap: 4, padding: spacing[4], borderRadius: radius.control, backgroundColor: colors.canvas },
-  previewAmount: { fontFamily: fontFamily.heading, fontSize: 24, color: colors.ink, fontVariant: ["tabular-nums"] },
+  previewAmount: { fontFamily: fontFamily.heading, fontSize: fontSize["2xl"], color: colors.ink, fontVariant: ["tabular-nums"] },
   results: { gap: spacing[2] },
   result: { flexDirection: "row", alignItems: "flex-start", gap: spacing[3], padding: spacing[3], borderRadius: radius.control, borderWidth: 1, borderColor: colors.line, minHeight: 44 },
   pressed: { backgroundColor: colors.canvas },
   price: { alignItems: "flex-end", gap: 2 },
-  priceText: { fontFamily: fontFamily.bodySemibold, fontSize: 14, color: colors.ink, fontVariant: ["tabular-nums"] },
+  priceText: { fontFamily: fontFamily.bodySemibold, fontSize: fontSize.sm, color: colors.ink, fontVariant: ["tabular-nums"] },
 });
