@@ -1,4 +1,5 @@
 import { z } from "zod"
+import type { PlanRequest } from "./roma-plan"
 
 // Roma's wire shapes (Sprint 13d), shared by the web and the phone. The answer body is built in
 // code by the web's POST /api/ai/chat (apps/web/lib/ai/handle.ts, ChatResponseBody); a client
@@ -107,8 +108,8 @@ export const romaChatAnswerSchema = z.object({
   webNotices: z.array(text).optional(),
   citations: z.array(citation).optional(),
   tax: taxBlock.optional(),
-  // A detailed plan (10.9). Its full shape is checked where it is shown (13d PR 6); until then a
-  // client only needs to know one is there.
+  // A detailed plan (10.9). Its full shape (checkedPlanSchema) is checked where it is shown, so
+  // an older client still reads the rest of the answer.
   plan: z.unknown().optional(),
   planLink: z.object({ messageId: text, goal: z.object({ id: text, name: text }).nullable() }).optional(),
   conversationId: text.nullable(),
@@ -126,7 +127,7 @@ export type RomaChatResponse = z.infer<typeof romaChatResponseSchema>
 export type RomaChatAnswer = z.infer<typeof romaChatAnswerSchema>
 
 /** What a client sends: the question, and the conversation it continues (absent or null starts a new one). The route validates it. */
-export type RomaChatRequest = { question: string; conversationId?: string | null }
+export type RomaChatRequest = { question: string; conversationId?: string | null; /** A plan from the intake (10.9; the phone from 13d PR 6): answered by the plan run. */ plan?: PlanRequest }
 
 /** Web lookups left for the caller (10.9 follow-up): advice before a plan intake; the database decides. */
 export const romaLookupsLeftSchema = z.object({

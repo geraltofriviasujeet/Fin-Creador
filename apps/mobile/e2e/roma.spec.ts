@@ -11,7 +11,8 @@ import { createConfirmedUser } from "./demo-user";
 // a phone), so the test passes each request through unchanged with Playwright's own fetch and
 // adds the CORS headers to the reply only. Screenshots: the off state, an answer with its table,
 // the tab's header (13d PR 4: one title row, no app top bar) and History; 13d PR 5: the phone's
-// Settings with the Roma switch, and a goal's Ask Roma with the question filled in.
+// Settings with the Roma switch, and a goal's Ask Roma with the question filled in. 13d PR 6: a
+// plan answer in the chat and the "Add to my goals" sheet filled in from it.
 
 const SHOTS = "e2e-screenshots";
 const WEB = /^http:\/\/localhost:3000\/api\/ai\//;
@@ -253,4 +254,76 @@ test("Settings turns Roma on; a goal's Ask Roma fills the question and waits; Ho
   await expect(tab(page, "Roma")).toHaveAttribute("aria-selected", "true");
   await expect(question).toHaveValue("");
   expect(seen.filter((s) => s.method === "POST" && s.path === "/api/ai/chat")).toHaveLength(0);
+});
+
+test("Roma plans: the intake, the plan answer and sheet, and Add to my goals linked to the plan", async ({ page }) => {
+  const seen = await passThroughToWeb(page);
+  const { email, password } = await createConfirmedUser("roma-plan");
+  const demo = await demoClient(email, password);
+  const { data: auth } = await demo.client.auth.getUser();
+  const { error } = await demo.client.from("profiles").update({ roma_enabled: true }).eq("id", auth.user?.id ?? "");
+  expect(error).toBeNull();
+
+  await signIn(page, email, password);
+  await tab(page, "Roma").click();
+  const screen = roma(page);
+  await screen.getByLabel("Your question").fill("Plan my trip to Goa in January for 2 people, 4 nights");
+  await screen.getByRole("button", { name: "Send" }).click();
+
+  // The intake, not an answer: nothing is sent until "Make the plan".
+  const intake = screen.getByTestId("plan-intake");
+  await expect(intake.getByText(/From your question: Goa, \d{4}-01, 4 nights, 2 travellers\./)).toBeVisible();
+  expect(seen.filter((s) => s.method === "POST" && s.path === "/api/ai/chat")).toHaveLength(0);
+  await intake.getByLabel("Travelling from which city?", { exact: true }).fill("Delhi");
+  await intake.getByRole("button", { name: "Skip: What kind of stay?" }).click();
+  await expect(intake.getByText("Skipped: this shows as no estimate.")).toBeVisible();
+  await intake.getByRole("button", { name: "Make the plan" }).click();
+
+  // The summary card in the chat, from the checked plan the route sent.
+  const summary = screen.getByTestId("plan-summary");
+  await expect(summary.getByText(/^(This trip fits your current plan\.|This trip does not fit your current plan yet\.|Roma can't say yet whether this trip fits\.)$/)).toBeVisible();
+  await expect(summary).toContainText("Estimated cost");
+  await expect(summary).toContainText("2 of 6");
+  await expect(intake).toHaveCount(0);
+  expect(seen.filter((s) => s.method === "POST" && s.path === "/api/ai/chat" && s.bearer)).toHaveLength(1);
+  await shot(page, "roma-plan-answer");
+
+  // The plan sheet: heading, the verdict card with the records-only verdict first, every line.
+  await summary.getByRole("button", { name: "Open the plan" }).click();
+  const plan = page.getByTestId("plan-view");
+  await expect(page.getByRole("heading", { name: /^Delhi to Goa · January \d{4}$/ })).toBeVisible();
+  await expect(page.getByText(/^4 nights · 2 travellers · Created \d{1,2} [A-Z][a-z]{2} \d{4}$/)).toBeVisible();
+  await expect(plan.getByText("From your records:", { exact: false }).first()).toBeVisible();
+  await expect(plan.getByTestId("plan-lines").getByText("Transport", { exact: true })).toBeVisible();
+
+  // Create travel goal: the phone's goal sheet, filled in from the plan; nothing added until Add goal.
+  await page.getByRole("button", { name: "Create travel goal" }).click();
+  const form = page.getByTestId("plan-goal-form");
+  await expect(page.getByRole("heading", { name: "Add to my goals", exact: true })).toBeVisible();
+  await expect(form.getByText(/^Filled in from the plan\./)).toBeVisible();
+  await expect(form.getByLabel("Name", { exact: true })).toHaveValue("Trip to Goa");
+  await expect(form.getByLabel("People", { exact: true })).toHaveValue("2");
+  await expect(form.getByLabel("Days", { exact: true })).toHaveValue("5");
+  await expect(form.getByLabel("Transport", { exact: true })).not.toHaveValue("");
+  await shot(page, "roma-plan-goal");
+
+  // The plan doesn't know how they travel or where they stay: the person chooses, then adds.
+  await form.getByLabel("Name", { exact: true }).fill("Goa in January");
+  await form.getByRole("button", { name: /^Travel by:/ }).click();
+  await page.getByRole("button", { name: "Flight", exact: true }).click();
+  await form.getByRole("button", { name: /^Stay type:/ }).click();
+  await page.getByRole("button", { name: "Hotel", exact: true }).click();
+  await form.getByRole("button", { name: "Add goal", exact: true }).click();
+  await expect(page.getByTestId("plan-goal-added")).toContainText("Added to your goals as “Goa in January”.");
+  await expect(page.getByRole("button", { name: "Create travel goal" })).toHaveCount(0);
+
+  // An ordinary goal, linked to the plan's turn (under RLS, the person's own rows).
+  const { data: goals } = await demo.client.from("goals").select("name, plan_message_id");
+  expect(goals).toHaveLength(1);
+  expect(goals?.[0]?.name).toBe("Goa in January");
+  expect(goals?.[0]?.plan_message_id).not.toBeNull();
+
+  // Back in the chat, the summary says so too.
+  await page.getByRole("button", { name: "Close", exact: true }).last().click();
+  await expect(roma(page).getByTestId("plan-goal")).toHaveText("Added to your goals as “Goa in January”.");
 });

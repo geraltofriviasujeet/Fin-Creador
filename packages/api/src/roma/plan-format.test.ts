@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
-import { changeParts, lineCaption, planHeading, planVerdictCard, recordsLine, totalFigure } from "./format"
-import { type CheckedPlan, type PlanLine, checkedPlanSchema } from "./types"
+import { changeParts, lineCaption, planHeading, planVerdictCard, recordsLine, totalFigure } from "./plan-format"
+import { type CheckedPlan, type PlanLine, checkedPlanSchema } from "@fin-creador/schemas"
 
 // The modal's and the PDF's wording (redesign, 2026-11-09): all from the checked plan.
 

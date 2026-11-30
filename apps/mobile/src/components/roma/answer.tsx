@@ -1,5 +1,6 @@
 import { ROMA_INFORMATIONAL, basisLabels, boldParts } from "@fin-creador/api";
-import type { RomaChatAnswer } from "@fin-creador/schemas";
+import { type RomaChatAnswer, checkedPlanSchema } from "@fin-creador/schemas";
+import { useRouter } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
 import { ChevronDown, ChevronUp, Sparkles } from "lucide-react-native";
 import { useState } from "react";
@@ -7,6 +8,8 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 import { Button, Tag } from "@/components/ds";
 import { FormMessage } from "@/components/form-message";
 import { romaWebUrl } from "@/lib/roma-data";
+import { showPlan, usePlanGoal } from "@/lib/roma-plan-handover";
+import { PlanSummary } from "./plan-view";
 import { checkLabel, periodTag, splitVerdict, webPrice, webTotal } from "@/lib/roma-text";
 import { dsText, fontFamily, mobile, spacing } from "@/theme";
 
@@ -14,7 +17,8 @@ import { dsText, fontFamily, mobile, spacing } from "@/theme";
 // check's own verdict, or the answer's first sentence), then the working table of figures, the
 // tags (what was read and the period) and "Informational only". Check cards, tax, knowledge base
 // sources and web estimates as on the web (apps/web/components/roma/roma-chat.tsx), every value
-// as the route sent it: the phone works nothing out. A plan opens on the web until 13d PR 6.
+// as the route sent it: the phone works nothing out. A plan (13d PR 6) shows its summary card and
+// opens in the plan sheet; one whose shape this build doesn't know opens on the web.
 
 type Answer = RomaChatAnswer;
 
@@ -46,14 +50,15 @@ export function QuestionBubble({ text }: { text: string }) {
   );
 }
 
-export function RomaAnswer({ answer }: { answer: Answer }) {
+/** `today`: the person's today (YYYY-MM-DD), the date a plan answered now was made. */
+export function RomaAnswer({ answer, today }: { answer: Answer; today: string }) {
   const tags = [...basisLabels(answer.basis), ...answer.periods.map(periodTag)];
   return (
     <View style={styles.reply} testID="roma-answer">
       <RomaMark />
       <View style={styles.replyBody}>
         <Text style={dsText.label}>Roma</Text>
-        {answer.plan ? <PlanOnWeb conversationId={answer.conversationId} /> : <AnswerBody answer={answer} />}
+        {answer.plan ? <PlanAnswer answer={answer} today={today} /> : <AnswerBody answer={answer} />}
         {tags.length > 0 ? (
           <View style={styles.tags} accessibilityLabel={`Tags: ${tags.join(", ")}`}>
             {tags.map((t) => (
@@ -257,11 +262,31 @@ function WebEstimates({ web }: { web: NonNullable<Answer["web"]> }) {
   );
 }
 
+/** A plan's summary card; "Open the plan" shows it in the plan sheet. */
+function PlanAnswer({ answer, today }: { answer: Answer; today: string }) {
+  const router = useRouter();
+  const parsed = checkedPlanSchema.safeParse(answer.plan);
+  const messageId = answer.planLink?.messageId ?? null;
+  const goal = usePlanGoal(messageId, answer.planLink?.goal ?? null);
+  if (!parsed.success) return <PlanOnWeb conversationId={answer.conversationId} />;
+  const plan = parsed.data;
+  return (
+    <PlanSummary
+      plan={plan}
+      goal={goal}
+      onOpen={() => {
+        showPlan({ plan, messageId, madeOn: today, goal: answer.planLink?.goal ?? null, conversationId: answer.conversationId });
+        router.push("/sheets/roma-plan");
+      }}
+    />
+  );
+}
+
 function PlanOnWeb({ conversationId }: { conversationId: string | null }) {
   return (
     <View style={styles.check}>
       <Text style={dsText.cardTitle}>Roma made a plan</Text>
-      <Text style={dsText.body}>Plans open on the web for now.</Text>
+      <Text style={dsText.body}>This plan opens on the web.</Text>
       <Button
         label="Open on the web"
         variant="secondary"

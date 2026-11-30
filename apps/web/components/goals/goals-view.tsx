@@ -3,7 +3,7 @@
 import { useState } from "react"
 import Link from "next/link"
 import { ChevronLeft, ChevronRight, Plus, Sparkles } from "lucide-react"
-import type { BudgetCategory, BudgetItem, GoalItem, GoalsView, WriteResult } from "@fin-creador/api"
+import { type BudgetCategory, type BudgetItem, type GoalItem, type GoalsView, type WriteResult, romaGoalQuestion } from "@fin-creador/api"
 import { type GoalType, formatPercentFromBasisPoints, minorToInputString } from "@fin-creador/domain"
 import { EMI_ROUNDING_NOTE_SHORT, GOAL_TYPE_OPTIONS, GOAL_UPFRONT_LABEL, ITEM_PAYMENTS, LOAN_PAYMENTS, VEHICLE_KIND_OPTIONS } from "@fin-creador/schemas"
 import { deleteGoalAction, setCategoryBudgetAction, setGoalArchivedAction, setGoalSavedAction } from "@/app/(app)/goals/actions"
@@ -272,7 +272,8 @@ function answersLine(item: GoalItem): string | null {
 }
 
 /** Opens Roma with the goal-check question filled in; the person still sends it (10.4). */
-export const romaGoalHref = (name: string) => `/roma?${new URLSearchParams({ ask: `Can I reach ${name}?` })}`
+/** A goal's "Ask Roma": the phone's question, filled in on the Roma page and waiting for Send. */
+export const romaGoalHref = (name: string) => `/roma?${new URLSearchParams({ ask: romaGoalQuestion(name) })}`
 
 function GoalCard({ item, onOpen }: { item: GoalItem; onOpen: (kind: "edit" | "saved" | "archive") => void }) {
   const { goal, plan, figures } = item

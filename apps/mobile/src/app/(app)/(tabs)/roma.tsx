@@ -1,20 +1,24 @@
-import { ROMA_DATA_NOTICE } from "@fin-creador/api";
-import { MAX_QUESTION_CHARS, type RomaChatAnswer, type RomaStatus } from "@fin-creador/schemas";
+import { ROMA_DATA_NOTICE, detectPlan } from "@fin-creador/api";
+import { localDateInTimeZone } from "@fin-creador/domain";
+import { MAX_QUESTION_CHARS, type PlanRequest, type RomaChatAnswer, type RomaStatus } from "@fin-creador/schemas";
 import { useFocusEffect, useRouter } from "expo-router";
 import type { RomaConversationSummary } from "@fin-creador/api";
 import { ArrowUp, CloudOff, History, MessageSquarePlus, Sparkles } from "lucide-react-native";
-import { type ReactNode, useCallback, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, type ScrollViewInstance, StyleSheet, Text, TextInput, View } from "react-native";
 import { Button, Chip, EmptyState, OfflineBanner, RAISED_ADD_OVERLAP } from "@/components/ds";
 import { FormMessage } from "@/components/form-message";
 import { QuestionBubble, RomaAnswer, RomaMark } from "@/components/roma/answer";
 import { RomaHistorySheet } from "@/components/roma/history-sheet";
+import { PlanIntake } from "@/components/roma/plan-intake";
 import { BellAndSettings, HeaderIconButton, TabHeader } from "@/components/tab-header";
 import { signOut } from "@/lib/auth-actions";
+import { loadProfile } from "@/lib/profile";
 import { askRoma, readRomaStatus } from "@/lib/roma-client";
 import { romaDeps } from "@/lib/roma-data";
 import { takeRomaHandOver } from "@/lib/roma-handover";
 import { openRomaConversation } from "@/lib/roma-history";
+import { takePickedModel } from "@/lib/roma-plan-handover";
 import { type RomaProblem, lookupsText, problemFor, romaFollowUps } from "@/lib/roma-text";
 import { dsText, fontFamily, mobile, spacing } from "@/theme";
 
@@ -30,8 +34,16 @@ import { dsText, fontFamily, mobile, spacing } from "@/theme";
 // 13d PR 5: "Turn on in Settings" opens the phone's Settings; a goal's Ask Roma hands over a
 // question (lib/roma-handover.ts) that fills the box in a new chat and waits for Send, never sent;
 // Home's hands over "", which clears the box.
+// 13d PR 6: a question that asks for a trip or purchase plan opens the plan intake (questions
+// written in code, each skippable) instead of being sent, as on the web; "Make the plan" sends the
+// question with the plan. A plan answer shows its summary card and opens in the plan sheet, with
+// "Add to my goals". A shortlist's "Pick this model" comes back here and makes that model's plan.
 
 type Turn = { id: string; question: string; answer: RomaChatAnswer };
+
+/** The profile's currency and time zone, for the intake's amounts and months; India-first until read. */
+type Region = { currency: string; timeZone: string };
+const DEFAULT_REGION: Region = { currency: "INR", timeZone: "Asia/Kolkata" };
 
 type Load =
   | { kind: "loading" }
@@ -52,6 +64,9 @@ export default function RomaScreen() {
   const [offline, setOffline] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [opening, setOpening] = useState(false);
+  const [intake, setIntake] = useState<{ question: string; draft: PlanRequest } | null>(null);
+  const [region, setRegion] = useState<Region>(DEFAULT_REGION);
+  const today = localDateInTimeZone(new Date(), region.timeZone);
   const scroll = useRef<ScrollViewInstance>(null);
   const busy = useRef(false);
   const router = useRouter();
@@ -80,6 +95,16 @@ export default function RomaScreen() {
   }, []);
 
 
+  useEffect(() => {
+    let live = true;
+    void loadProfile().then((r) => {
+      if (live && r.ok) setRegion({ currency: r.values.currency || DEFAULT_REGION.currency, timeZone: r.values.timeZone || DEFAULT_REGION.timeZone });
+    });
+    return () => {
+      live = false;
+    };
+  }, []);
+
   // Each visit reads the status again (Roma may have been turned on in Settings meanwhile).
   // A question handed over by a goal (or a clear from Home) is filled in, never sent, as on the
   // web; not while a question is out (its answer would land in the new chat).
@@ -87,6 +112,12 @@ export default function RomaScreen() {
     useCallback(() => {
       void readStatus();
       if (busy.current) return;
+      // A shortlist's "Pick this model" (the plan sheet): that model's plan, sent at once as on the web.
+      const picked = takePickedModel();
+      if (picked) {
+        void sendRef.current(picked.words, picked.plan);
+        return;
+      }
       const handed = takeRomaHandOver();
       if (handed === null) return;
       const q = handed.trim().slice(0, MAX_QUESTION_CHARS);
@@ -95,12 +126,27 @@ export default function RomaScreen() {
         setTurns([]);
         setConversationId(null);
         setProblem(null);
+        setIntake(null);
       }
       setQuestion(q);
     }, [readStatus]),
   );
 
-  async function send(text: string) {
+  /** The composer's Send: a plan question opens the intake first; nothing is sent until it is done. */
+  function ask(text: string) {
+    const q = text.trim();
+    if (!q || busy.current || offline) return;
+    const draft = detectPlan(q, today);
+    if (draft) {
+      setProblem(null);
+      setIntake({ question: q, draft });
+      toEnd();
+      return;
+    }
+    void send(q);
+  }
+
+  async function send(text: string, plan?: PlanRequest) {
     const q = text.trim();
     if (!q || busy.current || offline) return;
     busy.current = true;
@@ -109,10 +155,11 @@ export default function RomaScreen() {
     setQuestion(q);
     toEnd();
     try {
-      const outcome = await askRoma({ question: q, conversationId }, romaDeps());
+      const outcome = await askRoma({ question: q, conversationId, ...(plan ? { plan } : {}) }, romaDeps());
       if (outcome.kind === "answer") {
         setTurns((t) => [...t, { id: `t${++turnSeq}`, question: q, answer: outcome.answer }]);
         setQuestion("");
+        setIntake(null);
         if (outcome.answer.saved && outcome.answer.conversationId) setConversationId(outcome.answer.conversationId);
         toEnd();
         return;
@@ -130,10 +177,15 @@ export default function RomaScreen() {
     }
   }
 
+  // The focus callback is made once; it sends through the latest send (this conversation, offline or not).
+  const sendRef = useRef(send);
+  sendRef.current = send;
+
   function startNew() {
     setTurns([]);
     setConversationId(null);
     setProblem(null);
+    setIntake(null);
   }
 
   async function openConversation(c: RomaConversationSummary) {
@@ -147,6 +199,7 @@ export default function RomaScreen() {
       if (stored === "error") return setProblem({ tone: "error", message: "We couldn't open that conversation. Check your connection and try again." });
       if (stored === null) return setProblem({ tone: "info", message: "That conversation was deleted." });
       setTurns(stored.map((t) => ({ id: t.id, question: t.question, answer: t.answer })));
+      setIntake(null);
       setConversationId(c.id);
       setQuestion("");
       toEnd();
@@ -241,18 +294,36 @@ export default function RomaScreen() {
               {turns.map((t) => (
                 <View key={t.id} style={styles.turn}>
                   <QuestionBubble text={t.question} />
-                  <RomaAnswer answer={t.answer} />
+                  <RomaAnswer answer={t.answer} today={today} />
                 </View>
               ))}
             </View>
           )}
+          {intake ? (
+            <PlanIntake
+              key={intake.question}
+              question={intake.question}
+              draft={intake.draft}
+              today={today}
+              currency={region.currency}
+              lookups={load.status.lookups}
+              pending={pending}
+              onPlan={(plan) => void send(intake.question, plan)}
+              onAsk={() => {
+                const q = intake.question;
+                setIntake(null);
+                void send(q);
+              }}
+              onCancel={() => setIntake(null)}
+            />
+          ) : null}
           {pending ? (
             <View style={styles.thinking} accessibilityLiveRegion="polite" accessible accessibilityLabel="Roma is thinking…">
               <RomaMark />
               <ActivityIndicator color={mobile.colors.ink} />
               <Text style={dsText.body}>Roma is thinking…</Text>
             </View>
-          ) : chips.length > 0 ? (
+          ) : chips.length > 0 && !intake ? (
             <View style={styles.chips} accessibilityLabel={turns.length === 0 ? "Try asking" : "Ask next"}>
               <Text style={dsText.caption}>{turns.length === 0 ? "Try asking" : "Ask next"}</Text>
               <View style={styles.chipRow}>
@@ -298,7 +369,7 @@ export default function RomaScreen() {
               accessibilityLabel="Send"
               accessibilityState={{ disabled: !canSend }}
               disabled={!canSend}
-              onPress={() => void send(question)}
+              onPress={() => ask(question)}
               style={({ pressed }) => [styles.send, !canSend && styles.sendOff, pressed && styles.pressed]}
             >
               <ArrowUp size={22} color={canSend ? mobile.colors.lime : mobile.colors.muted} />

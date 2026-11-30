@@ -54,6 +54,22 @@ EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY=sb_publishable_<your-key>
 EXPO_PUBLIC_WEB_URL=http://<your-computer-lan-ip>:3000
 ```
 
+**`EXPO_PUBLIC_WEB_URL` must point to a web app on the same Supabase project as the
+phone.** The phone signs in to the development project, and Roma's requests carry that
+session's token, so a web app on another project (the production site) refuses them and
+Roma shows as offline. `localhost` doesn't work either: on the phone it is the phone itself.
+Use one of:
+
+- **Your computer's local web app:** run `npm run dev` (with `apps/web/.env.local` on the
+  development project), then set `EXPO_PUBLIC_WEB_URL=http://<your-computer-lan-ip>:3000`.
+  On a Mac the Wi-Fi address is `ipconfig getifaddr en0`; the phone must be on the same
+  Wi-Fi.
+- **A Vercel Preview deployment** whose environment uses the development project: set
+  `EXPO_PUBLIC_WEB_URL=https://<your-preview-deployment>.vercel.app`. This works away from
+  your Wi-Fi.
+
+Restart Expo after changing it (`EXPO_PUBLIC_` values are read when the bundle is built).
+
 The publishable key is under Supabase Dashboard → Project Settings → API Keys.
 `.env.local` files are git-ignored; only the `.env.example` templates are committed, and
 the secret check fails CI if a real env file is ever tracked.

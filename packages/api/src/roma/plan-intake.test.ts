@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
-import { budgetIn, buildPlan, detectPlan, intakeQuestions, lookupsNotice, monthIn, parseMonth } from "./intake"
-import { planRequest } from "./types"
+import { budgetIn, buildPlan, detectPlan, intakeQuestions, lookupsNotice, monthIn, parseMonth } from "./plan-intake"
+import { planRequest } from "@fin-creador/schemas"
 
 // The plan intake: which questions are plans, what they already say, and only the questions still needed.
 

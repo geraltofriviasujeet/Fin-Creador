@@ -26,3 +26,6 @@ export function boldParts(text: string): { text: string; bold: boolean }[] {
     .map((part, i) => ({ text: i % 2 === 1 ? part : part.replace(/\*\*/g, ""), bold: i % 2 === 1 }))
     .filter((p) => p.text !== "")
 }
+
+/** The question a goal's "Ask Roma" fills in on web and phone (13d PR 5, PR 6); the person presses Send. */
+export const romaGoalQuestion = (name: string) => `What if I save more each month for ${name}?`

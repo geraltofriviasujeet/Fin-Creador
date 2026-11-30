@@ -1,4 +1,4 @@
-import { type GoalItem, type GoalsView, goalPaceOf, money, planGoals } from "@fin-creador/api";
+import { type GoalItem, type GoalsView, goalPaceOf, money, planGoals, romaGoalQuestion } from "@fin-creador/api";
 import type { GoalType } from "@fin-creador/domain";
 import { GOAL_TYPE_OPTIONS } from "@fin-creador/schemas";
 import { type Href, useRouter } from "expo-router";
@@ -17,7 +17,7 @@ import { SectionProblem, SectionSkeleton, SectionUnavailable } from "./section-s
 // the goal was added). Figures from the web Goals page's view (buildGoalsView); exact amounts.
 
 /** The question "Ask Roma" on a goal fills in on the Roma tab (13d PR 5); the person presses Send. */
-export const askRomaAboutGoal = (name: string) => `What if I save more each month for ${name}?`;
+export const askRomaAboutGoal = romaGoalQuestion;
 
 const ICON: Record<GoalType, LucideIcon> = {
   trip: Plane,

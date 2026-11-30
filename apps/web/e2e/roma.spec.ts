@@ -258,7 +258,7 @@ test("goal check: Yes for a goal within reach, No with what to change, the verdi
   await addOtherGoal(page, "Car 2027", "1,00,000", `${nextYear}-12-31`)
   // From the Goals page: the question is filled in, not sent.
   await page.getByRole("link", { name: "Ask Roma about Car 2027" }).click()
-  await expect(page.getByLabel("Your question")).toHaveValue("Can I reach Car 2027?")
+  await expect(page.getByLabel("Your question")).toHaveValue("What if I save more each month for Car 2027?")
   const yes = await ask(page, "Can I reach Car 2027?")
   await expect(yes.getByText("Goal check · Car 2027")).toBeVisible()
   await expect(yes.getByText("Yes.", { exact: true })).toBeVisible()

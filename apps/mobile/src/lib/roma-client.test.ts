@@ -37,6 +37,13 @@ describe("askRoma", () => {
     expect(t.refresh).not.toHaveBeenCalled();
   });
 
+  it("sends a plan from the intake with the question (13d PR 6)", async () => {
+    const t = deps([json(200, answer)]);
+    const plan = { kind: "trip" as const, destination: "Goa", origin: "Delhi", month: "2027-01", nights: 4, travellers: 2, style: null };
+    await askRoma({ question: "Plan my trip to Goa", conversationId: "c1", plan }, t.deps);
+    expect(JSON.parse(String(t.calls[0]?.init.body))).toEqual({ question: "Plan my trip to Goa", conversationId: "c1", plan });
+  });
+
   it("refreshes the session once on a 401 and asks again with the new token", async () => {
     const t = deps([json(401, { status: "error", code: "signed_out", message: "Sign in to ask Roma." }), json(200, answer)]);
     expect((await askRoma({ question: "q" }, t.deps)).kind).toBe("answer");
