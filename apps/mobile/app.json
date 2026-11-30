@@ -29,7 +29,9 @@
       [
         "expo-router",
         {
-          "asyncRoutes": { "web": false }
+          "asyncRoutes": {
+            "web": false
+          }
         }
       ],
       "expo-font",
@@ -46,6 +48,17 @@
       "expo-status-bar",
       "@react-native-community/datetimepicker"
     ],
-    "scheme": "fincreador"
+    "scheme": "fincreador",
+    "extra": {
+      "router": {
+        "asyncRoutes": {
+          "web": false
+        }
+      },
+      "eas": {
+        "projectId": "6e9d3ee6-da41-48a6-9e02-97adde2cae9a"
+      }
+    },
+    "owner": "fincreador"
   }
 }
