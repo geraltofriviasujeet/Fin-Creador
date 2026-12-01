@@ -7,7 +7,7 @@ import { createConfirmedUser } from "./demo-user";
 // Money lent on the phone (13c PR 4b) on Expo web at 390px against CI's throwaway local
 // Supabase, with a fresh demo user (seedLent: ₹5,000 lent to Rahul from HDFC Bank today, back
 // today; HDFC Bank ₹45,000, Cash ₹500). Figures are checked against the shared loader read as
-// the same user. Home's Due back and the bell, Plan's Owed to you, the Owed to you section and
+// the same user. Home's Due back and the bell, Due soon on Loans & liabilities, the Owed to you section and
 // its sheets (Lend with the shortfall, Received the rest, Won't get it back and Undo), Activity's
 // lent entries, and that a lent account never shows in an account picker. Screenshots (the
 // section and the Lend sheet) go to e2e-screenshots.
@@ -36,9 +36,14 @@ async function signIn(page: Page, email: string, password: string) {
   await expect(page.getByRole("tablist", { name: "Main" })).toBeVisible();
 }
 
+// Loans & liabilities and Investments open from Home's avatar menu (13e PR 3; they were under Plan).
+async function openFromMenu(page: Page, row: RegExp) {
+  await page.getByRole("tablist", { name: "Main" }).getByRole("tab", { name: "Home", exact: true }).click();
+  await page.getByRole("button", { name: "Profile menu" }).click();
+  await page.getByRole("button", { name: row }).click();
+}
 const tab = (page: Page, name: string) => page.getByRole("tablist", { name: "Main" }).getByRole("tab", { name, exact: true });
 // Expo web keeps other screens mounted under the current one: scope to the visible screen.
-const plan = (page: Page) => page.getByTestId("plan-screen");
 const loans = (page: Page) => page.getByTestId("loans-screen");
 const owed = (page: Page) => loans(page).getByTestId("owed-to-you");
 const inr = (minor: number) => formatMoney(minor, { currency: "INR" });
@@ -74,12 +79,10 @@ test("Money lent: Due back, the bell, Owed to you and its sheets, Activity, and 
   await expect(page.getByRole("heading", { name: "Received money from Rahul", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Cancel", exact: true }).click();
 
-  // 2. Plan → Loans & dues: the Owed to you total opens Loans & dues.
-  await tab(page, "Plan").click();
-  const owedLine = plan(page).getByTestId("plan-owed-to-you");
-  await expect(owedLine.getByText(inr(5_000_00), { exact: true })).toBeVisible();
-  await owedLine.click();
+  // 2. Menu → Loans & liabilities; Due soon lists Rahul with Received money.
+  await openFromMenu(page, /^Loans & liabilities/);
   await expect(loans(page)).toBeVisible();
+  await expect(loans(page).getByTestId("due-soon").getByRole("button", { name: "Received money from Rahul", exact: true })).toBeVisible();
 
   // 3. Owed to you: Rahul due today, still owed ₹5,000.
   await expect(owed(page).getByText(inr(5_000_00), { exact: true }).first()).toBeVisible();
@@ -134,7 +137,7 @@ test("Money lent: Due back, the bell, Owed to you and its sheets, Activity, and 
   await tab(page, "Activity").click();
   const activity = page.getByTestId("activity-screen");
   await activity.getByRole("button", { name: /HDFC Bank → Priya \(lent\)/ }).first().click();
-  await expect(page.getByText("Money lent entries change only from Money lent on Loans & dues.", { exact: true })).toBeVisible();
+  await expect(page.getByText("Money lent entries change only from Money lent on Loans & liabilities.", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Change in Money lent", exact: true }).click();
   await expect(loans(page)).toBeVisible();
   await page.goBack();

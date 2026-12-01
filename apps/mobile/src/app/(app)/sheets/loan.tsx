@@ -138,7 +138,7 @@ export default function LoanSheet() {
     action === "add" ? "Add loan" : action === "edit" ? `Edit ${name}` : action === "archive" ? `Archive ${name}?` : action === "delete" ? `Delete ${name} permanently?` : "Link to card";
 
   return (
-    <Sheet eyebrow={action === "link" ? name : "Loans & dues"} title={title}>
+    <Sheet eyebrow={action === "link" ? name : "Loans & liabilities"} title={title}>
       {state.status === "loading" ? (
         <View style={styles.center} accessibilityLabel="Loading loans" accessibilityState={{ busy: true }}>
           <ActivityIndicator color={colors.ink} />

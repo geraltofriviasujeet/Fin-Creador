@@ -55,7 +55,7 @@ test("tab shell: four tabs and the raised ＋, each tab opens its screen", async
 
   const screens: [string, string | RegExp][] = [
     ["Activity", "Activity"],
-    ["Plan", "Plan"],
+    ["Goals", "Goals"],
     ["Roma", "Roma"],
     ["Home", GREETING],
   ];
@@ -63,7 +63,7 @@ test("tab shell: four tabs and the raised ＋, each tab opens its screen", async
     await tab(page, name).click();
     await expect(tab(page, name)).toHaveAttribute("aria-selected", "true");
     await expect(page.getByRole("heading", { name: heading, exact: typeof heading === "string" })).toBeVisible();
-    for (const other of ["Home", "Activity", "Plan", "Roma"].filter((n) => n !== name)) {
+    for (const other of ["Home", "Activity", "Goals", "Roma"].filter((n) => n !== name)) {
       await expect(tab(page, other)).toHaveAttribute("aria-selected", "false");
     }
   }
@@ -77,24 +77,21 @@ test("tab shell: four tabs and the raised ＋, each tab opens its screen", async
   expect(errors).toEqual([]);
 });
 
-test("old screens stay reachable from Plan: Recurring, Settings and Sign out", async ({ page }) => {
+test("Settings and Sign out stay reachable from the Goals tab", async ({ page }) => {
   const errors = collectErrors(page);
   await signIn(page);
 
-  // Home reaches Income, Recurring and Settings through the avatar menu (home.spec.ts). Plan
-  // reaches Recurring through Bills that repeat → See all (13c PR 3).
-  await tab(page, "Plan").click();
-  await page.getByTestId("plan-screen").getByRole("button", { name: "See all bills that repeat" }).click();
-  await expect(page.getByRole("heading", { name: "Recurring", exact: true })).toHaveCount(1);
-  await page.goBack();
+  // Home reaches Income, Loans & liabilities, Net worth, Recurring, Investments and Settings
+  // through the avatar menu (home.spec.ts; 13e PR 3).
+  await tab(page, "Goals").click();
 
-  // Back on Plan its sections and the bell reload; let them finish first, or a session check
+  // The Goals tab's sections and the bell load; let them finish first, or a session check
   // still in flight when Sign out ends the session comes back 403 (logged as a console error).
   await page.waitForLoadState("networkidle");
 
   // Settings is one tap from every tab's header; Sign out is on it.
-  await screen(page, "Plan").getByRole("button", { name: "Settings" }).click();
-  // Opening Settings reloads Plan's sections and the bell again (they lose focus); the same wait.
+  await screen(page, "Goals").getByRole("button", { name: "Settings" }).click();
+  // Opening Settings reloads the Goals tab's sections and the bell again (they lose focus); the same wait.
   await page.waitForLoadState("networkidle");
   // Nothing may fail while signed in.
   expect(errors).toEqual([]);

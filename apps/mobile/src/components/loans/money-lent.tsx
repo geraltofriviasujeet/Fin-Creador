@@ -9,7 +9,7 @@ import { lentFromLine, lentTag, OWED_NOTE, receiptLine, removeBlockedText, writt
 import { lentSheet } from "@/lib/loans-data";
 import { dsText, fontFamily, fontSize, mobile, spacing } from "@/theme";
 
-// "Owed to you" on Loans & dues (13c PR 4b): the web's "Money lent · Owed to you" box
+// "Money lent · Owed to you" on Loans & liabilities (13c PR 4b): the web's "Money lent · Owed to you" box
 // (apps/web/components/lending/money-lent.tsx) with the same figures (packages/api lending,
 // lending_progress) and wording. Open lendings first, by return date; settled and written-off
 // ones behind "Show". Each opens its details: money received (Edit, Remove), "Won't get it
@@ -22,7 +22,7 @@ export function OwedToYouSection({ view, today }: { view: LendingsData; today: s
   const closed = view.lendings.filter((l) => l.status !== "open");
   return (
     <View testID="owed-to-you" style={styles.section}>
-      <SectionHeader title="Owed to you" />
+      <SectionHeader title="Money lent · Owed to you" />
       <Card>
         <Text style={dsText.caption}>Money lent</Text>
         <Text style={styles.total}>{money(view.owedToYouMinor, view.currency)}</Text>

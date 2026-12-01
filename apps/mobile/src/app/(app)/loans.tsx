@@ -4,9 +4,10 @@ import { FileUp, Plus } from "lucide-react-native";
 import { useCallback, useState } from "react";
 import { RefreshControl, StyleSheet, View } from "react-native";
 import { Text } from "@/components/app-text";
-import { Button, Card } from "@/components/ds";
+import { Button, Card, SectionHeader } from "@/components/ds";
 import { OwedToYouSection } from "@/components/loans/money-lent";
-import { BorrowedSection, CardDuesSection, StatutorySection } from "@/components/loans/dues";
+import { DueSoonSection } from "@/components/loans/due-soon";
+import { ShortTermSection, StatutorySection } from "@/components/loans/dues";
 import { LOAN_IMPORT_WEB_PATH, LoanCard, NOT_IN_TOTAL, OpenOnWebSheet } from "@/components/loans/parts";
 import { PageHeader } from "@/components/page-header";
 import { SectionProblem, SectionSkeleton, SectionUnavailable } from "@/components/plan/section-state";
@@ -16,14 +17,14 @@ import { NETWORK_ERROR } from "@/lib/income-store";
 import { loanSheet, useLoansView } from "@/lib/loans-data";
 import { getSupabase } from "@/lib/supabase";
 import { explainFailure } from "@/lib/use-save";
-import { colors, dsText, fontFamily, fontSize, mobile, spacing } from "@/theme";
+import { colors, dsText, mobile, spacing } from "@/theme";
 
-// Loans & dues (Sprint 13c PR 4a), opened from Plan: every loan and credit card EMI with what it
-// owes, its next EMI with Pay, and the EMIs paid bar; Add loan; loan statement import on the web;
-// archived loans with Restore and Delete permanently. Same view as the web Loans & Liabilities
-// page (buildLoansView), read on each visit, so a payment saved in a sheet shows on return. Money
-// lent ("Owed to you", 13c PR 4b) and card dues, money borrowed, and tax and other dues (13c PR 5)
-// below the loans; card statement PDF and loan statement import stay on the web.
+// Loans & liabilities (Sprint 13c PR 4a, 4b, 5), opened from Home's avatar menu (13e PR 3; was
+// under Plan). The web Loans & Liabilities page's five sections in its order: Due soon;
+// Long-term liabilities (loans other than card EMIs, with Pay, Add loan, statement import on the
+// web, archived loans); Short-term & operational (credit cards, card EMIs, borrowed from people);
+// Statutory & legal; Money lent · Owed to you. Same view (buildLoansView), read on each visit, so
+// a payment saved in a sheet shows on return. Card statement PDF and loan import stay on the web.
 export default function LoansScreen() {
   const { state, refresh } = useLoansView();
   const [pulling, setPulling] = useState(false);
@@ -46,7 +47,7 @@ export default function LoansScreen() {
       }
     >
       <View testID="loans-screen" style={styles.page}>
-        <PageHeader description="Your loans and what is due next. What you repay moves to the loan; interest and fees are expenses." />
+        <PageHeader description="What you owe and what is due next, and money owed to you. What you repay moves to the loan; interest and fees are expenses." />
         {state.status === "loading" ? (
           <SectionSkeleton label="Loading loans" />
         ) : state.status !== "ready" ? (
@@ -83,70 +84,74 @@ function Loans({ view, refresh }: { view: LoansView; refresh: () => Promise<void
     }
   }
 
+  const longTerm = view.loans.filter((l) => l.loan.loanType !== "credit_card_emi");
+
   return (
     <>
-      <Card>
-        <Text style={dsText.caption}>Loans owed</Text>
-        <Text style={styles.total}>{money(view.totalOutstandingMinor, view.currency)}</Text>
-        <Text style={dsText.caption}>{NOT_IN_TOTAL}</Text>
-      </Card>
-      <View style={styles.actions}>
-        <View style={styles.flex}>
-          <Button label="Add loan" icon={Plus} fullWidth onPress={() => router.push(loanSheet("add"))} />
+      <DueSoonSection view={view} />
+
+      <View testID="long-term" style={styles.section}>
+        <SectionHeader title="Long-term liabilities" />
+        <Text style={[dsText.caption, styles.num]}>
+          {longTerm.length > 0 ? `Outstanding ${money(view.longTermOutstandingMinor, view.currency)} · ${NOT_IN_TOTAL}` : NOT_IN_TOTAL}
+        </Text>
+        <View style={styles.actions}>
+          <View style={styles.flex}>
+            <Button label="Add loan" icon={Plus} fullWidth onPress={() => router.push(loanSheet("add"))} />
+          </View>
+          <View style={styles.flex}>
+            <Button label="Import statement" variant="secondary" icon={FileUp} fullWidth onPress={() => setWeb(true)} />
+          </View>
         </View>
-        <View style={styles.flex}>
-          <Button label="Import statement" variant="secondary" icon={FileUp} fullWidth onPress={() => setWeb(true)} />
-        </View>
+
+        {longTerm.length === 0 ? (
+          <Card>
+            <Text style={dsText.bodyStrong}>No loans yet</Text>
+            <Text style={dsText.caption}>
+              Add a home, vehicle, personal, education or other loan, or a credit card EMI. We estimate the EMI and schedule, and remind you when an EMI is due.
+            </Text>
+          </Card>
+        ) : (
+          longTerm.map((item) => <LoanCard key={item.loan.id} item={item} today={view.today} />)
+        )}
+
+        {view.archived.length > 0 ? (
+          <View style={styles.archived}>
+            <Button
+              label={showArchived ? "Hide archived" : `Show archived (${view.archived.length})`}
+              variant="secondary"
+              onPress={() => setShowArchived((s) => !s)}
+            />
+            {showArchived ? (
+              <Card style={styles.list}>
+                {view.archived.map((item, i) => (
+                  <View key={item.loan.id} style={[styles.archivedRow, i > 0 && styles.divider]}>
+                    <Text style={dsText.bodyStrong}>{item.name}</Text>
+                    <Text style={dsText.caption}>
+                      {item.typeLabel} · owed {money(item.outstandingMinor, item.loan.currency)}
+                      {item.hasPayments ? " · has payments, so it can't be deleted" : ""}
+                    </Text>
+                    <View style={styles.rowActions}>
+                      <Button label="Restore" variant="secondary" size="small" disabled={busy} accessibilityLabel={`Restore ${item.name}`} onPress={() => void restore(item)} />
+                      {!item.hasPayments ? (
+                        <Button
+                          label="Delete permanently"
+                          variant="secondary"
+                          size="small"
+                          accessibilityLabel={`Delete ${item.name} permanently`}
+                          onPress={() => router.push(loanSheet("delete", item.loan.id))}
+                        />
+                      ) : null}
+                    </View>
+                  </View>
+                ))}
+              </Card>
+            ) : null}
+          </View>
+        ) : null}
       </View>
 
-      {view.loans.length === 0 ? (
-        <Card>
-          <Text style={dsText.bodyStrong}>No loans yet</Text>
-          <Text style={dsText.caption}>
-            Add a home, vehicle, personal, education or other loan, or a credit card EMI. We estimate the EMI and schedule, and remind you when an EMI is due.
-          </Text>
-        </Card>
-      ) : (
-        view.loans.map((item) => <LoanCard key={item.loan.id} item={item} today={view.today} />)
-      )}
-
-      {view.archived.length > 0 ? (
-        <View style={styles.archived}>
-          <Button
-            label={showArchived ? "Hide archived" : `Show archived (${view.archived.length})`}
-            variant="secondary"
-            onPress={() => setShowArchived((s) => !s)}
-          />
-          {showArchived ? (
-            <Card style={styles.list}>
-              {view.archived.map((item, i) => (
-                <View key={item.loan.id} style={[styles.archivedRow, i > 0 && styles.divider]}>
-                  <Text style={dsText.bodyStrong}>{item.name}</Text>
-                  <Text style={dsText.caption}>
-                    {item.typeLabel} · owed {money(item.outstandingMinor, item.loan.currency)}
-                    {item.hasPayments ? " · has payments, so it can't be deleted" : ""}
-                  </Text>
-                  <View style={styles.rowActions}>
-                    <Button label="Restore" variant="secondary" size="small" disabled={busy} accessibilityLabel={`Restore ${item.name}`} onPress={() => void restore(item)} />
-                    {!item.hasPayments ? (
-                      <Button
-                        label="Delete permanently"
-                        variant="secondary"
-                        size="small"
-                        accessibilityLabel={`Delete ${item.name} permanently`}
-                        onPress={() => router.push(loanSheet("delete", item.loan.id))}
-                      />
-                    ) : null}
-                  </View>
-                </View>
-              ))}
-            </Card>
-          ) : null}
-        </View>
-      ) : null}
-
-      <CardDuesSection view={view} refresh={refresh} />
-      <BorrowedSection view={view} refresh={refresh} />
+      <ShortTermSection view={view} refresh={refresh} />
       <StatutorySection view={view} refresh={refresh} />
       {view.lent ? <OwedToYouSection view={view.lent} today={view.today} /> : null}
 
@@ -165,8 +170,8 @@ function Loans({ view, refresh }: { view: LoansView; refresh: () => Promise<void
 const styles = StyleSheet.create({
   page: { gap: spacing[4] },
   flex: { flex: 1 },
-  start: { alignSelf: "flex-start" },
-  total: { fontFamily: fontFamily.heading, fontSize: fontSize["3xl"], color: mobile.colors.ink, fontVariant: ["tabular-nums"] },
+  section: { gap: spacing[3] },
+  num: { fontVariant: ["tabular-nums"] },
   actions: { flexDirection: "row", gap: spacing[3] },
   archived: { gap: spacing[3] },
   list: { gap: 0, paddingVertical: spacing[2] },

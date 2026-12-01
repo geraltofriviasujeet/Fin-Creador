@@ -85,7 +85,7 @@ function EntryDetails({ entry, lookup, startVoid }: { entry: LedgerItem; lookup:
       <Summary entry={entry} lookup={lookup} />
       {lent ? (
         <View style={styles.gap}>
-          <Text style={text.caption}>Money lent entries change only from Money lent on Loans &amp; dues.</Text>
+          <Text style={text.caption}>Money lent entries change only from Money lent on Loans &amp; liabilities.</Text>
           <View style={styles.actions}>
             <Button label="Change in Money lent" variant="secondary" icon={HandCoins} onPress={() => router.replace("/loans")} />
           </View>

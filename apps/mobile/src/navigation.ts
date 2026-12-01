@@ -1,6 +1,6 @@
 import type { TabKey } from "@/components/ds/tab-bar";
 
-// Bottom tabs (design-spec §5): Home · Activity · ＋ · Plan · Roma. The ds TabBar draws them;
+// Bottom tabs (design-spec §5): Home · Activity · ＋ · Goals · Roma (the Goals tab keeps the "plan" key and route). The ds TabBar draws them;
 // this maps each tab to its Expo Router route in app/(app)/(tabs). The ＋ is not a route: it
 // opens the full-screen Add (Sprint 13b).
 export const TAB_ROUTES: Readonly<Record<TabKey, string>> = {

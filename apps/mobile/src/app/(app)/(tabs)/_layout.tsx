@@ -6,7 +6,7 @@ import { colors } from "@/theme";
 
 type TabBarRenderer = NonNullable<ComponentProps<typeof Tabs>["tabBar"]>;
 
-// Home · Activity · ＋ · Plan · Roma (design-spec §5), drawn by the design-system TabBar. The
+// Home · Activity · ＋ · Goals · Roma (design-spec §5), drawn by the design-system TabBar. The
 // ＋ opens Add; the four tabs switch screens the same way the default bar does (tabPress
 // event first, so a screen can still react to a re-tap).
 export default function TabsLayout() {
@@ -25,10 +25,10 @@ export default function TabsLayout() {
   );
   return (
     <Tabs tabBar={renderTabBar} screenOptions={{ headerShown: false, sceneStyle: { backgroundColor: colors.canvas } }}>
-      {/* Every tab draws its own header (Home: avatar menu, greeting, bell; Activity: Search and Import UPI; Plan and Roma: bell and Settings). */}
+      {/* Every tab draws its own header (Home: avatar menu, greeting, bell; Activity: Search and Import UPI; Goals and Roma: bell and Settings). */}
       <Tabs.Screen name="index" options={{ title: "Home" }} />
       <Tabs.Screen name="activity" options={{ title: "Activity" }} />
-      <Tabs.Screen name="plan" options={{ title: "Plan" }} />
+      <Tabs.Screen name="plan" options={{ title: "Goals" }} />
       <Tabs.Screen name="roma" options={{ title: "Roma" }} />
     </Tabs>
   );

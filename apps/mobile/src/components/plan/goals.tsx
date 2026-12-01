@@ -122,7 +122,7 @@ export function PlanGoalsSection({ state, retry }: { state: LoadedState<GoalsVie
   const ready = state.status === "ready" ? state.data : null;
   return (
     <View style={styles.section}>
-      <SectionHeader title="Goals" action={ready ? { label: "See all", onPress: () => router.push("/goals"), accessibilityLabel: "See all goals" } : undefined} />
+      <SectionHeader title="Planned expenses" action={ready ? { label: "See all", onPress: () => router.push("/goals"), accessibilityLabel: "See all goals" } : undefined} />
       {state.status === "loading" ? (
         <SectionSkeleton label="Loading goals" />
       ) : state.status !== "ready" ? (

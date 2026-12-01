@@ -4,7 +4,7 @@ import { useCallback } from "react";
 import { getSupabase } from "./supabase";
 import { useLoaded } from "./use-loaded";
 
-// The Plan tab's data (Sprint 13c), each section on its own so one that fails leaves the others
+// The Goals tab and Net worth data (Sprint 13c; was the Plan tab), each section on its own so one that fails leaves the others
 // to show. Same loaders and builders as the web Overview and Goals page (packages/api), so every
 // figure is the web's. In memory only.
 

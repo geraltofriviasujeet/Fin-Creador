@@ -237,8 +237,8 @@ test("Settings turns Roma on; a goal's Ask Roma fills the question and waits; Ho
   await page.goBack();
 
   // A goal's Ask Roma: the Roma tab, a new chat, the question filled in and not sent.
-  await tab(page, "Plan").click();
-  await page.getByTestId("plan-screen").getByRole("button", { name: "See all goals" }).click();
+  await tab(page, "Goals").click();
+  await page.getByTestId("goals-tab").getByRole("button", { name: "See all goals" }).click();
   await page.getByTestId("goals-screen").getByRole("button", { name: "Ask Roma about Goa trip" }).click();
   await expect(tab(page, "Roma")).toHaveAttribute("aria-selected", "true");
   const question = roma(page).getByLabel("Your question");
