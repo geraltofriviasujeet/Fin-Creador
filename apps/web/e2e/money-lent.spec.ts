@@ -197,8 +197,9 @@ test("Money lent: lend, receive, won't get it back and undo, edit, remove; Overv
   // Rahul ₹3,000 + Asha ₹3,000.
   await expect(box(page)).toContainText("Owed to you ₹6,000")
 
-  // 6. Activity: "HDFC Bank → Rahul (lent)", changed only from Money lent.
-  await page.goto("/transactions")
+  // 6. Activity: "HDFC Bank → Rahul (lent)", changed only from Money lent. Rahul's lending is
+  // 10 days old, so it can sit in last month: show the last 30 days, not this month.
+  await page.goto(`/transactions?period=custom&from=${addDays(demo.today, -30)}&to=${demo.today}`)
   const lendRow = page.getByRole("listitem").filter({ hasText: "Lent · Rahul" })
   await expect(lendRow.first()).toContainText(`${HDFC} → Rahul (lent)`)
   await expect(page.getByRole("button", { name: "Edit Lent · Rahul" })).toHaveCount(0)

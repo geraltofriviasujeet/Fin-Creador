@@ -90,7 +90,8 @@ test("Loans & liabilities: the sections, the list, the Pay sheet, the loan scree
   // 2. The list: owed, the next EMI with Pay, the status in words and the EMIs paid bar.
   await expect(loans(page).getByText(inr(4_50_000_00), { exact: true })).toBeVisible();
   await expect(loans(page).getByText(inr(30_000_00), { exact: true })).toBeVisible();
-  await expect(loans(page).getByText("Due", { exact: true })).toBeVisible();
+  // The car loan's status; other seeded loans can also be Due, depending on the day of the month.
+  await expect(loans(page).getByRole("button", { name: /^Car loan\b/ }).getByText("Due", { exact: true })).toBeVisible();
   await expect(loans(page).getByRole("progressbar", { name: /^Car loan: 0 of \d+ EMIs paid$/ })).toBeVisible();
   await shot(page, "13e-loans-liabilities");
 
