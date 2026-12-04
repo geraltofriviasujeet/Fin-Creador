@@ -16,7 +16,7 @@ import { readKnowledgeConfig, readLlmConfig } from "@/lib/ai/config"
 import { answerBasis, fromDateRangeLiteral } from "@/lib/ai/history"
 import { ROMA_DATA_NOTICE } from "@/lib/ai/wording"
 import { greeting } from "@/lib/greeting"
-import { type Database, loadRomaConversations, readableAnswer } from "@fin-creador/api"
+import { type Database, loadRomaConversations, loadRomaRatings, readableAnswer } from "@fin-creador/api"
 import { createClient } from "@/lib/supabase/server"
 import { checkedPlanSchema } from "@/lib/ai/plan/types"
 import { shownCard, shownCitations, shownTax } from "@/lib/ai/stored-sources"
@@ -151,6 +151,8 @@ async function loadConversation(supabase: Supabase, id: string, timeZone: string
     const g = linked?.data?.find((x) => x.plan_message_id === messageId)
     return g ? { id: g.id, name: g.name } : null
   }
+  // The person's 👍 / 👎 on these turns (14.0d); a failed read only leaves them unmarked.
+  const ratings = await loadRomaRatings(supabase, rows.map((m) => m.id))
   // The out-of-date notices are worked out as of the person's today now, not when answered.
   const today = new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date())
   return {
@@ -185,6 +187,8 @@ async function loadConversation(supabase: Supabase, id: string, timeZone: string
           const tax = m.tax === null ? null : shownTax(m.tax, today)
           return { ...(citations ? { citations } : {}), ...(tax ? { tax } : {}) }
         })(),
+        messageId: m.id,
+        ...(ratings[m.id] ? { rating: ratings[m.id] } : {}),
         conversationId: id,
         saved: true,
       },

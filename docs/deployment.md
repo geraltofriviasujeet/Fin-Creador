@@ -273,6 +273,24 @@ Overview read `lending_progress`. Order: CI green on the DB PR, back up dev, app
 back up prod (section 4), apply to prod, then merge. Run `npm run db:types` after applying to
 dev: the types for these tables and functions were written by hand in the generated format.
 
+
+## 4g. Feedback and Roma ratings (14.0d)
+
+Migration `20261204120000_feedback.sql` (tables `feedback` and `roma_feedback`, function
+`rate_roma_answer`). Without it the app still works: Roma answers show unrated and a send
+or a rating fails with "We couldn't send that". Order: CI green, back up dev, apply to dev,
+test, then the owner approves prod (back up prod first, section 4). Run `npm run db:types`
+after applying to dev: the types were written by hand in the generated format.
+
+
+## 4h. Usage and failure signals (14.0e)
+
+Migration `20261204180000_app_signals.sql` (tables `app_activity_days` and `client_errors`,
+functions `note_app_open`, `log_client_error`, `prune_app_signals`). Without it the app still
+works: the signal calls fail quietly. Same order as 4g. Retention is 90 days, but nothing is
+scheduled yet: until the Sprint 15 daily job, run `select public.prune_app_signals();` by hand
+in the SQL editor about once a month.
+
 ## 5. Upgrade before any commercial launch
 
 Do all of these before payments, paying customers or a public launch, and only once the

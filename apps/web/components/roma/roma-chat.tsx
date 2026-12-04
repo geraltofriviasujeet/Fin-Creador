@@ -13,12 +13,14 @@ import type { ChatResponseBody } from "@/lib/ai/handle"
 import { webPrice, webTotal } from "@/lib/ai/web-format"
 import { MAX_QUESTION_CHARS } from "@/lib/ai/limits"
 import { ROMA_DATA_NOTICE, ROMA_INFORMATIONAL, basisLabels, boldParts, progressLine } from "@/lib/ai/wording"
-import { allowRomaDescriptionsAction } from "@/app/(app)/roma/actions"
+import { allowRomaDescriptionsAction, logRomaFailureAction } from "@/app/(app)/roma/actions"
+import { romaFailureToLog } from "@fin-creador/api"
 import { detectPlan } from "@/lib/ai/plan/intake"
 import type { PlanRequest } from "@/lib/ai/plan/types"
 import { PlanIntake } from "./plan-intake"
 import { PlanModal, PlanSummary } from "./plan-modal"
 import { type ConversationKind, type ConversationSummary, RomaHistory } from "./roma-history"
+import { RateAnswer } from "./rate-answer"
 import { cn } from "cn"
 
 // Roma's page (Sprint 10.1): a static greeting, then one question at a time. An answer is
@@ -161,7 +163,11 @@ function Conversation({
         setQuestion("")
         setIntake(null)
         if (reply.saved && reply.conversationId) recorded(reply.conversationId, text, reply.plan?.kind ?? "question")
-      } else if (reply.code === "conversation_missing" && conversationId) {
+      } else {
+        // Logged by its code only (14.0e): never the question.
+        if (romaFailureToLog("error", reply.code)) void logRomaFailureAction(reply.code).catch(() => undefined)
+      }
+      if (reply.status === "error" && reply.code === "conversation_missing" && conversationId) {
         forget(conversationId)
         setConversationId(null)
       }
@@ -342,6 +348,9 @@ function Conversation({
                         today={todayIn(timeZone)}
                         onPickModel={pending ? undefined : (plan, words) => void send(words, plan)}
                       />
+                      {turn.reply.status === "answer" && turn.reply.messageId && (
+                        <RateAnswer key={turn.reply.messageId} messageId={turn.reply.messageId} initial={turn.reply.rating ?? null} />
+                      )}
                       {turn.asOf && <p className="text-xs text-muted-foreground">Answered on {formatDateRange(turn.asOf, turn.asOf)}. Ask again for today’s figures.</p>}
                       {turn.reply.status === "answer" && !turn.reply.saved && !turn.asOf && (
                         <p className="text-xs text-muted-foreground">This answer couldn’t be saved to your conversations.</p>

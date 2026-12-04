@@ -5,6 +5,7 @@ import { loadBellReminders } from "@fin-creador/api"
 import { AppShell } from "@/components/shell/app-shell"
 import { Onboarding } from "@/components/onboarding/tour"
 import { IdleGuard } from "@/components/shell/idle-guard"
+import { AppOpen } from "@/components/signals/app-open"
 import { ServiceWorker } from "@/components/pwa/service-worker"
 import { SnapshotKeeper } from "@/components/pwa/snapshot-keeper"
 import { idleLimitFromEnv } from "@/lib/auth/idle"
@@ -46,6 +47,8 @@ async function AuthenticatedShell({ children }: { children: React.ReactNode }) {
       <Suspense fallback={null}>
         <WelcomeGate userId={data.user.id} />
       </Suspense>
+      {/* Usage signal (14.0e): the web was loaded today. */}
+      <AppOpen userId={data.user.id} />
       {/* Signs out after 2 hours without activity (across tabs), with a warning first. */}
       <IdleGuard signedInAt={data.user.last_sign_in_at ?? null} limitMs={idleLimitFromEnv(process.env)} />
       {/* Sprint 12b: the offline snapshot for this user, and the service worker (production only). */}

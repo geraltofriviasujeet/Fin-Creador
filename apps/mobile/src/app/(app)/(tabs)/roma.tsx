@@ -1,4 +1,4 @@
-import { ROMA_DATA_NOTICE, detectPlan } from "@fin-creador/api";
+import { ROMA_DATA_NOTICE, detectPlan, logClientError, romaFailureToLog } from "@fin-creador/api";
 import { localDateInTimeZone } from "@fin-creador/domain";
 import { MAX_QUESTION_CHARS, type PlanRequest, type RomaChatAnswer, type RomaStatus } from "@fin-creador/schemas";
 import { useFocusEffect, useRouter } from "expo-router";
@@ -14,6 +14,7 @@ import { QuestionBubble, RomaAnswer, RomaMark } from "@/components/roma/answer";
 import { RomaHistorySheet } from "@/components/roma/history-sheet";
 import { PlanIntake } from "@/components/roma/plan-intake";
 import { BellAndSettings, HeaderIconButton, TabHeader } from "@/components/tab-header";
+import { APP_PLATFORM, APP_VERSION } from "@/lib/app-info";
 import { signOut } from "@/lib/auth-actions";
 import { loadProfile } from "@/lib/profile";
 import { askRoma, readRomaStatus } from "@/lib/roma-client";
@@ -21,6 +22,7 @@ import { romaDeps } from "@/lib/roma-data";
 import { takeRomaHandOver } from "@/lib/roma-handover";
 import { openRomaConversation } from "@/lib/roma-history";
 import { takePickedModel } from "@/lib/roma-plan-handover";
+import { getSupabase } from "@/lib/supabase";
 import { type RomaProblem, lookupsText, problemFor, romaFollowUps } from "@/lib/roma-text";
 import { dsText, fontFamily, mobile, spacing } from "@/theme";
 
@@ -166,6 +168,9 @@ export default function RomaScreen() {
         toEnd();
         return;
       }
+      // A failed request is logged by its code only (14.0e): never the question.
+      const failure = romaFailureToLog(outcome.kind, outcome.kind === "refused" ? outcome.code : undefined);
+      if (failure) void logClientError(getSupabase(), { platform: APP_PLATFORM, appVersion: APP_VERSION }, "roma", failure);
       if (outcome.kind === "offline") setOffline(true);
       if (outcome.kind === "refused" && outcome.code === "conversation_missing") setConversationId(null);
       // Roma turned off (by the person on the web, or the server's switch): show why, from the status.

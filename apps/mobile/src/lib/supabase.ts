@@ -1,7 +1,8 @@
 import "./crypto-polyfill"; // must run before supabase-js generates PKCE values
-import type { Database } from "@fin-creador/api";
+import { type Database, withFailureLog } from "@fin-creador/api";
 import { type SupabaseClient, createClient } from "@supabase/supabase-js";
 import { AppState } from "react-native";
+import { APP_PLATFORM, APP_VERSION } from "./app-info";
 import { getPublicEnv } from "./env";
 import { sessionStorage } from "./session-storage";
 
@@ -20,6 +21,8 @@ export function getSupabase(): SupabaseClient<Database> {
       detectSessionInUrl: false, // no URL bar on native; OAuth codes are exchanged explicitly
       flowType: "pkce",
     },
+    // A failed write, sign-in or sign-up is logged as its code only (14.0e, client_errors).
+    global: { fetch: withFailureLog((input, init) => fetch(input, init), { platform: APP_PLATFORM, appVersion: APP_VERSION }) },
   });
   // Refresh tokens only while the app is in the foreground.
   AppState.addEventListener("change", (state) => {
