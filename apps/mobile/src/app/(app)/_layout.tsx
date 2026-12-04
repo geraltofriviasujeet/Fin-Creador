@@ -1,7 +1,7 @@
 import { type Href, Stack, useRouter } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
 import { AppState, Platform, StyleSheet, View } from "react-native";
-import { deviceDay, noteAppOpen } from "@fin-creador/api";
+import { appOpenStamp, noteAppOpen } from "@fin-creador/api";
 import { Tutorial } from "@/components/tutorial";
 import { APP_PLATFORM, APP_VERSION } from "@/lib/app-info";
 import { useAuth } from "@/lib/auth";
@@ -67,12 +67,12 @@ function FirstTimeTutorial() {
   );
 }
 
-/** The day app_activity was last noted from this run, per user (14.0e). */
+/** The day app_activity_days was last noted from this run, per user (14.0e). A new build is a new run. */
 const notedOn = new Map<string, string>();
 
 /**
  * Usage signal (14.0e): the app was opened today, on start and on each return to the
- * foreground, at most once a day from this run. The database keeps it to once a day per person
+ * foreground, at most once a day from this run. The database keeps one row per day per person
  * per platform and records only the platform and version. Not on Expo web (the mobile E2E).
  */
 function useAppOpen() {
@@ -81,7 +81,7 @@ function useAppOpen() {
   useEffect(() => {
     if (!userId || Platform.OS === "web") return;
     const note = () => {
-      const today = deviceDay();
+      const today = appOpenStamp(APP_VERSION);
       if (notedOn.get(userId) === today) return;
       notedOn.set(userId, today);
       void noteAppOpen(getSupabase(), { platform: APP_PLATFORM, appVersion: APP_VERSION }).then((ok) => {

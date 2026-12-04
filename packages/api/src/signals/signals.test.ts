@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import type { UserClient } from "../income/client"
-import { failedOperation, failureCode, logClientError, noteAppOpen, deviceDay, romaFailureToLog, withFailureLog } from "./index"
+import { failedOperation, failureCode, logClientError, noteAppOpen, appOpenStamp, deviceDay, romaFailureToLog, withFailureLog } from "./index"
 
 const BASE = "https://demo-project.supabase.co"
 const app = { platform: "android" as const, appVersion: "1.0.0" }
@@ -162,5 +162,17 @@ describe("deviceDay", () => {
   it("is the local calendar day", () => {
     expect(deviceDay(new Date(2026, 0, 5, 23, 59))).toBe("2026-01-05")
     expect(deviceDay(new Date(2026, 11, 31, 0, 0))).toBe("2026-12-31")
+  })
+})
+
+describe("appOpenStamp", () => {
+  it("is the same for two opens the same day on the same build", () => {
+    expect(appOpenStamp("1.0.0", new Date(2026, 11, 4, 9))).toBe(appOpenStamp("1.0.0", new Date(2026, 11, 4, 22)))
+  })
+
+  it("changes for a new build the same day and for the next day", () => {
+    const morning = appOpenStamp("1.0.0", new Date(2026, 11, 4, 9))
+    expect(appOpenStamp("1.0.1", new Date(2026, 11, 4, 15))).not.toBe(morning)
+    expect(appOpenStamp("1.0.0", new Date(2026, 11, 5, 9))).not.toBe(morning)
   })
 })

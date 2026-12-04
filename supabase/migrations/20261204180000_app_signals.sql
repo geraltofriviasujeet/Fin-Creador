@@ -2,9 +2,10 @@
 -- No personal financial data: never amounts, names, notes, account numbers, statement content
 -- or Roma text. Only which app, which version, where it failed and the error code.
 --
--- app_activity: one row per person per platform, with the last day (the person's local date)
---   the app was opened or the web loaded, and the version then. note_app_open() writes it at
---   most once per day per person per platform; later calls that day change nothing.
+-- app_activity_days: one row per person per platform per local day (the person's time zone) the
+--   app was opened or the web loaded, so daily history is kept. note_app_open() inserts today's
+--   row; another open the same day changes only app_version, and only if it differs (a
+--   same-day update to a new build is recorded).
 --
 -- client_errors: one row per failed save, sign-in, sign-up, password reset or Roma request.
 --   `screen` is where it failed: the table or database function of the save, or sign_in /
@@ -26,21 +27,21 @@
 -- Tables
 -- ---------------------------------------------------------------------------
 
-create table public.app_activity (
-  user_id        uuid not null references auth.users (id) on delete cascade,
-  platform       text not null,
-  app_version    text not null,
-  last_seen_date date not null,
+create table public.app_activity_days (
+  user_id     uuid not null references auth.users (id) on delete cascade,
+  platform    text not null,
+  day         date not null,
+  app_version text not null,
 
-  primary key (user_id, platform),
-  constraint app_activity_platform check (platform in ('web', 'android', 'ios')),
-  constraint app_activity_app_version check (app_version ~ '^[0-9A-Za-z.+-]{1,32}$')
+  primary key (user_id, platform, day),
+  constraint app_activity_days_platform check (platform in ('web', 'android', 'ios')),
+  constraint app_activity_days_app_version check (app_version ~ '^[0-9A-Za-z.+-]{1,32}$')
 );
 
-create index app_activity_last_seen_idx on public.app_activity (last_seen_date);
+create index app_activity_days_day_idx on public.app_activity_days (day);
 
-comment on table public.app_activity is
-  'Last day each person opened the app, per platform, and the version. Written by note_app_open(); not readable by users.';
+comment on table public.app_activity_days is
+  'Each local day a person opened the app, per platform, with the version (the latest that day). Written by note_app_open(); not readable by users. Kept 90 days.';
 
 create table public.client_errors (
   id          uuid primary key default gen_random_uuid(),
@@ -63,15 +64,15 @@ create index client_errors_user_created_idx on public.client_errors (user_id, cr
 comment on table public.client_errors is
   'Failed saves, sign-ins and Roma requests: platform, version, where and the error code only. Written by log_client_error(); not readable by users. Kept 90 days.';
 
-revoke all on table public.app_activity, public.client_errors from anon, authenticated;
-alter table public.app_activity enable row level security;
+revoke all on table public.app_activity_days, public.client_errors from anon, authenticated;
+alter table public.app_activity_days enable row level security;
 alter table public.client_errors enable row level security;
 
 -- ---------------------------------------------------------------------------
 -- Writers
 -- ---------------------------------------------------------------------------
 
--- The app was opened (phone) or loaded (web). Once per local day per platform.
+-- The app was opened (phone) or loaded (web): today's row, or a newer build on today's row.
 create function public.note_app_open(p_platform text, p_app_version text)
 returns void
 language plpgsql
@@ -86,11 +87,11 @@ begin
     return;
   end if;
   v_today := public.user_local_today(v_user);
-  insert into public.app_activity as a (user_id, platform, app_version, last_seen_date)
-  values (v_user, p_platform, p_app_version, v_today)
-  on conflict (user_id, platform) do update
-    set app_version = excluded.app_version, last_seen_date = excluded.last_seen_date
-    where a.last_seen_date < excluded.last_seen_date;
+  insert into public.app_activity_days as a (user_id, platform, day, app_version)
+  values (v_user, p_platform, v_today, p_app_version)
+  on conflict (user_id, platform, day) do update
+    set app_version = excluded.app_version
+    where a.app_version is distinct from excluded.app_version;
 end;
 $$;
 
@@ -132,7 +133,7 @@ declare
 begin
   delete from public.client_errors where created_at < pg_catalog.now() - interval '90 days';
   get diagnostics v_errors = row_count;
-  delete from public.app_activity where last_seen_date < (pg_catalog.now() - interval '90 days')::date;
+  delete from public.app_activity_days where day < (pg_catalog.now() - interval '90 days')::date;
   get diagnostics v_activity = row_count;
   return v_errors + v_activity;
 end;

@@ -157,3 +157,12 @@ export function deviceDay(now: Date = new Date()): string {
   const pad = (n: number) => String(n).padStart(2, "0")
   return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`
 }
+
+/**
+ * What a device remembers after noting an app open: the day and the build. Another open with
+ * the same stamp sends nothing; a new day or a new build the same day sends again (the database
+ * then adds the day's row or updates its version).
+ */
+export function appOpenStamp(appVersion: string, now: Date = new Date()): string {
+  return `${deviceDay(now)}:${appVersion}`
+}

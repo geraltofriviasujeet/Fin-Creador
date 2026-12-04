@@ -1,15 +1,16 @@
 "use client"
 
 import { useEffect } from "react"
-import { deviceDay } from "@fin-creador/api"
+import { appOpenStamp } from "@fin-creador/api"
 import { noteAppOpenAction } from "@/lib/signals-actions"
 
-// Notes once a day per browser that the web was loaded (14.0e). Remembers the day it was sent
-// in localStorage (per user), so other page loads that day send nothing. Never shows anything.
+// Notes once a day per browser and build that the web was loaded (14.0e). Remembers the day and
+// build it was sent in localStorage (per user), so other page loads that day send nothing, but
+// a new deploy the same day is sent (its version is recorded). Never shows anything.
 export function AppOpen({ userId }: { userId: string }) {
   useEffect(() => {
     const key = `fc-app-open:${userId}`
-    const today = deviceDay()
+    const today = appOpenStamp(process.env.NEXT_PUBLIC_APP_VERSION ?? "unknown")
     try {
       if (localStorage.getItem(key) === today) return
     } catch {

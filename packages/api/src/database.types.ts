@@ -218,22 +218,22 @@ export type Database = {
           },
         ]
       }
-      app_activity: {
+      app_activity_days: {
         Row: {
           app_version: string
-          last_seen_date: string
+          day: string
           platform: string
           user_id: string
         }
         Insert: {
           app_version: string
-          last_seen_date: string
+          day: string
           platform: string
           user_id: string
         }
         Update: {
           app_version?: string
-          last_seen_date?: string
+          day?: string
           platform?: string
           user_id?: string
         }
