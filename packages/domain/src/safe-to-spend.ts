@@ -117,6 +117,8 @@ export interface SafeToSpendResult {
   days: number;
   /** Counted accounts' current balances, with today's everyday spending and lending added back. */
   moneyLeftMinor: number;
+  /** Counted accounts' current balances as they are now (today's entries included). */
+  currentMinor: number;
   /** Unpaid bills due through `lastDay`, overdue ones included, oldest first. */
   bills: SafeToSpendBill[];
   /** All of `bills`, overdue included. */
@@ -277,6 +279,7 @@ export function safeToSpend(input: SafeToSpendInput): SafeToSpendResult {
     nextIncomeDate: next,
     days,
     moneyLeftMinor,
+    currentMinor: addMinor(...counted.map((a) => a.balanceMinor)),
     bills,
     billsMinor,
     overdueMinor,

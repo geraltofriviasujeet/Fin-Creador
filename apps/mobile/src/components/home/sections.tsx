@@ -44,12 +44,13 @@ const addSheet = (type: "expense" | "income" | "transfer"): Href => ({ pathname:
  */
 export function HeroCard({ home }: { home: HomeData }) {
   const hero = heroText(home);
+  const card = hero.limitCard;
   const [details, setDetails] = useState(false);
   return (
     <>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={hero.label}
+        accessibilityLabel={card ? card.label : hero.label}
         accessibilityHint="Opens how Safe to spend is worked out"
         onPress={() => setDetails(true)}
         style={({ pressed }) => [pressed && styles.pressed]}
@@ -61,11 +62,36 @@ export function HeroCard({ home }: { home: HomeData }) {
               <Text style={[dsText.label, styles.onForestMuted]}>{hero.title}</Text>
               <ChevronRight size={18} color={mobile.colors.onForestMuted} />
             </View>
-            <View style={styles.heroLine}>
-              <AmountText minor={hero.amountMinor} currency={home.currency} size="hero" onDark />
-              <Text style={[dsText.body, styles.onForestMuted]}>{hero.cardSuffix}</Text>
-            </View>
-            {hero.cardLines.map((line, i) =>
+            {card ? (
+              // With a limit (14.1): "₹900 left of your ₹1,000 daily limit", "Limit reached", or
+              // "₹120 over today's limit" in the warning colour (never a big ₹0).
+              <View style={styles.heroLine}>
+                {card.amountMinor !== null ? (
+                  <AmountText
+                    minor={card.amountMinor}
+                    currency={home.currency}
+                    size="hero"
+                    onDark
+                    style={card.state === "over" ? styles.warningOnForest : undefined}
+                  />
+                ) : null}
+                <Text
+                  style={
+                    card.state === "reached"
+                      ? [dsText.hero, styles.onForest]
+                      : [dsText.body, card.state === "over" ? styles.warningOnForest : styles.onForestMuted]
+                  }
+                >
+                  {card.text}
+                </Text>
+              </View>
+            ) : (
+              <View style={styles.heroLine}>
+                <AmountText minor={hero.amountMinor} currency={home.currency} size="hero" onDark />
+                <Text style={[dsText.body, styles.onForestMuted]}>{hero.cardSuffix}</Text>
+              </View>
+            )}
+            {(card ? [] : hero.cardLines).map((line, i) =>
               hero.short && i === 0 ? (
                 // The shortfall reads as a problem: warning colour and icon (never lime, which reads as good).
                 <View key={line} style={styles.shortLine}>
@@ -83,6 +109,7 @@ export function HeroCard({ home }: { home: HomeData }) {
             <View style={styles.bar}>
               <ProgressBar value={hero.spentBar.value} label={hero.spentBar.label} warnAt={null} color={mobile.colors.lime} />
               <Text style={[dsText.caption, styles.onForestMuted]}>{hero.spentBar.text}</Text>
+              {card ? <Text style={[dsText.caption, styles.onForestMuted]}>{card.moneyLeftLine}</Text> : null}
             </View>
           ) : null}
         </Card>

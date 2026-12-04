@@ -287,10 +287,14 @@ test("daily spend limit: '₹800 left of your ₹2,000 daily limit' with the spe
   expect(hero.lines).toEqual([]);
   expect(hero.figures.map((f) => f.minor)).toEqual([42_000_00, 3_000_00, 5_000_00]);
 
+  // The phone's limit card (14.1): the big ₹800, its words, and the money left under the bar.
+  expect(hero.limitCard).toMatchObject({ state: "left", amountMinor: 800_00, text: "left of your ₹2,000 daily limit" });
+
   await signIn(page, email, password);
-  await expect(page.getByLabel(hero.label)).toBeVisible();
-  await expect(page.getByText(hero.cardSuffix, { exact: true })).toBeVisible();
+  await expect(page.getByLabel(hero.limitCard!.label)).toBeVisible();
+  await expect(page.getByText(hero.limitCard!.text, { exact: true })).toBeVisible();
   await expect(page.getByText("₹1,200 spent today", { exact: true })).toBeVisible();
+  await expect(page.getByText(hero.limitCard!.moneyLeftLine, { exact: true })).toBeVisible();
   await expect(page.getByText(AFTER_BILLS_LINE, { exact: true })).toHaveCount(0);
   await shot(page, "pre13b-home-spend-limit");
   expect(errors).toEqual([]);
