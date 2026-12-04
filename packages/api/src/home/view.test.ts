@@ -5,13 +5,12 @@ import type { RecurringRule } from "../recurring/view"
 import type { SpendLimit } from "../spend-limit/load"
 import type { LedgerAccount, LedgerCategory, TransactionsContext } from "../transactions/types"
 import { lending } from "../lending/test-lending"
-import { heroText, lentTodayLine } from "./text"
-import { HOME_COMING_UP_LIMIT, type HomeInput, type TodayEntry, buildHome, startOfTodayAccounts } from "./view"
+import { heroText, lentTodayLine, shortWarnings } from "./text"
+import { HOME_COMING_UP_LIMIT, type HomeInput, type TodayEntry, buildHome, homeAccounts } from "./view"
 
 // Worked examples from docs/sprint-plan.md, "Safe to spend rule (approved 2026-11-23)",
-// through the Home builder (start-of-today balances, bills from recurring rules, goal plans).
+// through the Home builder (live balances with today's spending added back, bills from recurring rules, goal plans).
 const today = "2026-11-23" // Monday
-const now = new Date("2026-11-23T06:30:00Z") // 12:00 in Asia/Kolkata
 const R = (rupees: number) => rupees * 100
 
 const account = (id: string, over: Partial<LedgerAccount> = {}): LedgerAccount => ({
@@ -54,6 +53,7 @@ function input({
   hasEntries = true,
   spendLimit = null,
   earlierEntries = [],
+  on = today,
 }: {
   accounts: LedgerAccount[]
   rules: RecurringRule[]
@@ -64,21 +64,23 @@ function input({
   hasEntries?: boolean
   spendLimit?: SpendLimit | null
   earlierEntries?: TodayEntry[]
+  /** The day (noon in India); default 23 Nov. */
+  on?: string
 }): HomeInput {
   const context: TransactionsContext = {
-    today, currency: "INR", timeZone: "Asia/Kolkata", accounts, loanAccounts: [], cardAccounts: [], categories,
+    today: on, currency: "INR", timeZone: "Asia/Kolkata", accounts, loanAccounts: [], cardAccounts: [], categories,
     lastExpenseAccountId: null, lastExpenseCategoryId: null, hasEntries,
   }
   return {
-    now,
+    now: new Date(`${on}T06:30:00Z`),
     name: "Asha Rao",
     context,
     recurring: {
       rules,
       progress: new Map(Object.entries(posted).map(([id, d]) => [id, { lastPostedOn: d, lastSkippedOn: null }])),
     },
-    loans: buildLoansView({ today, currency: "INR", loans: [], dueItems: [], payments: [], accounts: [] }),
-    goals: buildGoalsView({ today, currency: "INR", goals, budgetRows: [], categories: [], spending }),
+    loans: buildLoansView({ today: on, currency: "INR", loans: [], dueItems: [], payments: [], accounts: [] }),
+    goals: buildGoalsView({ today: on, currency: "INR", goals, budgetRows: [], categories: [], spending }),
     spending,
     todayEntries,
     spendLimit,
@@ -98,7 +100,7 @@ const example1 = () =>
 describe("buildHome: Safe to spend", () => {
   it("example 1 (final rule): (₹42,000 − ₹4,000) ÷ 8 = ₹4,750 a day until 1 Dec, ₹3,550 left today", () => {
     const home = buildHome(example1())
-    expect(home.safe.moneyLeftMinor).toBe(R(42_000)) // start of today: today's ₹1,200 is not subtracted
+    expect(home.safe.moneyLeftMinor).toBe(R(42_000)) // today's ₹1,200 is added back: "left today" subtracts it
     expect(home.safe.billsMinor).toBe(R(4_000))
     expect(home.safe.goalSavingMinor).toBe(R(2_000)) // shown as For goals, not subtracted
     expect(home.safe.nextIncomeDate).toBe("2026-12-01")
@@ -155,32 +157,109 @@ describe("buildHome: Safe to spend", () => {
     const bySource = buildHome(input({ ...base, todayEntries: [entry("pay", { type: "income", amountMinor: R(85_000), categoryId: "salary" })] }))
     const other = buildHome(input({ ...base, todayEntries: [entry("gift", { type: "income", amountMinor: R(85_000), categoryId: "gift" })] }))
     expect(bySource.safe.moneyLeftMinor).toBe(R(91_200))
-    expect(other.safe.moneyLeftMinor).toBe(R(6_200))
+    // Other income received today is in the balance too (14.0a); the salary is still pending.
+    expect(other.safe.moneyLeftMinor).toBe(R(91_200))
     expect(other.safe.paydayPending).toBe(true)
   })
 })
 
-describe("startOfTodayAccounts", () => {
-  it("takes today's posted entries back out, voided ones and other days untouched, transfers on both sides", () => {
+describe("homeAccounts", () => {
+  it("live balances; today's everyday spending and lending added back, voided ones and transfers left alone", () => {
     const accounts = [
       account("savings", { openingBalanceMinor: R(10_000), inflowMinor: R(2_000), outflowMinor: R(3_000) }),
       account("cash", { kind: "cash", bankType: null, openingBalanceMinor: R(500), inflowMinor: R(1_000) }),
+      account("lent", { kind: "other", bankType: null }),
       account("card", { kind: "card", bankType: null }),
     ]
-    const rows = startOfTodayAccounts(accounts, [
-      entry("atm", { type: "transfer", amountMinor: R(1_000), accountId: "savings", counterAccountId: "cash" }),
-      entry("refund", { type: "refund", amountMinor: R(2_000) }),
-      entry("void", { amountMinor: R(9_999), voided: true }),
-    ])
-    expect(rows.map((r) => [r.id, r.startOfTodayMinor])).toEqual([
-      ["savings", R(10_000 + 2_000 - 3_000) - R(2_000) + R(1_000)],
-      ["cash", R(500)],
+    const rows = homeAccounts(
+      accounts,
+      [
+        entry("atm", { type: "transfer", amountMinor: R(1_000), accountId: "savings", counterAccountId: "cash" }),
+        entry("lunch", { amountMinor: R(400) }),
+        entry("refund", { type: "refund", amountMinor: R(100) }),
+        entry("rent", { amountMinor: R(900), recurringRuleId: "rent" }),
+        entry("loan to Ravi", { type: "transfer", amountMinor: R(250), accountId: "cash", counterAccountId: "lent" }),
+        entry("void", { amountMinor: R(9_999), voided: true }),
+      ],
+      "INR",
+      new Set(["lent"]),
+    )
+    expect(rows.map((r) => [r.id, r.balanceMinor, r.spentTodayMinor])).toEqual([
+      ["savings", R(9_000), R(300)],
+      ["cash", R(1_500), R(250)],
+      ["lent", 0, 0],
     ])
   })
 
-  it("an entry dated before the opening-balance date never counted, so it is not taken out", () => {
-    const rows = startOfTodayAccounts([account("savings", { openingBalanceMinor: R(100), openingBalanceDate: "2026-11-24" })], [entry("x", { amountMinor: R(50) })])
-    expect(rows[0]?.startOfTodayMinor).toBe(R(100))
+  it("an entry dated before the opening-balance date never counted, so it is not added back", () => {
+    const rows = homeAccounts([account("savings", { openingBalanceMinor: R(100), openingBalanceDate: "2026-11-24" })], [entry("x", { amountMinor: R(50) })], "INR")
+    expect(rows[0]?.spentTodayMinor).toBe(0)
+  })
+})
+
+// 14.0a: the runs-short warning on the live balance. Demo figures: Canara ··1234 on 3 Dec with
+// Google Cloud ₹130 (6 Dec), Claude Pro ₹2,399 (16 Dec) and Apple ₹219 (24 Dec) paid from it.
+describe("buildHome: runs-short warning uses the live balance (14.0a)", () => {
+  const on = "2026-12-03"
+  const canara = (over: Partial<LedgerAccount> = {}) => account("canara", { label: "Canara Bank ··1234", openingBalanceDate: "2026-11-01", ...over })
+  const cash = account("cash", { kind: "cash", bankType: null, label: "Cash" })
+  const bills = [
+    rule("gcloud", { amountMinor: R(130), startDate: "2026-01-06", accountId: "canara", note: "Google Cloud" }),
+    rule("claude", { amountMinor: R(2_399), startDate: "2026-01-16", accountId: "canara", note: "Claude Pro" }),
+    rule("apple", { amountMinor: R(219), startDate: "2026-01-24", accountId: "canara", note: "Apple Media Services" }),
+  ]
+  const paidNovember = { gcloud: "2026-11-06", claude: "2026-11-16", apple: "2026-11-24" }
+  const at = (accounts: LedgerAccount[], todayEntries: TodayEntry[] = [], posted: Record<string, string> = paidNovember) =>
+    buildHome(input({ on, accounts, rules: bills, posted, todayEntries, goals: [] }))
+  const todayEntry = (id: string, over: Partial<TodayEntry>) => entry(id, { occurredOn: on, accountId: "canara", ...over })
+
+  it("(a) ₹2,804 now, ₹532 of it added today: ₹56 left after all three bills, no warning", () => {
+    const home = at([canara({ openingBalanceMinor: R(2_272), inflowMinor: R(532) })], [todayEntry("pay", { type: "income", amountMinor: R(532), categoryId: "salary" })])
+    expect(home.safe.shortAccounts).toEqual([])
+    expect(shortWarnings(home)).toEqual([])
+    expect(heroText(home).short).toBe(false)
+  })
+
+  it("(b) ₹2,000: Claude Pro on 16 Dec leaves it ₹529 short", () => {
+    const home = at([canara({ openingBalanceMinor: R(2_000) })])
+    expect(home.safe.shortAccounts).toEqual([
+      expect.objectContaining({ accountId: "canara", bill: expect.objectContaining({ name: "Claude Pro", dueDate: "2026-12-16" }), shortAfterBillMinor: R(529) }),
+    ])
+    expect(shortWarnings(home)).toEqual(["Claude Pro on 16 Dec leaves you ₹529 short in Canara Bank ··1234"])
+    expect(heroText(home).short).toBe(true)
+  })
+
+  it("(c) then ₹600 income today: the Claude Pro warning goes; ₹2,600 still leaves Apple ₹148 short", () => {
+    const home = at([canara({ openingBalanceMinor: R(2_000), inflowMinor: R(600) })], [todayEntry("freelance", { type: "income", amountMinor: R(600), categoryId: "salary" })])
+    expect(shortWarnings(home)).toEqual(["Apple Media Services on 24 Dec leaves you ₹148 short in Canara Bank ··1234"])
+  })
+
+  it("(c) with ₹800 income today instead: no warning anywhere, on the card or in the bell", () => {
+    const home = at([canara({ openingBalanceMinor: R(2_000), inflowMinor: R(800) })], [todayEntry("freelance", { type: "income", amountMinor: R(800), categoryId: "salary" })])
+    expect(home.safe.shortAccounts).toEqual([])
+    expect(shortWarnings(home)).toEqual([])
+    expect(heroText(home).short).toBe(false)
+    expect(home.reminders).toEqual([]) // the bell lists bills to pay, never a shortfall
+  })
+
+  it("(d) then a ₹200 transfer out to cash: it comes back, ₹129 short", () => {
+    const home = at(
+      [canara({ openingBalanceMinor: R(2_000), inflowMinor: R(600), outflowMinor: R(200) }), cash],
+      [
+        todayEntry("freelance", { type: "income", amountMinor: R(600), categoryId: "salary" }),
+        todayEntry("atm", { type: "transfer", amountMinor: R(200), counterAccountId: "cash", categoryId: null }),
+      ],
+    )
+    expect(shortWarnings(home)).toEqual(["Claude Pro on 16 Dec leaves you ₹129 short in Canara Bank ··1234"])
+  })
+
+  it("(e) voided entries and bills already paid are ignored", () => {
+    // A voided ₹600 income today doesn't count; Claude Pro paid for December is not a bill.
+    const voided = at([canara({ openingBalanceMinor: R(2_000) })], [todayEntry("oops", { type: "income", amountMinor: R(600), categoryId: "salary", voided: true })])
+    expect(voided.safe.shortAccounts.map((s) => s.shortAfterBillMinor)).toEqual([R(529)])
+    const paid = at([canara({ openingBalanceMinor: R(2_000) })], [], { ...paidNovember, claude: "2026-12-16" })
+    expect(paid.safe.bills.map((b) => b.name)).toEqual(["Google Cloud", "Apple Media Services"])
+    expect(shortWarnings(paid)).toEqual([])
   })
 })
 

@@ -12,7 +12,7 @@ const salary = {
 }
 const base: SafeToSpendInput = {
   now, timeZone: "Asia/Kolkata", currency: "INR",
-  accounts: [{ id: "hdfc", name: "HDFC Savings", kind: "bank", currency: "INR", archived: false, startOfTodayMinor: R(42_000) }],
+  accounts: [{ id: "hdfc", name: "HDFC Savings", kind: "bank", currency: "INR", archived: false, balanceMinor: R(42_000) }],
   incomes: [salary],
   bills: [{ id: "power", name: "Electricity", dueDate: "2026-11-25", amountMinor: R(4_000), currency: "INR", accountId: "hdfc" }],
   goals: [{ id: "g", name: "Emergency fund", monthlySavingMinor: R(2_000), currency: "INR", contributions: [] }],
@@ -38,7 +38,7 @@ describe("heroText", () => {
     expect(h.detailLines).toEqual([AFTER_BILLS_LINE])
     expect(h.note).toBeNull()
     expect(h.figures).toEqual([
-      { label: "Money left with you", minor: R(42_000), caption: "at start of today" },
+      { label: "Money left with you", minor: R(42_000), caption: "before today's spending" },
       { label: "Bills", minor: R(4_000) },
       { label: "Goals", minor: R(2_000) },
     ])
@@ -53,7 +53,7 @@ describe("heroText", () => {
 
   it("rounds the daily figure down and a shortfall up (whole rupees only on screen)", () => {
     // ₹24,000.10 over 8 days = ₹3,000.01 a day → ₹3,000.
-    const h = heroText(home({ accounts: [{ ...base.accounts[0]!, startOfTodayMinor: R(28_000) + 10 }], spentTodayMinor: 0 }))
+    const h = heroText(home({ accounts: [{ ...base.accounts[0]!, balanceMinor: R(28_000) + 10 }], spentTodayMinor: 0 }))
     expect(h.amountMinor).toBe(R(3_000))
   })
 
@@ -85,7 +85,7 @@ describe("heroText", () => {
 
   it("below zero: ₹0 a day and '₹3,000 short before 1 Dec in HDFC Savings', with the runs-short warning", () => {
     const input = {
-      accounts: [{ ...base.accounts[0]!, startOfTodayMinor: R(9_000) }],
+      accounts: [{ ...base.accounts[0]!, balanceMinor: R(9_000) }],
       bills: [{ id: "rent", name: "Rent", dueDate: "2026-11-28", amountMinor: R(12_000), currency: "INR", accountId: "hdfc" }],
       goals: [],
     }
@@ -99,7 +99,7 @@ describe("heroText", () => {
   })
 
   it("a shortfall of paise still shows a whole rupee short", () => {
-    const h = heroText(home({ accounts: [{ ...base.accounts[0]!, startOfTodayMinor: R(4_000) - 1 }] }))
+    const h = heroText(home({ accounts: [{ ...base.accounts[0]!, balanceMinor: R(4_000) - 1 }] }))
     expect(h.lines[0]).toBe("₹1 short before 1 Dec in HDFC Savings")
   })
 
@@ -112,7 +112,7 @@ describe("heroText", () => {
   })
 
   it("no income date and short: '₹X short before 1 Dec' (the day after the month's end)", () => {
-    const h = heroText(home({ incomes: [], accounts: [{ ...base.accounts[0]!, startOfTodayMinor: R(1_000) }] }))
+    const h = heroText(home({ incomes: [], accounts: [{ ...base.accounts[0]!, balanceMinor: R(1_000) }] }))
     expect(h.lines[0]).toBe("₹3,000 short before 1 Dec in HDFC Savings")
     expect(h.short).toBe(true)
   })
@@ -161,7 +161,7 @@ describe("heroText with a daily spend limit", () => {
   })
 
   it("even when Safe to spend is short, the limit card shows no shortfall", () => {
-    const short = home({ accounts: [{ ...base.accounts[0]!, startOfTodayMinor: R(1_000) }] })
+    const short = home({ accounts: [{ ...base.accounts[0]!, balanceMinor: R(1_000) }] })
     const h = heroText({ ...short, limit: limit(R(1_000), 0) })
     expect(h.short).toBe(false)
     expect(h.lines).toEqual([])

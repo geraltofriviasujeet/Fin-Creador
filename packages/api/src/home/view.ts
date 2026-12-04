@@ -139,26 +139,41 @@ const toSchedule = (r: { frequency: Schedule["frequency"]; startDate: IsoDate; e
 })
 
 /**
- * Each money account's balance at the start of today: its balance without today's posted
- * entries (the same rows and rule as account_balances).
+ * Each money account's current balance (every posted entry, today's included: the same rows and
+ * rule as account_balances), with today's everyday spending and money lent today out of it. The
+ * runs-short warning uses the live balance, so income or a transfer added today counts at once
+ * (14.0a); the daily figure adds the spending back, as "left today" subtracts it.
  */
-export function startOfTodayAccounts(accounts: readonly LedgerAccount[], todayEntries: readonly TodayEntry[]): SafeToSpendAccount[] {
+export function homeAccounts(
+  accounts: readonly LedgerAccount[],
+  todayEntries: readonly TodayEntry[],
+  currency: string,
+  lentAccountIds: ReadonlySet<string> = new Set(),
+): SafeToSpendAccount[] {
   const money = accounts.filter((a) => a.kind !== "card")
-  const today = postedActivity(money, todayEntries)
+  // The entries everydaySpendingMinor and lentTodayMinor count, on the account they left.
+  const spending = todayEntries
+    .filter(
+      (e) =>
+        !e.voided &&
+        e.currency === currency &&
+        !lentAccountIds.has(e.accountId) &&
+        (((e.type === "expense" || e.type === "refund") && e.recurringRuleId === null && e.paymentId === null) ||
+          (e.type === "transfer" && e.counterAccountId !== null && lentAccountIds.has(e.counterAccountId))),
+    )
+    .map((e) => ({ ...e, counterAccountId: null }))
+  const today = postedActivity(money, spending)
   return money.map((a) => {
     const t = today.get(a.id) ?? { inflowMinor: 0, outflowMinor: 0 }
+    const kind = a.kind as "bank" | "cash" | "other"
     return {
       id: a.id,
       name: a.label,
-      kind: a.kind as "bank" | "cash" | "other",
+      kind,
       currency: a.currency,
       archived: a.archived,
-      startOfTodayMinor: accountBalance({
-        ...a,
-        kind: a.kind as "bank" | "cash" | "other",
-        inflowMinor: addMinor(a.inflowMinor, -t.inflowMinor),
-        outflowMinor: addMinor(a.outflowMinor, -t.outflowMinor),
-      }),
+      balanceMinor: accountBalance({ ...a, kind }),
+      spentTodayMinor: addMinor(t.outflowMinor, -t.inflowMinor),
     }
   })
 }
@@ -376,7 +391,7 @@ export function buildHome(input: HomeInput): HomeData {
     now,
     timeZone,
     currency,
-    accounts: startOfTodayAccounts(context.accounts, todayEntries),
+    accounts: homeAccounts(context.accounts, todayEntries, currency, lentIds),
     incomes,
     bills,
     goals: homeGoals(goals),

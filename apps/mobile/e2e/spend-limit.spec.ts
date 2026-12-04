@@ -4,7 +4,7 @@ import { type Demo, demoClient, expectedHome, seedNormal } from "./demo-data";
 import { createConfirmedUser } from "./demo-user";
 
 // Daily spend limit on the phone (pre-13b 2 PR 4), on Expo web at 390px against CI's throwaway
-// local Supabase, with a fresh demo user (seedNormal: ₹42,000 at the start of today, ₹3,000 of
+// local Supabase, with a fresh demo user (seedNormal: ₹42,000 before today's spending, ₹3,000 of
 // bills before payday in 8 days, ₹1,200 spent today). Set it from the Activity header, change it
 // from Home's Safe to spend link (a refused custom period and an offline save both keep the
 // input), see the safety note, remove it with the confirm step. Each Home figure is checked
