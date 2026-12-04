@@ -98,6 +98,8 @@ export default function AppLayout() {
       <Stack.Screen name="sheets/archived" options={SHEET} />
       <Stack.Screen name="sheets/cash" options={SHEET} />
       <Stack.Screen name="sheets/spend-limit" options={SHEET} />
+      <Stack.Screen name="sheets/feedback" options={SHEET} />
+      <Stack.Screen name="sheets/roma-rating" options={SHEET} />
       <Stack.Screen name="sheets/budget" options={SHEET} />
       <Stack.Screen name="sheets/goal" options={SHEET} />
       <Stack.Screen name="sheets/roma-plan" options={SHEET} />

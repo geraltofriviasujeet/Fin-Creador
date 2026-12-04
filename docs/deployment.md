@@ -273,6 +273,15 @@ Overview read `lending_progress`. Order: CI green on the DB PR, back up dev, app
 back up prod (section 4), apply to prod, then merge. Run `npm run db:types` after applying to
 dev: the types for these tables and functions were written by hand in the generated format.
 
+
+## 4g. Feedback and Roma ratings (14.0d)
+
+Migration `20261204120000_feedback.sql` (tables `feedback` and `roma_feedback`, function
+`rate_roma_answer`). Without it the app still works: Roma answers show unrated and a send
+or a rating fails with "We couldn't send that". Order: CI green, back up dev, apply to dev,
+test, then the owner approves prod (back up prod first, section 4). Run `npm run db:types`
+after applying to dev: the types were written by hand in the generated format.
+
 ## 5. Upgrade before any commercial launch
 
 Do all of these before payments, paying customers or a public launch, and only once the

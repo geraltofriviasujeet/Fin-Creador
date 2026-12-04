@@ -9,6 +9,7 @@ import { PageHeader } from "@/components/shell/app-shell"
 import { LegalLinks } from "@/components/legal-links"
 import { InstallSetting } from "@/components/pwa/install"
 import { ExpenseCategories } from "@/components/settings/expense-categories"
+import { FeedbackForm } from "@/components/settings/feedback-form"
 import { ImportPayeesSetting } from "@/components/settings/import-payees-setting"
 import { ProfileForm } from "@/components/settings/profile-form"
 import { ReplayTour, WelcomeOnSignIn } from "@/components/settings/replay-tour"
@@ -134,6 +135,12 @@ async function SettingsContent() {
         <CardTitle>Install the app</CardTitle>
         <CardDescription className="mt-1">Open FinCreador from your Home Screen or dock, like any other app.</CardDescription>
         <InstallSetting />
+      </Card>
+
+      <Card>
+        <CardTitle>Send feedback</CardTitle>
+        <CardDescription className="mt-1">Found a bug or have an idea? It goes straight to the person building FinCreador.</CardDescription>
+        <FeedbackForm />
       </Card>
 
       <Card>

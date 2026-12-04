@@ -792,6 +792,42 @@ export type Database = {
           },
         ]
       }
+      feedback: {
+        Row: {
+          app_version: string
+          created_at: string
+          id: string
+          kind: string
+          message: string
+          platform: string
+          rating: number | null
+          status: string
+          user_id: string
+        }
+        Insert: {
+          app_version: string
+          created_at?: string
+          id?: string
+          kind: string
+          message: string
+          platform: string
+          rating?: number | null
+          status?: string
+          user_id?: string
+        }
+        Update: {
+          app_version?: string
+          created_at?: string
+          id?: string
+          kind?: string
+          message?: string
+          platform?: string
+          rating?: number | null
+          status?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       fixed_deposits: {
         Row: {
           archived_at: string | null
@@ -1757,6 +1793,53 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "recurring_rules"
             referencedColumns: ["id", "user_id"]
+          },
+        ]
+      }
+      roma_feedback: {
+        Row: {
+          comment: string | null
+          created_at: string
+          id: string
+          message_id: string | null
+          rating: string
+          reason: string | null
+          shared: boolean
+          shared_snapshot: Json | null
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          comment?: string | null
+          created_at?: string
+          id?: string
+          message_id?: string | null
+          rating: string
+          reason?: string | null
+          shared?: boolean
+          shared_snapshot?: Json | null
+          updated_at?: string
+          user_id?: string
+        }
+        Update: {
+          comment?: string | null
+          created_at?: string
+          id?: string
+          message_id?: string | null
+          rating?: string
+          reason?: string | null
+          shared?: boolean
+          shared_snapshot?: Json | null
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "roma_feedback_message_id_fkey"
+            columns: ["message_id"]
+            isOneToOne: false
+            referencedRelation: "ai_messages"
+            referencedColumns: ["id"]
           },
         ]
       }
@@ -3265,6 +3348,16 @@ export type Database = {
         }
       }
       profile_display_name: { Args: { meta: Json }; Returns: string }
+      rate_roma_answer: {
+        Args: {
+          p_comment?: string
+          p_message_id: string
+          p_rating: string
+          p_reason?: string
+          p_share?: boolean
+        }
+        Returns: undefined
+      }
       receive_lent_money: {
         Args: {
           p_account_id: string

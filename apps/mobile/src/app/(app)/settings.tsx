@@ -1,7 +1,7 @@
 import type { ProfileFormValues } from "@fin-creador/api";
 import { countryOptions, currencyOptions, timeZoneOptions } from "@fin-creador/schemas";
 import { useRouter } from "expo-router";
-import { CircleHelp, LogOut, Palette, RotateCw } from "lucide-react-native";
+import { CircleHelp, LogOut, MessageSquare, Palette, RotateCw } from "lucide-react-native";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, StyleSheet, View } from "react-native";
 import { Button } from "@/components/button";
@@ -146,12 +146,13 @@ function ProfileForm({ initial }: { initial: ProfileFormValues }) {
   );
 }
 
-/** Opens "How FinCreador works" again (14.0c). */
+/** Opens "How FinCreador works" again (14.0c) and Send feedback (14.0d). */
 function HowItWorksRow() {
   const router = useRouter();
   return (
     <Card style={styles.row}>
       <ListRow icon={CircleHelp} tint="mint" title="How FinCreador works" subtitle="A quick tour of the app" onPress={() => router.push("/tutorial")} />
+      <ListRow icon={MessageSquare} tint="mint" title="Send feedback" subtitle="A bug, an idea or praise" onPress={() => router.push("/sheets/feedback")} />
     </Card>
   );
 }

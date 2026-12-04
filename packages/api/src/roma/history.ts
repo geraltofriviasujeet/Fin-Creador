@@ -3,6 +3,7 @@ import { type RomaChatAnswer, type RomaConversationKind, type RomaLookupsLeft, r
 import { z } from "zod"
 import { readableAnswer } from "./readable"
 import type { UserClient } from "../income/client"
+import { loadRomaRatings } from "../feedback"
 
 // Roma's history, deleting and web lookups left (Sprint 10.3 and 10.9, shared in 13d), for the
 // web and the phone. Everything runs as the signed-in user: RLS limits every read and delete
@@ -75,6 +76,8 @@ export async function loadRomaConversationTurns(supabase: UserClient, conversati
   ])
   if (conversation.error || messages.error) return "error"
   if (!conversation.data) return null
+  // The person's 👍 / 👎 on these turns (14.0d); a failed read only leaves them unmarked.
+  const ratings = await loadRomaRatings(supabase, messages.data.map((m) => m.id))
   return messages.data.map((m) => ({
     id: m.id,
     question: m.question,
@@ -87,6 +90,8 @@ export async function loadRomaConversationTurns(supabase: UserClient, conversati
         return range ? [{ from: range.start, to: range.end }] : []
       }),
       basis: answerBasis(m.tools),
+      messageId: m.id,
+      ...(ratings[m.id] ? { rating: ratings[m.id] } : {}),
       conversationId: id.data,
       saved: true,
     },
