@@ -218,6 +218,27 @@ export type Database = {
           },
         ]
       }
+      app_activity: {
+        Row: {
+          app_version: string
+          last_seen_date: string
+          platform: string
+          user_id: string
+        }
+        Insert: {
+          app_version: string
+          last_seen_date: string
+          platform: string
+          user_id: string
+        }
+        Update: {
+          app_version?: string
+          last_seen_date?: string
+          platform?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       borrowings: {
         Row: {
           account_id: string
@@ -486,6 +507,36 @@ export type Database = {
             referencedColumns: ["id", "user_id"]
           },
         ]
+      }
+      client_errors: {
+        Row: {
+          app_version: string
+          created_at: string
+          error_code: string
+          id: string
+          platform: string
+          screen: string
+          user_id: string | null
+        }
+        Insert: {
+          app_version: string
+          created_at?: string
+          error_code: string
+          id?: string
+          platform: string
+          screen: string
+          user_id?: string | null
+        }
+        Update: {
+          app_version?: string
+          created_at?: string
+          error_code?: string
+          id?: string
+          platform?: string
+          screen?: string
+          user_id?: string | null
+        }
+        Relationships: []
       }
       credit_cards: {
         Row: {
@@ -3193,6 +3244,15 @@ export type Database = {
             Returns: Json
           }
         | { Args: { p_loan_id: string }; Returns: Json }
+      log_client_error: {
+        Args: {
+          p_app_version: string
+          p_error_code: string
+          p_platform: string
+          p_screen: string
+        }
+        Returns: boolean
+      }
       match_knowledge_chunks: {
         Args: { p_count: number; p_embedding: string; p_min_similarity: number }
         Returns: {
@@ -3237,6 +3297,10 @@ export type Database = {
           isOneToOne: true
           isSetofReturn: false
         }
+      }
+      note_app_open: {
+        Args: { p_app_version: string; p_platform: string }
+        Returns: undefined
       }
       pay_card: {
         Args: {
@@ -3348,6 +3412,7 @@ export type Database = {
         }
       }
       profile_display_name: { Args: { meta: Json }; Returns: string }
+      prune_app_signals: { Args: never; Returns: number }
       rate_roma_answer: {
         Args: {
           p_comment?: string

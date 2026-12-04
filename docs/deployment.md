@@ -282,6 +282,15 @@ or a rating fails with "We couldn't send that". Order: CI green, back up dev, ap
 test, then the owner approves prod (back up prod first, section 4). Run `npm run db:types`
 after applying to dev: the types were written by hand in the generated format.
 
+
+## 4h. Usage and failure signals (14.0e)
+
+Migration `20261204180000_app_signals.sql` (tables `app_activity` and `client_errors`,
+functions `note_app_open`, `log_client_error`, `prune_app_signals`). Without it the app still
+works: the signal calls fail quietly. Same order as 4g. Retention is 90 days, but nothing is
+scheduled yet: until the Sprint 15 daily job, run `select public.prune_app_signals();` by hand
+in the SQL editor about once a month.
+
 ## 5. Upgrade before any commercial launch
 
 Do all of these before payments, paying customers or a public launch, and only once the
