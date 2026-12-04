@@ -62,3 +62,9 @@ export const tutorialSeenKey = (userId: string) => `fincreador.tutorial-seen.${u
 
 /** "2 of 7". */
 export const tutorialStep = (index: number) => `${index + 1} of ${TUTORIAL_CARDS.length}`;
+
+/** The page a swipe settled on, from the scroll offset; kept within the seven pages. */
+export function tutorialPageAt(offsetX: number, pageWidth: number): number {
+  if (!(pageWidth > 0)) return 0;
+  return Math.min(TUTORIAL_CARDS.length - 1, Math.max(0, Math.round(offsetX / pageWidth)));
+}

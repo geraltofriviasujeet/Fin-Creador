@@ -1,6 +1,6 @@
 import { type SafeToSpendInput, safeToSpend } from "@fin-creador/domain"
 import { describe, expect, it } from "vitest"
-import { AFTER_BILLS_LINE, LIMIT_NOTE, billDisplayMinor, heroText, shortWarnings } from "./text"
+import { AFTER_BILLS_LINE, LIMIT_NOTE, LIMIT_REACHED, billDisplayMinor, heroText, shortWarnings } from "./text"
 import type { HomeSpendLimit } from "./view"
 
 // Safe to spend's wording (phone Home and web Overview) from the shared safeToSpend result (demo figures, sprint-plan examples).
@@ -180,6 +180,40 @@ describe("heroText with a daily spend limit", () => {
     const h = heroText({ ...home({}), limit: limit(0, R(50)) })
     expect(h.suffix).toBe("left of your ₹0 daily limit")
     expect(h.spentBar?.value).toBe(1)
+  })
+
+  it("phone card, under the limit: ₹900 left of your ₹1,000 daily limit, and the money left with you", () => {
+    const h = heroText({ ...home({}), limit: limit(R(1_000), R(100)) })
+    expect(h.limitCard).toEqual({
+      state: "left",
+      amountMinor: R(900),
+      text: "left of your ₹1,000 daily limit",
+      // The live balances (₹42,000 in HDFC), not the figure before today's spending.
+      moneyLeftLine: "Money left with you: ₹42,000",
+      label: "Safe to spend today: ₹900 left of your ₹1,000 daily limit. Money left with you: ₹42,000",
+    })
+  })
+
+  it("phone card, limit used up exactly: 'Limit reached' with no ₹0 figure", () => {
+    const h = heroText({ ...home({}), limit: limit(R(1_000), R(1_000)) })
+    expect(h.limitCard?.state).toBe("reached")
+    expect(h.limitCard?.amountMinor).toBeNull()
+    expect(h.limitCard?.text).toBe(LIMIT_REACHED)
+    expect(h.limitCard?.moneyLeftLine).toBe("Money left with you: ₹42,000")
+    // Less than a rupee left reads as reached too, never "₹0 left".
+    expect(heroText({ ...home({}), limit: limit(R(1_000), R(1_000) - 50) }).limitCard?.state).toBe("reached")
+    // The period's amount used up and nothing spent today: reached as well.
+    expect(heroText({ ...home({}), limit: limit(0, 0) }).limitCard?.state).toBe("reached")
+  })
+
+  it("phone card, over: '₹120 over today's limit' as the big line (rounded up)", () => {
+    const h = heroText({ ...home({}), limit: limit(R(1_000), R(1_120) - 50) })
+    expect(h.limitCard).toMatchObject({ state: "over", amountMinor: R(120), text: "over today's limit" })
+    expect(h.limitCard?.label).toBe("Safe to spend today: ₹120 over today's limit. Money left with you: ₹42,000")
+  })
+
+  it("no limit card without a limit", () => {
+    expect(heroText(home({})).limitCard).toBeNull()
   })
 
   it("the safety note, quiet and separate from the lines", () => {

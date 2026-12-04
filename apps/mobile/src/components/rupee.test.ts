@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { rupeeFallbackWeight, splitRupee } from "./rupee";
+import { rupeeFallbackWeight, rupeeFont, splitRupee } from "./rupee";
 
 describe("splitRupee", () => {
   it("leaves text without ₹ alone", () => {
@@ -19,5 +19,18 @@ describe("rupeeFallbackWeight", () => {
     expect(rupeeFallbackWeight("DMSans_600SemiBold")).toBe("600");
     expect(rupeeFallbackWeight("Manrope_800ExtraBold")).toBeNull();
     expect(rupeeFallbackWeight(undefined)).toBeNull();
+  });
+});
+
+describe("rupeeFont", () => {
+  it("Android draws ₹ in bundled Manrope at the same weight (the system-font span still showed DM Sans's ₹)", () => {
+    expect(rupeeFont("android", "400")).toEqual({ fontFamily: "Manrope_400Regular" });
+    expect(rupeeFont("android", "500")).toEqual({ fontFamily: "Manrope_500Medium" });
+    expect(rupeeFont("android", "600")).toEqual({ fontFamily: "Manrope_600SemiBold" });
+    expect(rupeeFont("android", "700")).toEqual({ fontFamily: "Manrope_700Bold" });
+  });
+
+  it("iOS keeps the system font at the same weight", () => {
+    expect(rupeeFont("ios", "600")).toEqual({ fontFamily: "System", fontWeight: "600" });
   });
 });

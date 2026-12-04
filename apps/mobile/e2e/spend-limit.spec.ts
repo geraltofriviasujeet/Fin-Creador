@@ -49,8 +49,11 @@ const period = (page: Page, title: Title, name: string) => sheet(page, title).ge
 /** Home's Safe to spend card says what the shared heroText says for this user now. */
 async function expectHomeMatchesShared(page: Page, demo: Demo) {
   const hero = heroText(await expectedHome(demo));
-  await expect(page.getByLabel(hero.label)).toBeVisible();
-  await expect(page.getByText(hero.cardSuffix, { exact: true })).toBeVisible();
+  // With a limit the phone shows the limit card (14.1) and the money left under the bar.
+  const card = hero.limitCard;
+  await expect(page.getByLabel(card ? card.label : hero.label)).toBeVisible();
+  await expect(page.getByText(card ? card.text : hero.cardSuffix, { exact: true })).toBeVisible();
+  if (card) await expect(page.getByText(card.moneyLeftLine, { exact: true })).toBeVisible();
   return hero;
 }
 
