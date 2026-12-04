@@ -10,15 +10,20 @@ import { useFonts } from "expo-font";
 import { Stack } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
-import { useEffect } from "react";
+import { useCallback, useEffect, useState } from "react";
+import { Platform } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { ConfigError } from "@/components/config-error";
+import { Intro } from "@/components/intro";
+import { introPending, markIntroDone } from "@/components/intro-timing";
 import { ToastProvider } from "@/components/toast";
 import { AuthProvider, useAuth } from "@/lib/auth";
 import { readPublicEnv } from "@/lib/env";
 import { colors } from "@/theme";
 
 void SplashScreen.preventAutoHideAsync();
+
+const hideSplash = () => void SplashScreen.hideAsync().catch(() => undefined);
 
 export default function RootLayout() {
   const [fontsLoaded, fontError] = useFonts({
@@ -31,17 +36,24 @@ export default function RootLayout() {
     DMSans_700Bold,
   });
   const env = readPublicEnv();
+  // The animated intro (14.0b): phones only, on a cold start, over the app while it loads.
+  const [intro, setIntro] = useState(() => Platform.OS !== "web" && introPending());
+  const endIntro = useCallback(() => {
+    markIntroDone();
+    setIntro(false);
+  }, []);
 
   // If fonts fail to load the app still works with system fonts.
   if (!fontsLoaded && !fontError) return null;
 
   return (
     <SafeAreaProvider>
-      <StatusBar style="dark" />
+      <StatusBar style={intro && env.ok ? "light" : "dark"} />
       {env.ok ? (
         <AuthProvider>
           <ToastProvider>
             <RootNavigator />
+            {intro && <IntroOverlay onDone={endIntro} />}
           </ToastProvider>
         </AuthProvider>
       ) : (
@@ -59,7 +71,7 @@ function RootNavigator() {
   const signedIn = auth.status === "signedIn";
 
   useEffect(() => {
-    if (ready) void SplashScreen.hideAsync();
+    if (ready) hideSplash();
   }, [ready]);
 
   // Nothing until the stored session is read (the splash stays up on phones), so the guards
@@ -87,9 +99,15 @@ function RootNavigator() {
   );
 }
 
+/** The intro takes over from the native splash at once (same background), while the session loads underneath. */
+function IntroOverlay({ onDone }: { onDone: () => void }) {
+  const auth = useAuth();
+  return <Intro ready={auth.status !== "loading"} onShown={hideSplash} onDone={onDone} />;
+}
+
 function HideSplash({ children }: { children: React.ReactNode }) {
   useEffect(() => {
-    void SplashScreen.hideAsync();
+    hideSplash();
   }, []);
   return children;
 }
