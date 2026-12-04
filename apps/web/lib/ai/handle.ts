@@ -88,7 +88,7 @@ export type RomaDb = {
   release(requestId: string): Promise<boolean>
 }
 
-export type RecordedTurn = { conversationId: string; seq: number; /** The stored turn, for a plan (a goal added from it links to it); absent when it couldn't be read back. */ messageId?: string }
+export type RecordedTurn = { conversationId: string; seq: number; /** The stored turn (rated with 👍 / 👎; a goal added from a plan links to it); absent when it couldn't be read back. */ messageId?: string }
 
 export type TurnToRecord = Omit<StoredTurn, "seq"> & {
   requestId: string
@@ -191,6 +191,10 @@ export type ChatResponseBody =
       plan?: CheckedPlan
       /** The plan's stored turn, and the goal added from it (null until one is): "Add to my goals" links the goal to the turn. Absent when the plan couldn't be saved. */
       planLink?: PlanLink
+      /** The stored turn, for 👍 / 👎 (14.0d); absent when it couldn't be saved or read back. */
+      messageId?: string
+      /** The person's rating of a stored turn, when they gave one. */
+      rating?: "up" | "down"
       /** The conversation the turn was recorded in (10.3); null when it couldn't be saved. */
       conversationId: string | null
       saved: boolean
@@ -378,6 +382,7 @@ export async function handleChat(body: unknown, deps: ChatDeps): Promise<{ statu
           ...(result.webNotices ? { webNotices: result.webNotices } : {}),
           ...(result.citations ? { citations: result.citations } : {}),
           ...(result.tax ? { tax: result.tax } : {}),
+          ...(recorded?.messageId ? { messageId: recorded.messageId } : {}),
           conversationId: recorded?.conversationId ?? null,
           saved: recorded !== null,
         },
@@ -460,6 +465,7 @@ async function answerPlan(
       plan,
       ...(recorded?.messageId ? { planLink: { messageId: recorded.messageId, goal: null } } : {}),
       ...(notices.length > 0 ? { webNotices: notices } : {}),
+      ...(recorded?.messageId ? { messageId: recorded.messageId } : {}),
       conversationId: recorded?.conversationId ?? null,
       saved: recorded !== null,
     },

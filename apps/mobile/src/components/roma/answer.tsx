@@ -11,6 +11,7 @@ import { FormMessage } from "@/components/form-message";
 import { romaWebUrl } from "@/lib/roma-data";
 import { showPlan, usePlanGoal } from "@/lib/roma-plan-handover";
 import { PlanSummary } from "./plan-view";
+import { RateAnswer } from "./rate-answer";
 import { checkLabel, periodTag, splitVerdict, webPrice, webTotal } from "@/lib/roma-text";
 import { dsText, fontFamily, mobile, spacing } from "@/theme";
 
@@ -68,6 +69,7 @@ export function RomaAnswer({ answer, today }: { answer: Answer; today: string })
           </View>
         ) : null}
         <Text style={dsText.caption}>{ROMA_INFORMATIONAL}</Text>
+        {answer.messageId ? <RateAnswer key={answer.messageId} messageId={answer.messageId} initial={answer.rating ?? null} /> : null}
         {answer.descriptionsNotice ? (
           <FormMessage tone="info" message="Roma left out the descriptions of these entries. You can allow them from Roma on the web." />
         ) : null}
