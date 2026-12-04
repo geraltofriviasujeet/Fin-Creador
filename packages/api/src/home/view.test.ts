@@ -512,3 +512,83 @@ describe("buildHome: money lent", () => {
     expect(home.reminders.map((r) => r.id)).toEqual(["lent-late"])
   })
 })
+
+// 14.1b: Safe to spend with no limit counts money that arrived today (income, a transfer in, a
+// new account's opening balance) at once:
+//   today's figure = (money left now + spent today − unpaid bills in the window) ÷ days left, today included
+//   left today = today's figure − spent today. Goals are not subtracted; shown in whole rupees.
+describe("buildHome: today's arrivals count in today's figure (14.1b)", () => {
+  const on = "2026-12-04" // Friday; no recurring income, so the window runs to 31 Dec: 28 days
+  const at = (accounts: LedgerAccount[], todayEntries: TodayEntry[] = [], rules: RecurringRule[] = [], posted: Record<string, string> = {}) =>
+    buildHome(input({ on, accounts, rules, posted, todayEntries, goals: [goal({ targetDate: "2027-06-30" })] }))
+  const todays = (id: string, over: Partial<TodayEntry>) => entry(id, { occurredOn: on, accountId: "icici", ...over })
+
+  it("(a) the tester's case: ICICI added today, ₹5,525 income today, ₹525 spent, ₹16,476 now → ₹607 a day, ₹82 left today", () => {
+    const icici = account("icici", { label: "ICICI", openingBalanceMinor: R(11_476), openingBalanceDate: on, inflowMinor: R(5_525), outflowMinor: R(525) })
+    const home = at([icici], [todays("pay", { type: "income", amountMinor: R(5_525), categoryId: "salary" }), todays("lunch", { amountMinor: R(525) })])
+    expect(home.money.totalMinor).toBe(R(16_476))
+    expect(home.safe.days).toBe(28)
+    // (₹16,476 + ₹525 − ₹0) ÷ 28 = ₹607.17…
+    const hero = heroText(home)
+    expect(hero.amountMinor).toBe(R(607))
+    expect(hero.suffix).toBe("a day, until 1 Jan")
+    expect(hero.cardLines).toEqual(["₹82 left today"])
+    expect(home.safe.goalSavingMinor).toBeGreaterThan(0) // goals shown, never subtracted
+  })
+
+  it("(a) the same with all of ICICI's money entered as income today (₹0 opening): still ₹607 a day, ₹82 left", () => {
+    // Before 14.0a the start-of-today balance here was ₹0: "₹0 a day · ₹525 over today's figure".
+    const icici = account("icici", { label: "ICICI", openingBalanceMinor: 0, openingBalanceDate: on, inflowMinor: R(17_001), outflowMinor: R(525) })
+    const home = at([icici], [todays("pay", { type: "income", amountMinor: R(17_001), categoryId: "salary" }), todays("lunch", { amountMinor: R(525) })])
+    expect(home.money.totalMinor).toBe(R(16_476))
+    expect(heroText(home).amountMinor).toBe(R(607))
+    expect(heroText(home).cardLines).toEqual(["₹82 left today"])
+  })
+
+  it("(b) income added mid-day raises today's figure at once", () => {
+    const before = at([account("icici", { openingBalanceMinor: R(2_800) })])
+    const after = at(
+      [account("icici", { openingBalanceMinor: R(2_800), inflowMinor: R(5_600) })],
+      [todays("freelance", { type: "income", amountMinor: R(5_600), categoryId: "salary" })],
+    )
+    expect(heroText(before).amountMinor).toBe(R(100)) // ₹2,800 ÷ 28
+    expect(heroText(after).amountMinor).toBe(R(300)) // ₹8,400 ÷ 28
+  })
+
+  it("(c) an account added today counts today, and so does a transfer into it", () => {
+    const icici = account("icici", { openingBalanceMinor: R(2_800), openingBalanceDate: "2026-11-01" })
+    const cash = account("cash", { kind: "cash", bankType: null, label: "Cash", openingBalanceMinor: R(1_400), openingBalanceDate: on })
+    expect(heroText(at([icici, cash])).amountMinor).toBe(R(150)) // (₹2,800 + ₹1,400) ÷ 28
+    // ₹700 moved from ICICI to the new cash account: the total and the figure stay the same.
+    const moved = at(
+      [{ ...icici, outflowMinor: R(700) }, { ...cash, inflowMinor: R(700) }],
+      [todays("atm", { type: "transfer", amountMinor: R(700), counterAccountId: "cash", categoryId: null })],
+    )
+    expect(heroText(moved).amountMinor).toBe(R(150))
+    expect(heroText(moved).cardLines).toEqual([])
+  })
+
+  it("(d) a normal day, opening balance and no new money: the same figure as before", () => {
+    const home = at(
+      [account("icici", { openingBalanceMinor: R(14_000), openingBalanceDate: "2026-11-01", outflowMinor: R(300) })],
+      [todays("tea", { amountMinor: R(300) })],
+    )
+    // (₹13,700 now + ₹300 spent today) ÷ 28 = ₹500; ₹200 left today.
+    expect(home.safe.moneyLeftMinor).toBe(R(14_000))
+    expect(heroText(home).amountMinor).toBe(R(500))
+    expect(heroText(home).cardLines).toEqual(["₹200 left today"])
+  })
+
+  it("(e) unpaid bills before the window ends are still subtracted", () => {
+    const rent = rule("rent", { amountMinor: R(5_600), startDate: "2026-01-10", accountId: "icici", note: "Rent" })
+    const home = at(
+      [account("icici", { openingBalanceMinor: R(11_200), openingBalanceDate: on, inflowMinor: R(2_800) })],
+      [todays("pay", { type: "income", amountMinor: R(2_800), categoryId: "salary" })],
+      [rent],
+      { rent: "2026-11-10" },
+    )
+    // (₹14,000 − ₹5,600 rent on 10 Dec) ÷ 28 = ₹300.
+    expect(home.safe.billsMinor).toBe(R(5_600))
+    expect(heroText(home).amountMinor).toBe(R(300))
+  })
+})
