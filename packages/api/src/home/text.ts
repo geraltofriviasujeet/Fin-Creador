@@ -38,6 +38,25 @@ export type HeroText = {
   spentBar: { value: number; label: string; text: string } | null
   /** Everything above in one sentence, for screen readers. */
   label: string
+  /** The phone card with a daily limit set (14.1); null without a limit. The web keeps `suffix` and `lines`. */
+  limitCard: LimitCard | null
+}
+
+/**
+ * The phone's limit card (tester feedback, 14.1: a big "₹0" read as "no money"). The big line is
+ * "₹900 left of your ₹1,000 daily limit", "Limit reached" (no figure), or "₹120 over today's
+ * limit" in the warning colour. Under the bar, always "Money left with you: ₹X": the counted
+ * accounts' balances now (the same accounts as Safe to spend).
+ */
+export type LimitCard = {
+  state: "left" | "reached" | "over"
+  /** The big figure, whole units; null when the limit is reached (the words stand alone). */
+  amountMinor: number | null
+  /** After the figure ("left of your ₹1,000 daily limit", "over today's limit"), or "Limit reached". */
+  text: string
+  moneyLeftLine: string
+  /** The card in one sentence, for screen readers. */
+  label: string
 }
 
 /** The figures' names (13e PR 2; were At start of today, Bills due, For goals). */
@@ -52,6 +71,8 @@ export const lentTodayLine = (minor: number, currency: string) => `Includes ${mo
 
 /** The safety note with a limit set. */
 export const LIMIT_NOTE = "Your limit is more than you have left after bills"
+/** The limit card's big text once today's limit is used up exactly (14.1). */
+export const LIMIT_REACHED = "Limit reached"
 
 const money = (minor: number, currency: string) => formatMoneyWhole(minor, { currency, locale: DEFAULT_LOCALE })
 const down = (minor: number, currency: string) => floorToWholeMinor(Math.max(0, minor), currency)
@@ -115,6 +136,20 @@ export function heroText(home: Pick<HomeData, "safe" | "currency" | "spentTodayM
     const suffix = `left of your ${money(dailyShown, currency)} daily limit`
     const lines = leftTodayMinor < 0 ? [`${money(up(-leftTodayMinor, currency), currency)} over today's limit`] : []
     const note = limit.exceedsMoneyAfterBills ? LIMIT_NOTE : null
+    const overMinor = leftTodayMinor < 0 ? up(-leftTodayMinor, currency) : 0
+    const card: Omit<LimitCard, "moneyLeftLine" | "label"> =
+      overMinor > 0
+        ? { state: "over", amountMinor: overMinor, text: "over today's limit" }
+        : amountMinor > 0
+          ? { state: "left", amountMinor, text: suffix }
+          : { state: "reached", amountMinor: null, text: LIMIT_REACHED }
+    const moneyLeftLine = `${FIGURE_LABELS.moneyLeft}: ${money(down(safe.currentMinor, currency), currency)}`
+    const cardSentence = card.amountMinor === null ? card.text : `${money(card.amountMinor, currency)} ${card.text}`
+    const limitCard: LimitCard = {
+      ...card,
+      moneyLeftLine,
+      label: sentence([`${title}: ${cardSentence}`, ...(note ? [note] : []), moneyLeftLine]),
+    }
     return {
       title,
       amountMinor,
@@ -128,6 +163,7 @@ export function heroText(home: Pick<HomeData, "safe" | "currency" | "spentTodayM
       figures,
       spentBar: bar(spentTodayMinor, dailyMinor, dailyShown, currency),
       label: sentence([`${title}: ${money(amountMinor, currency)} ${suffix}`, ...lines, ...(note ? [note] : [])]),
+      limitCard,
     }
   }
 
@@ -165,5 +201,6 @@ export function heroText(home: Pick<HomeData, "safe" | "currency" | "spentTodayM
     figures,
     spentBar: short ? null : bar(home.spentTodayMinor, safe.dailyMinor, amountMinor, currency),
     label: sentence([`${title}: ${money(amountMinor, currency)} ${suffix}`, ...lines]),
+    limitCard: null,
   }
 }
