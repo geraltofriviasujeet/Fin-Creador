@@ -19,6 +19,7 @@ import type { PlanRequest } from "@/lib/ai/plan/types"
 import { PlanIntake } from "./plan-intake"
 import { PlanModal, PlanSummary } from "./plan-modal"
 import { type ConversationKind, type ConversationSummary, RomaHistory } from "./roma-history"
+import { RateAnswer } from "./rate-answer"
 import { cn } from "cn"
 
 // Roma's page (Sprint 10.1): a static greeting, then one question at a time. An answer is
@@ -342,6 +343,9 @@ function Conversation({
                         today={todayIn(timeZone)}
                         onPickModel={pending ? undefined : (plan, words) => void send(words, plan)}
                       />
+                      {turn.reply.status === "answer" && turn.reply.messageId && (
+                        <RateAnswer key={turn.reply.messageId} messageId={turn.reply.messageId} initial={turn.reply.rating ?? null} />
+                      )}
                       {turn.asOf && <p className="text-xs text-muted-foreground">Answered on {formatDateRange(turn.asOf, turn.asOf)}. Ask again for today’s figures.</p>}
                       {turn.reply.status === "answer" && !turn.reply.saved && !turn.asOf && (
                         <p className="text-xs text-muted-foreground">This answer couldn’t be saved to your conversations.</p>

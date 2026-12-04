@@ -7,6 +7,7 @@ import {
   type WriteResult,
   profileUpdateColumns,
   saveExpenseCategory,
+  sendFeedback,
   setExpenseCategoryArchived,
 } from "@fin-creador/api"
 import { profileUpdateSchema } from "@fin-creador/schemas"
@@ -107,4 +108,10 @@ export async function setRomaDescriptionsAction(_prev: FormState, formData: Form
   }
   revalidatePath("/settings")
   return { status: "success", message: allowed ? "Roma may send descriptions." : "Roma won’t send descriptions." }
+}
+
+// Settings → Send feedback (14.0d): the shared writer, as the signed-in user (RLS; the database
+// caps it at 10 a day). The version is this build's id (next.config.ts).
+export async function sendFeedbackAction(input: Record<string, string>): Promise<WriteResult> {
+  return sendFeedback(await createClient(), input, { platform: "web", appVersion: process.env.NEXT_PUBLIC_APP_VERSION ?? "unknown" })
 }

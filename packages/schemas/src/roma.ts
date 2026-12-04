@@ -112,6 +112,9 @@ export const romaChatAnswerSchema = z.object({
   // an older client still reads the rest of the answer.
   plan: z.unknown().optional(),
   planLink: z.object({ messageId: text, goal: z.object({ id: text, name: text }).nullable() }).optional(),
+  // The stored turn and the person's rating of it (14.0d): 👍 / 👎 show only with an id.
+  messageId: text.optional(),
+  rating: z.enum(["up", "down"]).optional(),
   conversationId: text.nullable(),
   saved: z.boolean(),
 })

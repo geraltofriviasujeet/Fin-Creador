@@ -1,6 +1,7 @@
 "use server"
 
-import { deleteAllRomaConversations, deleteRomaConversation, loadRomaLookupsLeft } from "@fin-creador/api"
+import { type RateResult, deleteAllRomaConversations, deleteRomaConversation, loadRomaLookupsLeft, rateRomaAnswer } from "@fin-creador/api"
+import type { RomaRatingInput } from "@fin-creador/schemas"
 import { readSearchConfig } from "@/lib/ai/config"
 import type { LookupsLeft } from "@/lib/ai/plan/intake"
 import { createClient } from "@/lib/supabase/server"
@@ -36,4 +37,10 @@ export async function deleteAllRomaConversationsAction(): Promise<{ ok: boolean 
 // can't be read (the intake then goes on as before; the plan still says what happened).
 export async function romaLookupsLeftAction(): Promise<LookupsLeft | null> {
   return loadRomaLookupsLeft(await createClient(), readSearchConfig(process.env).status !== "off")
+}
+
+// 👍 / 👎 on one of the caller's Roma answers (14.0d), shared with the phone in packages/api.
+// RLS and the trigger limit it to their own turns; the database copies a shared answer itself.
+export async function rateRomaAnswerAction(input: RomaRatingInput): Promise<RateResult> {
+  return rateRomaAnswer(await createClient(), input)
 }
