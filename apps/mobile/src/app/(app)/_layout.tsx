@@ -1,6 +1,10 @@
-import { Stack } from "expo-router";
-import { Platform } from "react-native";
+import { type Href, Stack, useRouter } from "expo-router";
+import { useCallback, useEffect, useState } from "react";
+import { Platform, StyleSheet, View } from "react-native";
+import { Tutorial } from "@/components/tutorial";
+import { useAuth } from "@/lib/auth";
 import { IncomeDataProvider } from "@/lib/income-store";
+import { markTutorialSeen, tutorialSeen } from "@/lib/tutorial-store";
 import { TransactionsProvider } from "@/lib/transactions-store";
 import { colors, fontFamily } from "@/theme";
 
@@ -18,6 +22,47 @@ const SHEET = {
 const ADD = { presentation: "fullScreenModal" as const, headerShown: false, contentStyle: { backgroundColor: colors.canvas } };
 
 export const unstable_settings = { anchor: "(tabs)" };
+
+/**
+ * The first-time tutorial (14.0c): over Home after a user's first sign-in on this device, until
+ * they finish or skip it. "Show me" closes it and opens that screen. Seen is kept per user.
+ */
+function FirstTimeTutorial() {
+  const auth = useAuth();
+  const router = useRouter();
+  const userId = auth.status === "signedIn" ? auth.session.user.id : null;
+  const [show, setShow] = useState(false);
+
+  useEffect(() => {
+    if (!userId || Platform.OS === "web") return; // phone only (Expo web runs the E2E)
+    let active = true;
+    void tutorialSeen(userId).then((seen) => {
+      if (active) setShow(!seen);
+    });
+    return () => {
+      active = false;
+    };
+  }, [userId]);
+
+  const close = useCallback(() => {
+    setShow(false);
+    if (userId) void markTutorialSeen(userId);
+  }, [userId]);
+  const showMe = useCallback(
+    (href: Href) => {
+      close();
+      router.push(href);
+    },
+    [close, router],
+  );
+
+  if (!show) return null;
+  return (
+    <View style={StyleSheet.absoluteFill}>
+      <Tutorial onClose={close} onShowMe={showMe} />
+    </View>
+  );
+}
 
 export default function AppLayout() {
   return (
@@ -64,7 +109,9 @@ export default function AppLayout() {
       <Stack.Screen name="sheets/statutory" options={SHEET} />
       <Stack.Screen name="sheets/holding" options={SHEET} />
       <Stack.Screen name="sheets/deposit" options={SHEET} />
+      <Stack.Screen name="tutorial" options={ADD} />
     </Stack>
+    <FirstTimeTutorial />
     </TransactionsProvider>
     </IncomeDataProvider>
   );

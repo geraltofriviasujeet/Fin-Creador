@@ -1,12 +1,13 @@
 import type { ProfileFormValues } from "@fin-creador/api";
 import { countryOptions, currencyOptions, timeZoneOptions } from "@fin-creador/schemas";
 import { useRouter } from "expo-router";
-import { LogOut, Palette, RotateCw } from "lucide-react-native";
+import { CircleHelp, LogOut, Palette, RotateCw } from "lucide-react-native";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, StyleSheet, View } from "react-native";
 import { Button } from "@/components/button";
 import { Card, CardDescription, CardTitle } from "@/components/card";
 import { FormMessage } from "@/components/form-message";
+import { ListRow } from "@/components/ds";
 import { RomaSettingCard } from "@/components/roma/roma-setting";
 import { Screen } from "@/components/screen";
 import { SelectField } from "@/components/select-field";
@@ -63,6 +64,7 @@ export default function SettingsScreen() {
       </Card>
 
       <RomaSettingCard />
+      <HowItWorksRow />
       <AccountCard email={load !== "loading" && load.ok ? load.email : undefined} />
       {/* Development builds only (Sprint 12c); removed from production bundles with __DEV__. */}
       {__DEV__ ? <DevToolsCard /> : null}
@@ -144,6 +146,16 @@ function ProfileForm({ initial }: { initial: ProfileFormValues }) {
   );
 }
 
+/** Opens "How FinCreador works" again (14.0c). */
+function HowItWorksRow() {
+  const router = useRouter();
+  return (
+    <Card style={styles.row}>
+      <ListRow icon={CircleHelp} tint="mint" title="How FinCreador works" subtitle="A quick tour of the app" onPress={() => router.push("/tutorial")} />
+    </Card>
+  );
+}
+
 function AccountCard({ email }: { email?: string }) {
   const [busy, setBusy] = useState(false);
   return (
@@ -186,4 +198,5 @@ function DevToolsCard() {
 const styles = StyleSheet.create({
   card: { gap: spacing[4] },
   loading: { paddingVertical: spacing[8], alignItems: "center" },
+  row: { paddingVertical: spacing[2] },
 });
