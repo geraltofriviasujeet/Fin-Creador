@@ -83,7 +83,7 @@ test("Home shows the demo user's Safe to spend, Coming up, Where it went and You
   await expect(page.getByText(AFTER_BILLS_LINE, { exact: true })).toHaveCount(0);
   await openDetails(page);
   await expect(page.getByText(AFTER_BILLS_LINE, { exact: true })).toBeVisible();
-  await expect(page.getByLabel("Money left with you: ₹42,000, at start of today")).toBeVisible();
+  await expect(page.getByLabel("Money left with you: ₹42,000, before today's spending")).toBeVisible();
   await expect(page.getByLabel("Bills: ₹3,000")).toBeVisible();
   await expect(page.getByLabel("Goals: ₹5,000")).toBeVisible();
   await expect(page.getByRole("button", { name: "Set a daily limit", exact: true })).toBeVisible();

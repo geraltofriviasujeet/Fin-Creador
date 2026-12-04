@@ -7,7 +7,7 @@ import { PASSWORD, dialog, signUpConfirmed, toast, uniqueEmail } from "./helpers
 
 // Daily spend limit on the web (pre-13b 2 PR 3): set it from the Transactions page, change it
 // from the Safe to spend card's link, see the safety note, remove it. Fresh demo user (seedNormal:
-// ₹42,000 at the start of today, ₹3,000 of bills before payday in 8 days, ₹1,200 spent today).
+// ₹42,000 before today's spending, ₹3,000 of bills before payday in 8 days, ₹1,200 spent today).
 // Each card figure is also checked against the shared loader read as the same user.
 
 const SHOTS = "e2e-screenshots"

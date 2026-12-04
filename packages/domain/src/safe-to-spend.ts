@@ -26,8 +26,17 @@ export interface SafeToSpendAccount {
   kind: AccountKind | LiabilityKind;
   currency: string;
   archived: boolean;
-  /** Balance at the start of today: the current balance without today's posted entries. */
-  startOfTodayMinor: number;
+  /**
+   * The current balance, every posted entry included (today's too). The runs-short warning uses
+   * it as is, so money added or moved in today counts at once (14.0a).
+   */
+  balanceMinor: number;
+  /**
+   * Today's everyday spending (expenses less refunds, the entries spentTodayMinor counts) and
+   * money lent today, out of this account. The daily figure adds it back, since "left today"
+   * subtracts them; omitted means 0. May be negative when refunds are larger.
+   */
+  spentTodayMinor?: number;
 }
 
 export interface SafeToSpendIncome {
@@ -38,7 +47,10 @@ export interface SafeToSpendIncome {
   amountMinor: number;
   currency: string;
   archived: boolean;
-  /** Entries posted from this income today (not voided), by the account they went into. */
+  /**
+   * Entries posted from this income today (not voided), by the account they went into. Only
+   * flags a payday as recorded: the amounts are already in the accounts' balances.
+   */
   recordedToday: readonly { accountId: string; amountMinor: number }[];
 }
 
@@ -103,7 +115,7 @@ export interface SafeToSpendResult {
   nextIncomeDate: IsoDate | null;
   /** Today through lastDay: at least 1. */
   days: number;
-  /** Counted accounts' balances at the start of today, plus income recorded today on payday. */
+  /** Counted accounts' current balances, with today's everyday spending and lending added back. */
   moneyLeftMinor: number;
   /** Unpaid bills due through `lastDay`, overdue ones included, oldest first. */
   bills: SafeToSpendBill[];
@@ -211,7 +223,10 @@ export function safeToSpend(input: SafeToSpendInput): SafeToSpendResult {
   checkMinor(input.spentTodayMinor, "Today's spending");
   const lentTodayMinor = input.lentTodayMinor ?? 0;
   checkMinor(lentTodayMinor, "Money lent today");
-  for (const a of input.accounts) checkMinor(a.startOfTodayMinor, "Account balance", true);
+  for (const a of input.accounts) {
+    checkMinor(a.balanceMinor, "Account balance", true);
+    checkMinor(a.spentTodayMinor ?? 0, "Spent today from the account", true);
+  }
   for (const i of input.incomes) {
     checkMinor(i.amountMinor, "Income amount");
     for (const r of i.recordedToday) checkMinor(r.amountMinor, "Recorded income");
@@ -228,17 +243,12 @@ export function safeToSpend(input: SafeToSpendInput): SafeToSpendResult {
   const goals = input.goals.filter((g) => g.currency === currency);
   const next = nextIncomeDate(incomes, today);
 
-  // Payday: an income due today and already recorded counts in money left.
+  // Payday: an income due today. Once recorded it is in the balance already.
   const payday = next === null ? [] : incomes.filter((i) => isOccurrence(i.schedule, today));
-  const recordedInto = new Map<string, number>();
-  for (const income of payday) {
-    for (const r of income.recordedToday) recordedInto.set(r.accountId, addMinor(recordedInto.get(r.accountId) ?? 0, r.amountMinor));
-  }
-  const balances = counted.map((account) => ({
-    account,
-    balanceMinor: addMinor(account.startOfTodayMinor, recordedInto.get(account.id) ?? 0),
-  }));
-  const moneyLeftMinor = addMinor(...balances.map((b) => b.balanceMinor));
+  // The shortfall works on the live balance; the daily figure adds today's spending back,
+  // because "left today" subtracts it (otherwise it would count twice).
+  const balances = counted.map((account) => ({ account, balanceMinor: account.balanceMinor }));
+  const moneyLeftMinor = addMinor(...counted.map((a) => addMinor(a.balanceMinor, a.spentTodayMinor ?? 0)));
 
   const lastDay = next === null ? monthRange(today).end : addDays(next, -1);
   const bills = input.bills

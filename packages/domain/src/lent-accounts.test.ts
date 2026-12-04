@@ -73,7 +73,7 @@ describe("Safe to spend", () => {
       kind,
       currency: "INR",
       archived: false,
-      startOfTodayMinor: rupees * 100,
+      balanceMinor: rupees * 100,
     });
     const base = {
       now: new Date("2026-11-29T06:30:00Z"),
@@ -137,7 +137,7 @@ describe("Safe to spend: money lent today", () => {
     now: new Date("2026-11-29T06:30:00Z"),
     timeZone: "Asia/Kolkata",
     currency: "INR",
-    accounts: [{ id: "hdfc", name: "HDFC", kind: "bank" as const, currency: "INR", archived: false, startOfTodayMinor: 31_000_00 }],
+    accounts: [{ id: "hdfc", name: "HDFC", kind: "bank" as const, currency: "INR", archived: false, balanceMinor: 31_000_00 }],
     incomes: [],
     bills: [],
     goals: [],

@@ -23,7 +23,7 @@ const account = (id: string, rupees: number, extra: Partial<SafeToSpendAccount> 
   kind: "bank",
   currency: "INR",
   archived: false,
-  startOfTodayMinor: rs(rupees),
+  balanceMinor: rs(rupees),
   ...extra,
 });
 
@@ -181,12 +181,13 @@ describe("safeToSpend: worked examples", () => {
     expect(floorToWholeMinor(r.leftTodayMinor, "INR")).toBe(rs(627));
   });
 
-  it("payday with the salary already recorded: start of today plus the salary", () => {
+  it("payday with the salary already recorded: it is in the balance, today's spending added back", () => {
     const salary = monthlyIncome("Salary", "2026-01-01", 85_000, { recordedToday: [{ accountId: "savings", amountMinor: rs(85_000) }] });
     const r = daily(
       input({
         now: noonIst("2026-12-01"),
-        accounts: [account("savings", 6_200)],
+        // ₹6,200 this morning + ₹85,000 salary − ₹500 spent today.
+        accounts: [account("savings", 90_700, { spentTodayMinor: rs(500) })],
         incomes: [salary],
         bills: [bill("Rent", "2026-12-05", 22_000), bill("EMI", "2026-12-07", 8_450), bill("Card", "2026-12-20", 6_300)],
         goals: [goal("Emergency fund", 5_000, [["2026-11-03", 5_000]])],
@@ -374,12 +375,26 @@ describe("safeToSpend: goals and shortfalls", () => {
     ]);
   });
 
+  it("the warning uses the live balance; only the daily figure adds today's spending back", () => {
+    // ₹2,000 now after ₹500 spent today: ₹2,529 of bills leaves it ₹529 short, not ₹29.
+    const r = daily(
+      input({
+        now: noonIst("2026-12-03"),
+        accounts: [account("canara", 2_000, { spentTodayMinor: rs(500) })],
+        bills: [bill("Google Cloud", "2026-12-06", 130, "canara"), bill("Claude Pro", "2026-12-16", 2_399, "canara")],
+        spentTodayMinor: rs(500),
+      }),
+    );
+    expect(r.moneyLeftMinor).toBe(rs(2_500));
+    expect(r.shortAccounts.map((s) => [s.bill.id, s.shortAfterBillMinor])).toEqual([["Claude Pro", rs(529)]]);
+  });
+
   it("payday income counts toward the account it went into", () => {
     const salary = monthlyIncome("Salary", "2026-01-01", 85_000, { recordedToday: [{ accountId: "sbi", amountMinor: rs(85_000) }] });
     const r = daily(
       input({
         now: noonIst("2026-12-01"),
-        accounts: [account("sbi", 1_000, { name: "SBI" })],
+        accounts: [account("sbi", 86_000, { name: "SBI" })],
         incomes: [salary],
         bills: [bill("Rent", "2026-12-02", 22_000, "sbi")],
       }),

@@ -1,8 +1,8 @@
 import { formatClockTime } from "@fin-creador/domain";
 import { useFocusEffect, useRouter } from "expo-router";
 import { CircleAlert, CloudOff, Landmark } from "lucide-react-native";
-import { useCallback } from "react";
-import { RefreshControl, StyleSheet, View } from "react-native";
+import { useCallback, useEffect } from "react";
+import { AppState, RefreshControl, StyleSheet, View } from "react-native";
 import { Button, EmptyState, OfflineBanner, WarningBanner } from "@/components/ds";
 import { HomeHeader } from "@/components/home/home-header";
 import { AskRomaCard, ComingUp, HeroCard, HomeSkeleton, QuickActions, WhereItWent, YourMoney } from "@/components/home/sections";
@@ -12,7 +12,8 @@ import { mobile, spacing } from "@/theme";
 
 // Home (Sprint 13a PR 4, design-spec §5): greeting, Safe to spend, quick actions, Coming up,
 // Where it went, Your money and Ask Roma. Loads on every visit (after an entry is saved the
-// sheet closes and Home comes back into focus). Data stays in memory only.
+// sheet closes and Home comes back into focus) and when the app comes back to the foreground,
+// so the runs-short warning is always worked out on the live balances. Data stays in memory only.
 export default function HomeScreen() {
   const router = useRouter();
   const { state, refresh } = useHomeData();
@@ -21,6 +22,12 @@ export default function HomeScreen() {
       void refresh();
     }, [refresh]),
   );
+  useEffect(() => {
+    const sub = AppState.addEventListener("change", (next) => {
+      if (next === "active") void refresh();
+    });
+    return () => sub.remove();
+  }, [refresh]);
 
   const now = new Date();
   const ready = state.status === "ready" ? state : null;

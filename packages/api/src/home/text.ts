@@ -10,7 +10,7 @@ import type { HomeData } from "./view"
 export type HeroFigure = {
   label: string
   minor: number
-  /** A small line under the figure: "at start of today" once something is spent today. */
+  /** A small line under the figure: "before today's spending" once something is spent today. */
   caption?: string
 }
 
@@ -42,8 +42,8 @@ export type HeroText = {
 
 /** The figures' names (13e PR 2; were At start of today, Bills due, For goals). */
 export const FIGURE_LABELS = { moneyLeft: "Money left with you", bills: "Bills", goals: "Goals" } as const
-/** Under Money left with you once something is spent today: the figure is the start-of-day balance. */
-export const START_OF_TODAY_CAPTION = "at start of today"
+/** Under Money left with you once something is spent today: the figure is the balance before today's spending (14.0a: was "at start of today"). */
+export const SPENDING_CAPTION = "before today's spending"
 
 /** Under the no-limit figure (owner, decisions log 2026-11-24 "Daily spend limit: final rule"). */
 export const AFTER_BILLS_LINE = "After you pay your bills, you can spend this much each day."
@@ -100,7 +100,7 @@ export function heroText(home: Pick<HomeData, "safe" | "currency" | "spentTodayM
     {
       label: FIGURE_LABELS.moneyLeft,
       minor: down(safe.moneyLeftMinor, currency),
-      ...(home.spentTodayMinor > 0 ? { caption: START_OF_TODAY_CAPTION } : {}),
+      ...(home.spentTodayMinor > 0 ? { caption: SPENDING_CAPTION } : {}),
     },
     // The counted bills as each row shows them (exact total: safe.billsMinor).
     { label: FIGURE_LABELS.bills, minor: addMinor(...safe.bills.map(billDisplayMinor)) },
