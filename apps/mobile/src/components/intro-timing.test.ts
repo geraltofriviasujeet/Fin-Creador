@@ -2,12 +2,12 @@ import { describe, expect, it } from "vitest";
 import { introDurationMs, introPending, markIntroDone } from "./intro-timing";
 
 describe("intro", () => {
-  it("lasts about 1.5 to 2 seconds, with or without motion", () => {
+  it("stays 2 to 3 seconds, with or without motion", () => {
     for (const reduce of [false, true]) {
-      expect(introDurationMs(reduce)).toBeGreaterThanOrEqual(1_000);
-      expect(introDurationMs(reduce)).toBeLessThanOrEqual(2_000);
+      expect(introDurationMs(reduce)).toBeGreaterThanOrEqual(2_000);
+      expect(introDurationMs(reduce)).toBeLessThanOrEqual(3_000);
     }
-    expect(introDurationMs(false)).toBe(1_800);
+    expect(introDurationMs(false)).toBe(2_400);
   });
 
   it("plays once per cold start", () => {
