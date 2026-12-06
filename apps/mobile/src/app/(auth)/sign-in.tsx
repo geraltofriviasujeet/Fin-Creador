@@ -2,12 +2,13 @@ import { useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { StyleSheet, type TextInputInstance, View } from "react-native";
 import { Text } from "@/components/app-text";
+import { AppleSignInButton } from "@/components/apple-sign-in-button";
 import { AuthShell, OrDivider } from "@/components/auth-shell";
 import { Button } from "@/components/button";
 import { FormMessage } from "@/components/form-message";
 import { TextField } from "@/components/text-field";
 import { TextLink } from "@/components/text-link";
-import { resendConfirmation, signIn, signInWithGoogle } from "@/lib/auth-actions";
+import { resendConfirmation, signIn, signInWithApple, signInWithGoogle } from "@/lib/auth-actions";
 import { type FormState, idle } from "@/lib/form-state";
 import { takeAccountDeleted } from "@/lib/local-wipe";
 import { spacing, text } from "@/theme";
@@ -18,7 +19,7 @@ export default function SignInScreen() {
   const [password, setPassword] = useState("");
   const [state, setState] = useState<FormState>(idle);
   const [resendState, setResendState] = useState<FormState>(idle);
-  const [busy, setBusy] = useState<"password" | "google" | "resend" | null>(null);
+  const [busy, setBusy] = useState<"password" | "google" | "apple" | "resend" | null>(null);
   const passwordRef = useRef<TextInputInstance>(null);
 
   // Just after account deletion (14.2) the session ended and the router brought us here.
@@ -26,7 +27,7 @@ export default function SignInScreen() {
     if (takeAccountDeleted()) router.replace("/account-deleted");
   }, [router]);
 
-  async function run(kind: "password" | "google", action: () => Promise<FormState>) {
+  async function run(kind: "password" | "google" | "apple", action: () => Promise<FormState>) {
     setBusy(kind);
     setResendState(idle);
     try {
@@ -108,6 +109,7 @@ export default function SignInScreen() {
         onPress={() => run("password", () => signIn({ email, password }))}
       />
       <OrDivider />
+      <AppleSignInButton kind="sign-in" busy={busy === "apple"} disabled={busy !== null} onPress={() => run("apple", signInWithApple)} />
       <Button
         label="Continue with Google"
         variant="secondary"

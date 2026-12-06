@@ -3,12 +3,13 @@ import { useRouter } from "expo-router";
 import { useRef, useState } from "react";
 import { StyleSheet, type TextInputInstance, View } from "react-native";
 import { Text } from "@/components/app-text";
+import { AppleSignInButton } from "@/components/apple-sign-in-button";
 import { AuthShell, OrDivider } from "@/components/auth-shell";
 import { Button } from "@/components/button";
 import { FormMessage } from "@/components/form-message";
 import { TextField } from "@/components/text-field";
 import { TextLink } from "@/components/text-link";
-import { resendConfirmation, signInWithGoogle, signUp } from "@/lib/auth-actions";
+import { resendConfirmation, signInWithApple, signInWithGoogle, signUp } from "@/lib/auth-actions";
 import { type FormState, idle } from "@/lib/form-state";
 import { spacing, text } from "@/theme";
 
@@ -19,11 +20,11 @@ export default function SignUpScreen() {
   const [password, setPassword] = useState("");
   const [state, setState] = useState<FormState>(idle);
   const [resendState, setResendState] = useState<FormState>(idle);
-  const [busy, setBusy] = useState<"email" | "google" | "resend" | null>(null);
+  const [busy, setBusy] = useState<"email" | "google" | "apple" | "resend" | null>(null);
   const emailRef = useRef<TextInputInstance>(null);
   const passwordRef = useRef<TextInputInstance>(null);
 
-  async function run(kind: "email" | "google" | "resend", action: () => Promise<FormState>, target = setState) {
+  async function run(kind: "email" | "google" | "apple" | "resend", action: () => Promise<FormState>, target = setState) {
     setBusy(kind);
     try {
       const next = await action();
@@ -113,6 +114,7 @@ export default function SignUpScreen() {
       />
       <Button label="Create account" fullWidth loading={busy === "email"} disabled={busy !== null} onPress={submit} />
       <OrDivider />
+      <AppleSignInButton kind="sign-up" busy={busy === "apple"} disabled={busy !== null} onPress={() => run("apple", signInWithApple)} />
       <Button
         label="Sign up with Google"
         variant="secondary"
