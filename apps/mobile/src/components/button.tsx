@@ -3,7 +3,7 @@ import { ActivityIndicator, Pressable, type PressableProps, StyleSheet, View } f
 import { Text } from "@/components/app-text";
 import { TOUCH_TARGET, colors, fontFamily, fontSize, radius, spacing } from "@/theme";
 
-type Variant = "primary" | "secondary" | "ghost" | "brand";
+type Variant = "primary" | "secondary" | "ghost" | "brand" | "danger";
 
 type Props = Omit<PressableProps, "children" | "style"> & {
   label: string;
@@ -20,6 +20,8 @@ const palette: Record<Variant, { bg: string; fg: string; border: string; pressed
   secondary: { bg: colors.surface, fg: colors.ink, border: colors.line, pressed: colors.canvas },
   ghost: { bg: "transparent", fg: colors.ink, border: "transparent", pressed: colors.canvas },
   brand: { bg: colors.accent, fg: colors.ink, border: colors.accent, pressed: colors.accent },
+  // Irreversible actions only (Delete my account).
+  danger: { bg: colors.danger, fg: colors.surface, border: colors.danger, pressed: colors.danger },
 };
 
 export function Button({ label, variant = "primary", icon: Icon, loading, iconOnly, fullWidth, disabled, ...props }: Props) {

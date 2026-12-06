@@ -2,12 +2,13 @@ import type { Metadata } from "next"
 import { Suspense } from "react"
 import { redirect } from "next/navigation"
 import { LogOut } from "lucide-react"
-import { PROFILE_FORM_COLUMNS, loadExpenseCategories, profileFormValues } from "@fin-creador/api"
+import { PROFILE_FORM_COLUMNS, loadExpenseCategories, profileFormValues, reauthMethod } from "@fin-creador/api"
 import { countryOptions, currencyOptions, timeZoneOptions } from "@fin-creador/schemas"
 import { setRomaDescriptionsAction, setRomaEnabledAction, updateProfileAction } from "@/app/(app)/settings/actions"
 import { PageHeader } from "@/components/shell/app-shell"
 import { LegalLinks } from "@/components/legal-links"
 import { InstallSetting } from "@/components/pwa/install"
+import { DeleteAccount } from "@/components/settings/delete-account"
 import { ExpenseCategories } from "@/components/settings/expense-categories"
 import { FeedbackForm } from "@/components/settings/feedback-form"
 import { ImportPayeesSetting } from "@/components/settings/import-payees-setting"
@@ -152,13 +153,16 @@ async function SettingsContent() {
       <Card>
         <CardTitle>Account</CardTitle>
         <CardDescription className="mt-1 [overflow-wrap:anywhere]">Signed in as {auth.user.email}</CardDescription>
-        <form method="post" action="/auth/sign-out" className="mt-5">
-          {/* Works offline too (components/pwa/sign-out-guard.tsx). */}
-          <Button type="submit" variant="secondary" availableOffline>
-            <LogOut aria-hidden="true" />
-            Sign out
-          </Button>
-        </form>
+        <div className="mt-5 flex flex-wrap gap-2">
+          <form method="post" action="/auth/sign-out">
+            {/* Works offline too (components/pwa/sign-out-guard.tsx). */}
+            <Button type="submit" variant="secondary" availableOffline>
+              <LogOut aria-hidden="true" />
+              Sign out
+            </Button>
+          </form>
+          <DeleteAccount email={auth.user.email ?? ""} reauth={reauthMethod(auth.user)} />
+        </div>
       </Card>
     </div>
   )

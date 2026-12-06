@@ -196,7 +196,7 @@ export function GoogleButton({ label, action }: { label: string; action: Action 
   )
 }
 
-function GoogleIcon() {
+export function GoogleIcon() {
   return (
     <svg aria-hidden="true" viewBox="0 0 24 24" className="size-5">
       <path fill="#4285F4" d="M23.5 12.27c0-.82-.07-1.6-.2-2.36H12v4.47h6.47a5.53 5.53 0 0 1-2.4 3.63v3h3.88c2.27-2.09 3.55-5.17 3.55-8.74Z" />

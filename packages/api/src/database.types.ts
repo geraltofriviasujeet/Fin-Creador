@@ -2844,6 +2844,7 @@ export type Database = {
         Args: { p_statement_id: string }
         Returns: undefined
       }
+      delete_my_account: { Args: { p_confirm: string }; Returns: undefined }
       delete_loan: { Args: { p_loan_id: string }; Returns: undefined }
       delete_statutory_due: {
         Args: { p_statutory_due_id: string }
