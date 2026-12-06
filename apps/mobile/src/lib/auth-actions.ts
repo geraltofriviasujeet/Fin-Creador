@@ -1,6 +1,8 @@
 import { SIGN_UP_CHECK_EMAIL, authErrorMessage, isExistingAccountError } from "@fin-creador/api";
 import { forgotPasswordSchema, signInSchema, signUpSchema } from "@fin-creador/schemas";
+import * as AppleAuthentication from "expo-apple-authentication";
 import Constants from "expo-constants";
+import * as Crypto from "expo-crypto";
 import * as Linking from "expo-linking";
 import * as WebBrowser from "expo-web-browser";
 import { getPublicEnv } from "./env";
@@ -125,6 +127,59 @@ export async function signInWithGoogle(): Promise<FormState> {
   const { error: exchangeError } = await supabase.auth.exchangeCodeForSession(code);
   if (exchangeError) return { status: "error", message: "Google sign-in didn’t finish. Please try again." };
   return { status: "success" };
+}
+
+/** True on an iPhone or iPad where Sign in with Apple can be offered (never on Android or web). */
+export async function appleSignInAvailable(): Promise<boolean> {
+  return AppleAuthentication.isAvailableAsync().catch(() => false);
+}
+
+export type AppleSignIn = { state: FormState; authorizationCode?: string };
+
+const APPLE_DIDNT_FINISH = "Sign in with Apple didn’t finish. Please try again.";
+
+/**
+ * Sign in with Apple (14.3, iOS only): Apple's native sheet, then Supabase signs in with the
+ * identity token. A random nonce is sent to Apple hashed and to Supabase raw, so the token
+ * can't be replayed. Apple gives the name only on the very first sign-in, so it fills the
+ * profile's empty display name then. The one-time authorization code is returned for account
+ * deletion, which needs it to revoke the Apple tokens (lib/apple-delete.ts); it is never kept.
+ */
+export async function appleSignIn(): Promise<AppleSignIn> {
+  const rawNonce = Crypto.randomUUID();
+  const hashedNonce = await Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, rawNonce);
+  let credential: AppleAuthentication.AppleAuthenticationCredential;
+  try {
+    credential = await AppleAuthentication.signInAsync({
+      requestedScopes: [AppleAuthentication.AppleAuthenticationScope.FULL_NAME, AppleAuthentication.AppleAuthenticationScope.EMAIL],
+      nonce: hashedNonce,
+    });
+  } catch (error) {
+    if ((error as { code?: string }).code === "ERR_REQUEST_CANCELED") return { state: { status: "idle" } };
+    return { state: { status: "error", message: APPLE_DIDNT_FINISH } };
+  }
+  if (!credential.identityToken) return { state: { status: "error", message: APPLE_DIDNT_FINISH } };
+
+  const supabase = getSupabase();
+  const { data, error } = await supabase.auth.signInWithIdToken({ provider: "apple", token: credential.identityToken, nonce: rawNonce });
+  if (error || !data.user) return { state: { status: "error", message: APPLE_DIDNT_FINISH } };
+
+  const name = appleDisplayName(credential.fullName);
+  if (name) {
+    // Best effort: only an empty display name is filled; a failure leaves it for Settings.
+    await supabase.from("profiles").update({ display_name: name }).eq("id", data.user.id).is("display_name", null);
+  }
+  return { state: { status: "success" }, authorizationCode: credential.authorizationCode ?? undefined };
+}
+
+/** Given and family name from Apple's first sign-in, trimmed to the profile's 80 characters. */
+export function appleDisplayName(fullName: { givenName?: string | null; familyName?: string | null } | null | undefined): string | null {
+  const name = [fullName?.givenName, fullName?.familyName].map((part) => part?.trim()).filter(Boolean).join(" ").slice(0, 80).trim();
+  return name || null;
+}
+
+export async function signInWithApple(): Promise<FormState> {
+  return (await appleSignIn()).state;
 }
 
 export async function signOut(): Promise<void> {

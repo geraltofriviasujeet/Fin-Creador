@@ -74,7 +74,9 @@ select is((select public.log_client_error('ios', '1.0.0', 'record_transaction', 
 reset role;
 
 update public.client_errors set created_at = now() - interval '91 days' where user_id = '22222222-2222-4222-8222-222222222222';
-update public.app_activity_days set day = day - 91 where platform = 'web';
+-- day is the person's local date (up to a day ahead of UTC) and the cutoff is UTC; 92 keeps this
+-- test stable at any hour.
+update public.app_activity_days set day = day - 92 where platform = 'web';
 select is((select public.prune_app_signals()), 201, 'errors and activity days older than 90 days are pruned');
 select is((select count(*) from public.app_activity_days), 2::bigint, 'recent activity days stay');
 

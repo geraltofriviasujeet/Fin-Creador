@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest"
 import type { UserClient } from "../income/client"
-import { confirmsDeletion, deleteAfterReauth, deleteMyAccount, reauthMethod, reauthWithPasswordAndDelete } from "./index"
+import { appleSubject, confirmsDeletion, deleteAfterReauth, deleteMyAccount, reauthMethod, reauthWithPasswordAndDelete } from "./index"
 
 function client(opts: { user?: boolean; error?: { code: string } | null; signIn?: { userId?: string; error?: { status: number } } } = {}) {
   const rpc = vi.fn().mockResolvedValue({ data: null, error: opts.error ?? null })
@@ -28,6 +28,21 @@ describe("reauthMethod", () => {
     expect(reauthMethod({ identities: [], app_metadata: { providers: ["email", "google"] } } as never)).toBe("password")
     expect(reauthMethod({ identities: [{ provider: "google" }], app_metadata: { provider: "google" } } as never)).toBe("google")
   })
+
+  it("Apple whenever an Apple login is linked, even beside email or Google (its tokens must be revoked)", () => {
+    expect(reauthMethod({ identities: [{ provider: "apple" }], app_metadata: {} } as never)).toBe("apple")
+    expect(reauthMethod({ identities: [{ provider: "email" }, { provider: "apple" }], app_metadata: {} } as never)).toBe("apple")
+    expect(reauthMethod({ identities: [], app_metadata: { providers: ["google", "apple"] } } as never)).toBe("apple")
+  })
+})
+
+describe("appleSubject", () => {
+  it("is the Apple identity's sub, falling back to its id; null without an Apple login", () => {
+    expect(appleSubject({ identities: [{ provider: "google", id: "g1", identity_data: { sub: "g1" } }, { provider: "apple", id: "x", identity_data: { sub: "001.abc" } }] } as never)).toBe("001.abc")
+    expect(appleSubject({ identities: [{ provider: "apple", id: "001.def", identity_data: {} }] } as never)).toBe("001.def")
+    expect(appleSubject({ identities: [{ provider: "email", id: "u1" }] } as never)).toBeNull()
+    expect(appleSubject({} as never)).toBeNull()
+  })
 })
 
 describe("deleteMyAccount", () => {
@@ -35,6 +50,16 @@ describe("deleteMyAccount", () => {
     const { rpc, supabase } = client()
     expect(await deleteMyAccount(supabase, "DELETE")).toEqual({ ok: true })
     expect(rpc).toHaveBeenCalledWith("delete_my_account", { p_confirm: "DELETE" })
+  })
+
+  it("refuses an account with an Apple login (its tokens are revoked by the delete-apple route)", async () => {
+    const { rpc, supabase } = client()
+    ;(supabase.auth.getUser as ReturnType<typeof vi.fn>).mockResolvedValue({
+      data: { user: { id: "u1", identities: [{ provider: "apple", id: "001.abc", identity_data: { sub: "001.abc" } }] } },
+    })
+    const result = await deleteMyAccount(supabase, "DELETE")
+    expect(result.ok).toBe(false)
+    expect(rpc).not.toHaveBeenCalled()
   })
 
   it("refuses without the word and never calls the database", async () => {
