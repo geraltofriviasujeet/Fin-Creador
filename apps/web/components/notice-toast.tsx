@@ -8,6 +8,7 @@ import { toast } from "@/components/ui/toast"
 // keys are recognised; the URL can never inject its own text.
 const NOTICES = {
   "signed-out": () => toast.success("You’ve signed out."),
+  "account-deleted": () => toast.success("Your account and all its data were deleted."),
   "password-updated": () => toast.success("Password updated."),
   "link-invalid": () => toast.error("That link is invalid or has expired.", "Please try again."),
   "link-expired": () => toast.info("Your reset link has expired.", "Enter your email to get a new one."),

@@ -1,7 +1,7 @@
 import type { ProfileFormValues } from "@fin-creador/api";
 import { countryOptions, currencyOptions, timeZoneOptions } from "@fin-creador/schemas";
 import { useRouter } from "expo-router";
-import { CircleHelp, LogOut, MessageSquare, Palette, RotateCw } from "lucide-react-native";
+import { CircleHelp, LogOut, MessageSquare, Palette, RotateCw, Trash2 } from "lucide-react-native";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, StyleSheet, View } from "react-native";
 import { Button } from "@/components/button";
@@ -158,6 +158,7 @@ function HowItWorksRow() {
 }
 
 function AccountCard({ email }: { email?: string }) {
+  const router = useRouter();
   const [busy, setBusy] = useState(false);
   return (
     <Card style={styles.card}>
@@ -179,6 +180,8 @@ function AccountCard({ email }: { email?: string }) {
           }
         }}
       />
+      {/* 14.2: deletes the account and all its data (Apple requires it for apps with sign-up). */}
+      <Button label="Delete account" variant="secondary" icon={Trash2} disabled={busy} onPress={() => router.push("/sheets/delete-account")} />
     </Card>
   );
 }

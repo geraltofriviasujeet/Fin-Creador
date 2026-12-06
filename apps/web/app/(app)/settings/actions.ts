@@ -3,7 +3,9 @@
 import { revalidatePath } from "next/cache"
 import { redirect } from "next/navigation"
 import {
+  type DeleteAccountResult,
   INVALID_TIME_ZONE_CODE,
+  deleteMyAccount,
   type WriteResult,
   profileUpdateColumns,
   saveExpenseCategory,
@@ -11,6 +13,7 @@ import {
   setExpenseCategoryArchived,
 } from "@fin-creador/api"
 import { profileUpdateSchema } from "@fin-creador/schemas"
+import { clearWelcome } from "@/lib/auth/welcome-cookie"
 import { type FormState, readFields, validate } from "@/lib/form-state"
 import { createClient } from "@/lib/supabase/server"
 
@@ -114,4 +117,19 @@ export async function setRomaDescriptionsAction(_prev: FormState, formData: Form
 // caps it at 10 a day). The version is this build's id (next.config.ts).
 export async function sendFeedbackAction(input: Record<string, string>): Promise<WriteResult> {
   return sendFeedback(await createClient(), input, { platform: "web", appVersion: process.env.NEXT_PUBLIC_APP_VERSION ?? "unknown" })
+}
+
+/**
+ * Deletes the signed-in person's account and all their data (14.2), then ends this browser's
+ * session and clears the welcome cookie. The page clears the offline snapshot and goes to
+ * sign-in itself (a full page load, like Sign out).
+ */
+export async function deleteAccountAction(confirm: string): Promise<DeleteAccountResult> {
+  const supabase = await createClient()
+  const result = await deleteMyAccount(supabase, confirm)
+  if (!result.ok) return result
+  // The Auth user is gone, so every session already ended; this clears this browser's cookies.
+  await supabase.auth.signOut({ scope: "local" }).catch(() => undefined)
+  await clearWelcome()
+  return result
 }
