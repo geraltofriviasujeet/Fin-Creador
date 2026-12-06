@@ -14,6 +14,7 @@ import { SelectField } from "@/components/select-field";
 import { TextField } from "@/components/text-field";
 import { useToast } from "@/components/toast";
 import { signOut } from "@/lib/auth-actions";
+import { confirmSignOut } from "@/lib/confirm-sign-out";
 import { type FormState, idle } from "@/lib/form-state";
 import { type ProfileLoad, loadProfile, saveProfile } from "@/lib/profile";
 import { colors, spacing } from "@/theme";
@@ -171,14 +172,17 @@ function AccountCard({ email }: { email?: string }) {
         variant="secondary"
         icon={LogOut}
         loading={busy}
-        onPress={async () => {
-          setBusy(true);
-          try {
-            await signOut(); // the router returns to sign-in when the session ends
-          } finally {
-            setBusy(false);
-          }
-        }}
+        onPress={() =>
+          // Asks first (14.4); Cancel just closes. The router returns to sign-in when the session ends.
+          confirmSignOut(async () => {
+            setBusy(true);
+            try {
+              await signOut();
+            } finally {
+              setBusy(false);
+            }
+          })
+        }
       />
       {/* 14.2: deletes the account and all its data (Apple requires it for apps with sign-up). */}
       <Button label="Delete account" variant="secondary" icon={Trash2} disabled={busy} onPress={() => router.push("/sheets/delete-account")} />

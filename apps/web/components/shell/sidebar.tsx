@@ -2,10 +2,11 @@
 
 import Link from "next/link"
 import { usePathname } from "next/navigation"
-import { LogOut, Settings } from "lucide-react"
+import { Settings } from "lucide-react"
 import { cn } from "cn"
 import { Logo } from "@/components/brand/logo"
 import { toast } from "@/components/ui/toast"
+import { SignOutButton } from "@/components/shell/sign-out-button"
 import { NAV_ITEMS, comingSoonMessage, isActive } from "@/components/shell/nav-items"
 import type { ShellUser } from "@/components/shell/app-shell"
 import { avatarInitials } from "@/lib/auth/identity"
@@ -89,17 +90,8 @@ export function Sidebar({ user }: { user: ShellUser | null }) {
                 <p className="truncate text-sm font-semibold">{user.name ?? user.email}</p>
                 {user.name && <p className="truncate text-xs text-nav-muted">{user.email}</p>}
               </div>
-              {/* A plain post (full page load): see app/auth/sign-out/route.ts. */}
-              <form method="post" action="/auth/sign-out" className="shrink-0">
-                <button
-                  type="submit"
-                  aria-label="Sign out"
-                  title="Sign out"
-                  className="flex size-10 items-center justify-center rounded-lg text-nav-muted hover:bg-white/5 hover:text-nav-text"
-                >
-                  <LogOut aria-hidden="true" className="size-5" />
-                </button>
-              </form>
+              {/* Asks first (14.4); the confirm posts to /auth/sign-out. */}
+              <SignOutButton look="sidebar" />
             </div>
           ) : (
             // Loading placeholder while the signed-in user is fetched.

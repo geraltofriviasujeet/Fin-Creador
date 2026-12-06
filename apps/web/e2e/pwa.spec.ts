@@ -1,5 +1,5 @@
 import { type BrowserContext, type Page, expect, test } from "@playwright/test"
-import { addBank, addEntry, signIn, signOut, signUpConfirmed, uniqueEmail } from "./helpers"
+import { addBank, addEntry, dialog, signIn, signOut, signUpConfirmed, uniqueEmail } from "./helpers"
 
 // Sprint 12b: installable PWA and the read-only offline view, against the production build
 // (`next start`), where the service worker registers. Every other spec blocks service workers
@@ -200,6 +200,7 @@ test("offline sign-out: the signed-out page; snapshot, caches and session gone; 
   await expect(signOutButton).toBeEnabled()
   await expect(page.getByRole("main").getByRole("button", { name: /^Save/ }).first()).toBeDisabled()
   await signOutButton.click()
+  await dialog(page, "Sign out of FinCreador?").getByRole("button", { name: "Sign out" }).click()
 
   await expect(page).toHaveURL(/\/offline\?signed-out=1$/)
   await expect(page.getByRole("heading", { name: "You’re signed out" })).toBeVisible()

@@ -95,6 +95,13 @@ test("Settings and Sign out stay reachable from the Goals tab", async ({ page })
   await page.waitForLoadState("networkidle");
   // Nothing may fail while signed in.
   expect(errors).toEqual([]);
+  // Sign out asks first (14.4): Cancel keeps Settings as it was (no reload); Sign out signs out.
+  await page.evaluate(() => ((window as unknown as { __loaded: boolean }).__loaded = true));
+  page.once("dialog", (d) => void d.dismiss());
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
+  expect(await page.evaluate(() => (window as unknown as { __loaded?: boolean }).__loaded)).toBe(true);
+  page.once("dialog", (d) => void d.accept());
   await page.getByRole("button", { name: "Sign out" }).click();
   await expect(page.getByRole("button", { name: "Sign in" })).toBeVisible();
 

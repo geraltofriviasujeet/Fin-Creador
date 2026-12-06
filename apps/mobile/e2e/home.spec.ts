@@ -351,7 +351,21 @@ test("avatar menu: Accounts, Recurring and Settings open, coming soon items say 
   await expect(page.getByText("Nothing due today or tomorrow.")).toBeVisible();
   await page.getByRole("button", { name: "Close Due soon" }).click();
 
+  // Sign out asks first (14.4). Cancel just closes the confirm: no reload, still signed in, menu as it was.
   await menu();
+  await page.evaluate(() => ((window as unknown as { __loaded: boolean }).__loaded = true));
+  const asked: string[] = [];
+  page.once("dialog", (d) => {
+    asked.push(d.message());
+    void d.dismiss();
+  });
+  await page.getByRole("button", { name: /^Sign out/ }).click();
+  expect(asked).toEqual(["Sign out of FinCreador?"]);
+  await expect(page.getByRole("heading", { name: "Menu" })).toBeVisible();
+  await expect(greeting(page)).toBeVisible();
+  expect(await page.evaluate(() => (window as unknown as { __loaded?: boolean }).__loaded)).toBe(true);
+
+  page.once("dialog", (d) => void d.accept());
   await page.getByRole("button", { name: /^Sign out/ }).click();
   await expect(page.getByRole("button", { name: "Sign in" })).toBeVisible();
   expect(errors).toEqual([]);

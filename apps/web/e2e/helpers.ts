@@ -71,8 +71,10 @@ export async function signIn(page: Page, email: string, password = PASSWORD) {
   await page.getByRole("button", { name: "Sign in", exact: true }).click()
 }
 
+/** Sign out asks first (14.4): opens the confirm and signs out from it. */
 export async function signOut(page: Page) {
   await page.getByRole("button", { name: "Sign out" }).first().click()
+  await dialog(page, "Sign out of FinCreador?").getByRole("button", { name: "Sign out" }).click()
   await expect(page).toHaveURL(/\/sign-in/)
 }
 
