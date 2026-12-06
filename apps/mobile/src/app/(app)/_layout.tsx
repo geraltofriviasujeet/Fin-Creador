@@ -4,6 +4,7 @@ import { AppState, Platform, StyleSheet, View } from "react-native";
 import { appOpenStamp, noteAppOpen } from "@fin-creador/api";
 import { Tutorial } from "@/components/tutorial";
 import { APP_PLATFORM, APP_VERSION } from "@/lib/app-info";
+import { notedOn } from "@/lib/app-open-memory";
 import { useAuth } from "@/lib/auth";
 import { IncomeDataProvider } from "@/lib/income-store";
 import { getSupabase } from "@/lib/supabase";
@@ -67,8 +68,6 @@ function FirstTimeTutorial() {
   );
 }
 
-/** The day app_activity_days was last noted from this run, per user (14.0e). A new build is a new run. */
-const notedOn = new Map<string, string>();
 
 /**
  * Usage signal (14.0e): the app was opened today, on start and on each return to the

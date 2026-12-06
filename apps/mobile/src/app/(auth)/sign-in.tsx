@@ -1,5 +1,5 @@
 import { useRouter } from "expo-router";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { StyleSheet, type TextInputInstance, View } from "react-native";
 import { Text } from "@/components/app-text";
 import { AuthShell, OrDivider } from "@/components/auth-shell";
@@ -9,6 +9,7 @@ import { TextField } from "@/components/text-field";
 import { TextLink } from "@/components/text-link";
 import { resendConfirmation, signIn, signInWithGoogle } from "@/lib/auth-actions";
 import { type FormState, idle } from "@/lib/form-state";
+import { takeAccountDeleted } from "@/lib/local-wipe";
 import { spacing, text } from "@/theme";
 
 export default function SignInScreen() {
@@ -19,6 +20,11 @@ export default function SignInScreen() {
   const [resendState, setResendState] = useState<FormState>(idle);
   const [busy, setBusy] = useState<"password" | "google" | "resend" | null>(null);
   const passwordRef = useRef<TextInputInstance>(null);
+
+  // Just after account deletion (14.2) the session ended and the router brought us here.
+  useEffect(() => {
+    if (takeAccountDeleted()) router.replace("/account-deleted");
+  }, [router]);
 
   async function run(kind: "password" | "google", action: () => Promise<FormState>) {
     setBusy(kind);

@@ -9,8 +9,11 @@
 -- only provider, model, tokens and cost.
 --
 -- The confirmation word is checked here as well as in the apps, so a stray call can't delete
--- anyone. auth.uid() only: nobody can delete another person. SECURITY DEFINER because clients
--- have no privilege on auth.users; fixed search_path.
+-- anyone. The caller must also have signed in within the last 15 minutes (auth.users
+-- last_sign_in_at; a token refresh doesn't change it), so a phone or browser left signed in
+-- can't be used to delete the account: FC080 asks the apps to sign the person in again
+-- (password, or Google) and retry. auth.uid() only: nobody can delete another person.
+-- SECURITY DEFINER because clients have no privilege on auth.users; fixed search_path.
 
 create function public.delete_my_account(p_confirm text)
 returns void
@@ -27,12 +30,16 @@ begin
   if p_confirm is distinct from 'DELETE' then
     raise exception 'Type DELETE to confirm' using errcode = 'FC079';
   end if;
+  if coalesce((select u.last_sign_in_at from auth.users as u where u.id = v_user), '-infinity')
+       < pg_catalog.now() - interval '15 minutes' then
+    raise exception 'Please sign in again to delete your account' using errcode = 'FC080';
+  end if;
   delete from auth.users where id = v_user;
 end;
 $$;
 
 comment on function public.delete_my_account(text) is
-  'Deletes the caller''s account and all their data (cascade from auth.users). Needs p_confirm = ''DELETE''.';
+  'Deletes the caller''s account and all their data (cascade from auth.users). Needs p_confirm = ''DELETE'' and a sign-in within the last 15 minutes.';
 
 revoke execute on function public.delete_my_account(text) from public, anon;
 grant execute on function public.delete_my_account(text) to authenticated;

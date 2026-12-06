@@ -2,7 +2,7 @@ import type { Metadata } from "next"
 import { Suspense } from "react"
 import { redirect } from "next/navigation"
 import { LogOut } from "lucide-react"
-import { PROFILE_FORM_COLUMNS, loadExpenseCategories, profileFormValues } from "@fin-creador/api"
+import { PROFILE_FORM_COLUMNS, loadExpenseCategories, profileFormValues, reauthMethod } from "@fin-creador/api"
 import { countryOptions, currencyOptions, timeZoneOptions } from "@fin-creador/schemas"
 import { setRomaDescriptionsAction, setRomaEnabledAction, updateProfileAction } from "@/app/(app)/settings/actions"
 import { PageHeader } from "@/components/shell/app-shell"
@@ -161,7 +161,7 @@ async function SettingsContent() {
               Sign out
             </Button>
           </form>
-          <DeleteAccount />
+          <DeleteAccount email={auth.user.email ?? ""} reauth={reauthMethod(auth.user)} />
         </div>
       </Card>
     </div>

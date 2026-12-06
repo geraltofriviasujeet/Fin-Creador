@@ -3,7 +3,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(18);
+select plan(21);
 
 -- Users A and B (fictional). Sign-up gives each a profile and default categories.
 insert into auth.users (id, email) values
@@ -52,7 +52,7 @@ reset role;
 select ok(pg_temp.rows_of('11111111-1111-4111-8111-111111111111') > 5, 'A has rows in several tables');
 select ok(pg_temp.rows_of('22222222-2222-4222-8222-222222222222') > 0, 'B has rows');
 
--- ------------------------------------------------------------ refusals (10-13)
+-- ------------------------------------------------------------ refusals (10-16)
 select set_config('request.jwt.claims', '{"sub": "11111111-1111-4111-8111-111111111111", "role": "authenticated"}', true);
 set local role authenticated;
 select throws_ok($$ select public.delete_my_account('delete') $$, 'FC079', null, 'the word must be DELETE exactly');
@@ -64,12 +64,26 @@ set local role anon;
 select throws_ok($$ select public.delete_my_account('DELETE') $$, '42501', null, 'anon is refused');
 reset role;
 
-select ok(exists (select 1 from auth.users where id = '11111111-1111-4111-8111-111111111111'), 'A still exists after the refusals');
-
--- ------------------------------------------------------------ A deletes their account (14-18)
+-- Recent sign-in (FC080): never signed in, then signed in 16 minutes ago, are refused.
 select set_config('request.jwt.claims', '{"sub": "11111111-1111-4111-8111-111111111111", "role": "authenticated"}', true);
 set local role authenticated;
-select lives_ok($$ select public.delete_my_account('DELETE') $$, 'A deletes their account');
+select throws_ok($$ select public.delete_my_account('DELETE') $$, 'FC080', null, 'no sign-in on record: sign in again');
+reset role;
+update auth.users set last_sign_in_at = now() - interval '16 minutes' where id = '11111111-1111-4111-8111-111111111111';
+set local role authenticated;
+select throws_ok($$ select public.delete_my_account('DELETE') $$, 'FC080', null, 'signed in 16 minutes ago: sign in again');
+select throws_ok($$ select public.delete_my_account('delete') $$, 'FC079', null, 'the word is still checked first');
+reset role;
+
+select ok(exists (select 1 from auth.users where id = '11111111-1111-4111-8111-111111111111'), 'A still exists after the refusals');
+
+-- A signs in again (fresh sign-in).
+update auth.users set last_sign_in_at = now() - interval '1 minute' where id = '11111111-1111-4111-8111-111111111111';
+
+-- ------------------------------------------------------------ A deletes their account (17-21)
+select set_config('request.jwt.claims', '{"sub": "11111111-1111-4111-8111-111111111111", "role": "authenticated"}', true);
+set local role authenticated;
+select lives_ok($$ select public.delete_my_account('DELETE') $$, 'A deletes their account after a fresh sign-in');
 reset role;
 
 select ok(not exists (select 1 from auth.users where id = '11111111-1111-4111-8111-111111111111'), 'A''s Auth user is gone');

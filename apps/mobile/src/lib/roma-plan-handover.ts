@@ -68,3 +68,11 @@ export function takePickedModel(): { plan: PlanRequest; words: string } | null {
   picked = null;
   return p;
 }
+
+/** Forgets every plan hand-over (account deletion's local wipe, 14.2). */
+export function forgetRomaPlans(): void {
+  shown = null;
+  picked = null;
+  added.clear();
+  for (const l of listeners) l();
+}

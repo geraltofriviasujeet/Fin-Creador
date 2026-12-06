@@ -6,6 +6,7 @@ import {
   type DeleteAccountResult,
   INVALID_TIME_ZONE_CODE,
   deleteMyAccount,
+  reauthWithPasswordAndDelete,
   type WriteResult,
   profileUpdateColumns,
   saveExpenseCategory,
@@ -122,11 +123,21 @@ export async function sendFeedbackAction(input: Record<string, string>): Promise
 /**
  * Deletes the signed-in person's account and all their data (14.2), then ends this browser's
  * session and clears the welcome cookie. The page clears the offline snapshot and goes to
- * sign-in itself (a full page load, like Sign out).
+ * sign-in itself (a full page load, like Sign out). Without a sign-in in the last 15 minutes
+ * the result asks for one (`reauth`).
  */
 export async function deleteAccountAction(confirm: string): Promise<DeleteAccountResult> {
   const supabase = await createClient()
-  const result = await deleteMyAccount(supabase, confirm)
+  return afterDelete(supabase, await deleteMyAccount(supabase, confirm))
+}
+
+/** The same, after the person re-enters their password (email accounts). */
+export async function reauthAndDeleteAccountAction(confirm: string, password: string): Promise<DeleteAccountResult> {
+  const supabase = await createClient()
+  return afterDelete(supabase, await reauthWithPasswordAndDelete(supabase, confirm, password))
+}
+
+async function afterDelete(supabase: Awaited<ReturnType<typeof createClient>>, result: DeleteAccountResult): Promise<DeleteAccountResult> {
   if (!result.ok) return result
   // The Auth user is gone, so every session already ended; this clears this browser's cookies.
   await supabase.auth.signOut({ scope: "local" }).catch(() => undefined)

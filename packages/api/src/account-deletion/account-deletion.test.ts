@@ -1,11 +1,15 @@
 import { describe, expect, it, vi } from "vitest"
 import type { UserClient } from "../income/client"
-import { confirmsDeletion, deleteMyAccount } from "./index"
+import { confirmsDeletion, deleteAfterReauth, deleteMyAccount, reauthMethod, reauthWithPasswordAndDelete } from "./index"
 
-function client(opts: { user?: boolean; error?: { code: string } | null } = {}) {
+function client(opts: { user?: boolean; error?: { code: string } | null; signIn?: { userId?: string; error?: { status: number } } } = {}) {
   const rpc = vi.fn().mockResolvedValue({ data: null, error: opts.error ?? null })
-  const getUser = vi.fn().mockResolvedValue({ data: { user: opts.user === false ? null : { id: "u1" } } })
-  return { rpc, supabase: { rpc, auth: { getUser } } as unknown as UserClient }
+  const getUser = vi.fn().mockResolvedValue({ data: { user: opts.user === false ? null : { id: "u1", email: "asha@example.test" } } })
+  const signInWithPassword = vi.fn().mockResolvedValue({
+    data: { user: opts.signIn?.error ? null : { id: opts.signIn?.userId ?? "u1" } },
+    error: opts.signIn?.error ?? null,
+  })
+  return { rpc, signInWithPassword, supabase: { rpc, auth: { getUser, signInWithPassword } } as unknown as UserClient }
 }
 
 describe("confirmsDeletion", () => {
@@ -15,6 +19,14 @@ describe("confirmsDeletion", () => {
     expect(confirmsDeletion("delete")).toBe(false)
     expect(confirmsDeletion("")).toBe(false)
     expect(confirmsDeletion("DELETE ME")).toBe(false)
+  })
+})
+
+describe("reauthMethod", () => {
+  it("password when the account has an email login, Google otherwise", () => {
+    expect(reauthMethod({ identities: [{ provider: "email" }], app_metadata: {} } as never)).toBe("password")
+    expect(reauthMethod({ identities: [], app_metadata: { providers: ["email", "google"] } } as never)).toBe("password")
+    expect(reauthMethod({ identities: [{ provider: "google" }], app_metadata: { provider: "google" } } as never)).toBe("google")
   })
 })
 
@@ -37,8 +49,48 @@ describe("deleteMyAccount", () => {
     expect(rpc).not.toHaveBeenCalled()
   })
 
+  it("asks for a fresh sign-in on FC080", async () => {
+    const { supabase } = client({ error: { code: "FC080" } })
+    expect(await deleteMyAccount(supabase, "DELETE")).toEqual({ ok: false, reauth: true, message: "Please sign in again to delete your account." })
+  })
+
   it("shows a plain message when the database fails", async () => {
     const { supabase } = client({ error: { code: "57014" } })
     expect(await deleteMyAccount(supabase, "DELETE")).toMatchObject({ ok: false, message: expect.stringContaining("couldn't delete") })
+  })
+})
+
+describe("reauthWithPasswordAndDelete", () => {
+  it("signs in with the account's own email, then deletes", async () => {
+    const { rpc, signInWithPassword, supabase } = client()
+    expect(await reauthWithPasswordAndDelete(supabase, "DELETE", "secret-pass")).toEqual({ ok: true })
+    expect(signInWithPassword).toHaveBeenCalledWith({ email: "asha@example.test", password: "secret-pass" })
+    expect(rpc).toHaveBeenCalledOnce()
+  })
+
+  it("a wrong password deletes nothing", async () => {
+    const { rpc, supabase } = client({ signIn: { error: { status: 400 } } })
+    expect(await reauthWithPasswordAndDelete(supabase, "DELETE", "wrong")).toMatchObject({ ok: false, field: "password" })
+    expect(rpc).not.toHaveBeenCalled()
+  })
+
+  it("an empty password is refused before signing in", async () => {
+    const { signInWithPassword, supabase } = client()
+    expect(await reauthWithPasswordAndDelete(supabase, "DELETE", "")).toMatchObject({ ok: false, field: "password" })
+    expect(signInWithPassword).not.toHaveBeenCalled()
+  })
+})
+
+describe("deleteAfterReauth", () => {
+  it("deletes when the fresh sign-in is the same account", async () => {
+    const { rpc, supabase } = client()
+    expect(await deleteAfterReauth(supabase, "DELETE", "u1")).toEqual({ ok: true })
+    expect(rpc).toHaveBeenCalledOnce()
+  })
+
+  it("never deletes a different account", async () => {
+    const { rpc, supabase } = client()
+    expect(await deleteAfterReauth(supabase, "DELETE", "someone-else")).toMatchObject({ ok: false })
+    expect(rpc).not.toHaveBeenCalled()
   })
 })
