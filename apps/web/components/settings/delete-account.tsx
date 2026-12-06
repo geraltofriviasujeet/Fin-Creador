@@ -3,7 +3,7 @@
 import { useActionState, useEffect, useState, useTransition } from "react"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import { Trash2 } from "lucide-react"
-import { DELETE_ACCOUNT_WARNING, DELETE_CONFIRM_WORD, type DeleteAccountResult, type ReauthMethod, confirmsDeletion } from "@fin-creador/api"
+import { APPLE_DELETE_ON_PHONE, DELETE_ACCOUNT_WARNING, DELETE_CONFIRM_WORD, type DeleteAccountResult, type ReauthMethod, confirmsDeletion } from "@fin-creador/api"
 import { signInWithGoogleAction } from "@/app/(auth)/actions"
 import { deleteAccountAction, reauthAndDeleteAccountAction } from "@/app/(app)/settings/actions"
 import { GoogleIcon } from "@/components/auth/auth-forms"
@@ -17,7 +17,8 @@ import { clearSnapshotThen } from "@/lib/pwa/offline-sign-out"
 // again and needs a sign-in in the last 15 minutes (FC080). Then email accounts re-enter their
 // password here; Google accounts sign in with Google again and come back to this dialog
 // (/settings?delete-account=1) to confirm. On success the offline snapshot is deleted and the
-// browser goes to sign-in with a full page load (like Sign out).
+// browser goes to sign-in with a full page load (like Sign out). Sign in with Apple accounts
+// (14.3) are deleted only from the iPhone, where the Apple tokens are revoked first.
 
 const REOPEN = "delete-account"
 const NETWORK: DeleteAccountResult = { ok: false, message: "We couldn’t reach the server. Try again." }
@@ -86,7 +87,14 @@ export function DeleteAccount({ email, reauth }: { email: string; reauth: Reauth
         Delete account
       </Button>
       <DialogContent eyebrow="Account" title="Delete your account?" description={`${DELETE_ACCOUNT_WARNING} Signed in as ${email}.`}>
-        {googleStep ? (
+        {reauth === "apple" ? (
+          <div className="grid gap-4">
+            <FormMessage tone="info">{APPLE_DELETE_ON_PHONE}</FormMessage>
+            <div className={`flex flex-wrap justify-end gap-2 ${SHEET_ACTIONS}`}>
+              <DialogClose render={<Button type="button" variant="secondary" />}>Close</DialogClose>
+            </div>
+          </div>
+        ) : googleStep ? (
           <form action={googleAction} className="grid gap-4">
             <FormMessage tone="info">To keep your account safe, sign in with Google again. You’ll come back here to confirm.</FormMessage>
             {googleState.status === "error" && googleState.message && <FormMessage tone="error">{googleState.message}</FormMessage>}

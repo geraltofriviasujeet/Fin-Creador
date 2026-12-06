@@ -16,7 +16,9 @@ import { FormMessage } from "@/components/form-message";
 import { Sheet } from "@/components/income/sheet";
 import { TextField } from "@/components/text-field";
 import { useAuth } from "@/lib/auth";
-import { signInWithGoogle } from "@/lib/auth-actions";
+import { deleteAppleAccount } from "@/lib/apple-delete";
+import { appleSignIn, signInWithGoogle } from "@/lib/auth-actions";
+import { getPublicEnv } from "@/lib/env";
 import { NETWORK_ERROR } from "@/lib/income-store";
 import { wipeAfterAccountDeletion } from "@/lib/local-wipe";
 import { getSupabase } from "@/lib/supabase";
@@ -27,6 +29,8 @@ import { spacing, text } from "@/theme";
 // and needs a sign-in in the last 15 minutes (FC080), so email accounts re-enter their password
 // here and Google accounts sign in with Google again, then the delete is retried. Afterwards
 // this phone is signed out and wiped (lib/local-wipe.ts) and "Your account is deleted" shows.
+// Sign in with Apple accounts (14.3) always sign in with Apple again first: the fresh code goes
+// to the server, which revokes the Apple tokens before deleting (lib/apple-delete.ts).
 
 export default function DeleteAccountSheet() {
   const auth = useAuth();
@@ -39,8 +43,22 @@ export default function DeleteAccountSheet() {
   const [formError, setFormError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
+  async function deleteWithApple(): Promise<DeleteAccountResult> {
+    const supabase = getSupabase();
+    const apple = await appleSignIn();
+    if (apple.state.status !== "success" || !apple.authorizationCode) {
+      return { ok: false, message: apple.state.message ?? "Sign in with Apple didn’t finish, so nothing was deleted." };
+    }
+    const { data } = await supabase.auth.getSession();
+    if (!data.session || data.session.user.id !== user?.id) {
+      return { ok: false, message: "That signed in a different account, so nothing was deleted. Check which account you're signed in to." };
+    }
+    return deleteAppleAccount({ baseUrl: getPublicEnv().webUrl, fetch, accessToken: data.session.access_token }, typed, apple.authorizationCode);
+  }
+
   async function attempt(): Promise<DeleteAccountResult> {
     const supabase = getSupabase();
+    if (method === "apple") return deleteWithApple();
     if (!needsReauth || !user) return deleteMyAccount(supabase, typed);
     if (method === "password") return reauthWithPasswordAndDelete(supabase, typed, password);
     const google = await signInWithGoogle();
@@ -73,7 +91,8 @@ export default function DeleteAccountSheet() {
   }
 
   const googleStep = needsReauth && method === "google";
-  const label = busy ? "Deleting…" : googleStep ? "Sign in with Google and delete" : "Delete my account";
+  const appleStep = method === "apple";
+  const label = busy ? "Deleting…" : appleStep ? "Sign in with Apple and delete" : googleStep ? "Sign in with Google and delete" : "Delete my account";
 
   return (
     <Sheet eyebrow="Account" title="Delete your account?">
@@ -108,6 +127,9 @@ export default function DeleteAccountSheet() {
             returnKeyType="done"
             onSubmitEditing={() => void submit()}
           />
+        ) : null}
+        {appleStep ? (
+          <Text style={text.bodySmall}>To keep your account safe, sign in with Apple again. FinCreador’s access to your Apple ID is then removed and the account is deleted straight after.</Text>
         ) : null}
         {googleStep ? <Text style={text.bodySmall}>To keep your account safe, sign in with Google again. The account is deleted straight after.</Text> : null}
         <Button

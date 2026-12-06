@@ -11,7 +11,8 @@
       "bundleIdentifier": "com.fincreador.app",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false
-      }
+      },
+      "usesAppleSignIn": true
     },
     "android": {
       "package": "com.fincreador.app",
@@ -45,6 +46,7 @@
       ],
       "expo-secure-store",
       "expo-web-browser",
+      "expo-apple-authentication",
       "expo-status-bar",
       "@react-native-community/datetimepicker"
     ],

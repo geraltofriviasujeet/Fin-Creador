@@ -1,7 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 
 // auth-actions imports native modules; stub them so the pure helper can be tested in Node.
+vi.mock("expo-apple-authentication", () => ({}));
 vi.mock("expo-constants", () => ({ default: {} }));
+vi.mock("expo-crypto", () => ({}));
 vi.mock("expo-linking", () => ({}));
 vi.mock("expo-web-browser", () => ({}));
 vi.mock("./supabase", () => ({}));
