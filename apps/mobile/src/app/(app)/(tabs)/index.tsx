@@ -7,16 +7,25 @@ import { Button, EmptyState, OfflineBanner, WarningBanner } from "@/components/d
 import { HomeHeader } from "@/components/home/home-header";
 import { AskRomaCard, ComingUp, HeroCard, HomeSkeleton, QuickActions, WhereItWent, YourMoney } from "@/components/home/sections";
 import { Screen } from "@/components/screen";
+import { useAuth } from "@/lib/auth";
 import { useHomeData } from "@/lib/home-data";
+import { syncReminders } from "@/lib/reminders-store";
 import { mobile, spacing } from "@/theme";
 
 // Home (Sprint 13a PR 4, design-spec §5): greeting, Safe to spend, quick actions, Coming up,
 // Where it went, Your money and Ask Roma. Loads on every visit (after an entry is saved the
 // sheet closes and Home comes back into focus) and when the app comes back to the foreground,
 // so the runs-short warning is always worked out on the live balances. Data stays in memory only.
+// Each load also reschedules the phone's reminders (14.7, lib/reminders-store.ts).
 export default function HomeScreen() {
   const router = useRouter();
+  const auth = useAuth();
+  const userId = auth.status === "signedIn" ? auth.session.user.id : null;
   const { state, refresh } = useHomeData();
+  const loaded = state.status === "ready" && !state.refreshing && state.problem === null ? state.data : null;
+  useEffect(() => {
+    if (userId && loaded) void syncReminders(userId, loaded);
+  }, [userId, loaded]);
   useFocusEffect(
     useCallback(() => {
       void refresh();
