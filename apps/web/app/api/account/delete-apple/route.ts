@@ -1,6 +1,6 @@
 import { type NextRequest, NextResponse } from "next/server"
 import { z } from "zod"
-import { DELETE_CONFIRM_WORD, appleSubject, confirmsDeletion } from "@fin-creador/api"
+import { DELETE_CONFIRM_WORD, appleSubject, confirmsDeletion, takeActionSlot } from "@fin-creador/api"
 import { authenticateRomaRequest } from "@/lib/ai/route-auth"
 import { readAppleConfig, revokeAppleTokens } from "@/lib/account/apple-revoke"
 
@@ -10,7 +10,8 @@ import { readAppleConfig, revokeAppleTokens } from "@/lib/account/apple-revoke"
 // requirement, lib/account/apple-revoke.ts); only then is delete_my_account called as that
 // user, under the same rules as 14.2 (FC079, FC080). If the revoke fails nothing is deleted.
 // Bearer only (the web has no Sign in with Apple); the shared bearer rules are in
-// lib/ai/chat-auth.ts. Nothing about the code, the tokens or the person is logged.
+// lib/ai/chat-auth.ts. Nothing about the code, the tokens or the person is logged. At most 5
+// attempts per person per hour (take_action_slot, 14.6).
 
 const NO_STORE = { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" }
 
@@ -29,6 +30,7 @@ export type DeleteAppleCode =
   | "wrong_account"
   | "apple_unavailable"
   | "reauth"
+  | "rate_limited"
   | "server"
 
 const MESSAGES: Record<DeleteAppleCode, string> = {
@@ -41,6 +43,7 @@ const MESSAGES: Record<DeleteAppleCode, string> = {
   wrong_account: "That was a different Apple ID, so nothing was deleted. Sign in with the Apple ID you use for FinCreador.",
   apple_unavailable: "We couldn’t reach Apple, so nothing was deleted. Check your connection and try again.",
   reauth: "Please sign in again to delete your account.",
+  rate_limited: "Too many tries in the last hour, so nothing was deleted. Please try again a little later.",
   server: "We couldn’t delete your account. Check your connection and try again.",
 }
 
@@ -54,6 +57,7 @@ const STATUS: Record<DeleteAppleCode, number> = {
   wrong_account: 403,
   apple_unavailable: 502,
   reauth: 403,
+  rate_limited: 429,
   server: 500,
 }
 
@@ -74,6 +78,10 @@ export async function POST(request: NextRequest) {
 
   const config = readAppleConfig(process.env)
   if (!config) return fail("unavailable")
+
+  // At most 5 attempts per person per hour reach Apple (14.6; counted in the database).
+  const slot = await takeActionSlot(who.client, "delete_apple")
+  if (slot !== "ok") return fail(slot === "limited" ? "rate_limited" : "server")
 
   const revoked = await revokeAppleTokens({ config, fetch }, parsed.data.authorizationCode, subject)
   if (!revoked.ok) return fail(revoked.reason)

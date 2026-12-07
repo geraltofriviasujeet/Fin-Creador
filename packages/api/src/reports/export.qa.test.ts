@@ -44,7 +44,7 @@ function fakeClient(rows: Rows, { signedIn = true } = {}) {
   }
   const client = {
     auth: { getUser: async () => ({ data: { user: signedIn ? { id: ME } : null } }) },
-    rpc: async (fn: string) => ({ data: fn === "user_local_today" ? "2026-10-28" : null, error: null }),
+    rpc: async (fn: string) => ({ data: fn === "user_local_today" ? "2026-10-28" : fn === "take_action_slot" ? true : null, error: null }),
     from,
   }
   return { client: client as unknown as UserClient, reads }

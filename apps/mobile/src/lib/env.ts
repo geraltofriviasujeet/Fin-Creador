@@ -1,5 +1,6 @@
 import { isSafePublicKey } from "@fin-creador/api";
 import { z } from "zod";
+import { webUrlAllowed } from "./auth-redirect";
 
 // Public configuration only: EXPO_PUBLIC_ values are embedded in the app bundle, so a
 // secret must never be placed here. The publishable-key check refuses Supabase secret
@@ -36,10 +37,12 @@ export function readPublicEnv(): EnvResult {
   return cached;
 }
 
-export function parsePublicEnv(raw: Record<string, string | undefined>): EnvResult {
+export function parsePublicEnv(raw: Record<string, string | undefined>, dev: boolean = __DEV__): EnvResult {
   const result = publicEnvSchema.safeParse(raw);
-  if (result.success) return { ok: true, env: result.data };
-  return { ok: false, problems: [...new Set(result.error.issues.map((i) => i.message))] };
+  if (!result.success) return { ok: false, problems: [...new Set(result.error.issues.map((i) => i.message))] };
+  // Release builds: email links must open the web app over https (14.6).
+  if (!webUrlAllowed(result.data.webUrl, dev)) return { ok: false, problems: ["EXPO_PUBLIC_WEB_URL must start with https:// in release builds"] };
+  return { ok: true, env: result.data };
 }
 
 export function getPublicEnv(): PublicEnv {

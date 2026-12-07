@@ -54,6 +54,10 @@ jobs:
           ANTHROPIC_API_KEY: fc-canary-${{ github.run_id }}-not-a-secret
           TAVILY_API_KEY: fc-canary-${{ github.run_id }}-not-a-secret
 
+      # 14.6: every inline script in the prerendered page shells is allowed by the CSP.
+      - name: CSP allows the page shells' inline scripts
+        run: node scripts/check-csp-shells.mjs
+
       # Bundles the Expo app for iOS and Android (Hermes bytecode) without a device or
       # native build, so import, syntax and route errors fail here.
       - name: Bundle mobile

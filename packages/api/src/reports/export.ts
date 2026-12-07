@@ -1,6 +1,7 @@
 import { type CsvCell, type IsoDate, currencyMinorDigits, csvText, isIsoDate, isLentKind, minorUnitsToDecimalString, toCsv } from "@fin-creador/domain"
 import { z } from "zod"
 import { type UserClient, userToday } from "../income/client"
+import { ACTION_HOURLY_LIMITS, takeActionSlot } from "../rate-limits"
 import { paymentModeLabel } from "../transactions/format"
 import type { PaymentModeValue } from "@fin-creador/schemas"
 
@@ -48,16 +49,20 @@ export const exportParamsSchema = z
 
 export type ExportParams = z.output<typeof exportParamsSchema>
 
+/** Exports per person per rolling hour (14.6; counted in the database by take_action_slot). */
+export const EXPORT_HOURLY_LIMIT = ACTION_HOURLY_LIMITS.csv_export
+
 export const EXPORT_MESSAGES = {
   invalid: "Choose a valid date range (at most 10 years).",
   signedOut: "Sign in to export.",
   tooMany: `More than ${EXPORT_ROW_CAP.toLocaleString("en-IN")} entries in this range. Choose a shorter range, an account or a category.`,
   unavailable: "We couldn't create the export. Check your connection and try again.",
+  rateLimited: `You've made ${EXPORT_HOURLY_LIMIT} exports in the last hour. Please try again a little later.`,
 } as const
 
 export type ExportResult =
   | { ok: true; csv: string; filename: string; rowCount: number }
-  | { ok: false; status: 400 | 401 | 413 | 503; message: string }
+  | { ok: false; status: 400 | 401 | 413 | 429 | 503; message: string }
 
 export const EXPORT_HEADER = ["Date", "Type", "Amount", "Currency", "Account", "To account", "Category", "Payment mode", "Note", "Voided"] as const
 
@@ -86,6 +91,11 @@ export async function exportTransactionsCsv(supabase: UserClient, raw: Record<st
   const p = parsed.data
   const day = await userToday(supabase)
   if (!day.ok) return day.reason === "unauthenticated" ? { ok: false, status: 401, message: EXPORT_MESSAGES.signedOut } : { ok: false, status: 503, message: EXPORT_MESSAGES.unavailable }
+
+  // At most EXPORT_HOURLY_LIMIT valid exports per person per hour (14.6); a refused one isn't counted.
+  const slot = await takeActionSlot(supabase, "csv_export")
+  if (slot === "error") return { ok: false, status: 503, message: EXPORT_MESSAGES.unavailable }
+  if (slot === "limited") return { ok: false, status: 429, message: EXPORT_MESSAGES.rateLimited }
 
   const [accounts, categories] = await Promise.all([supabase.from("accounts").select("id, kind, name"), supabase.from("categories").select("id, name")])
   if (accounts.error || categories.error) return { ok: false, status: 503, message: EXPORT_MESSAGES.unavailable }
