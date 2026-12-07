@@ -8,6 +8,7 @@ import { AppLockSettingCard } from "@/components/app-lock-setting";
 import { Button } from "@/components/button";
 import { Card, CardDescription, CardTitle } from "@/components/card";
 import { FormMessage } from "@/components/form-message";
+import { NotificationsSettingCard } from "@/components/notifications-setting";
 import { ListRow } from "@/components/ds";
 import { RomaSettingCard } from "@/components/roma/roma-setting";
 import { Screen } from "@/components/screen";
@@ -66,6 +67,7 @@ export default function SettingsScreen() {
       </Card>
 
       <RomaSettingCard />
+      <NotificationsSettingCard />
       <AppLockSettingCard />
       <HowItWorksRow />
       <AccountCard email={load !== "loading" && load.ok ? load.email : undefined} />

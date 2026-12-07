@@ -8,6 +8,7 @@ import * as WebBrowser from "expo-web-browser";
 import { oauthRedirectFor } from "./auth-redirect";
 import { getPublicEnv } from "./env";
 import { type FormState, validate } from "./form-state";
+import { cancelReminders } from "./reminders-store";
 import { getSupabase } from "./supabase";
 
 // Mirrors apps/web/app/(auth)/actions.ts: same schemas, same messages, and messages
@@ -180,6 +181,8 @@ export async function signInWithApple(): Promise<FormState> {
 }
 
 export async function signOut(): Promise<void> {
+  // The next person on this phone never gets this user's bill reminders (14.7).
+  await cancelReminders();
   // Local scope: ends this device's session even when offline.
   await getSupabase().auth.signOut({ scope: "local" });
 }

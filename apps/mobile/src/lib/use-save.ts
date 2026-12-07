@@ -2,8 +2,10 @@ import type { WriteResult } from "@fin-creador/api";
 import { useRouter } from "expo-router";
 import { useCallback, useState } from "react";
 import { useToast } from "@/components/toast";
+import { useAuth } from "./auth";
 import { backendUnreachable } from "./home-data";
 import { NETWORK_ERROR, useIncome } from "./income-store";
+import { resyncRemindersSoon } from "./reminders-store";
 import { useTransactions } from "./transactions-store";
 
 /**
@@ -17,8 +19,8 @@ export async function explainFailure(result: WriteResult): Promise<WriteResult> 
 }
 
 /**
- * Runs a shared writer from a sheet. On success: toast, refresh the Income and Activity data, close the
- * sheet. On failure the sheet stays open with the messages, and its inputs (including the
+ * Runs a shared writer from a sheet. On success: toast, refresh the Income and Activity data,
+ * reschedule reminders (bills or recurring items may have changed), close the sheet. On failure the sheet stays open with the messages, and its inputs (including the
  * income request key) are kept for the retry. Offline is a retryable error ("Check your
  * connection"), never a crash and never "Your session has ended".
  */
@@ -27,6 +29,8 @@ export function useSave() {
   const toast = useToast();
   const { refresh } = useIncome();
   const { refresh: refreshTransactions } = useTransactions();
+  const auth = useAuth();
+  const userId = auth.status === "signedIn" ? auth.session.user.id : null;
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<WriteResult | null>(null);
 
@@ -40,6 +44,7 @@ export function useSave() {
           toast.show(r.message);
           void refresh();
           void refreshTransactions();
+          if (userId) resyncRemindersSoon(userId);
           if (close) router.back();
         }
         return r;
@@ -51,7 +56,7 @@ export function useSave() {
         setBusy(false);
       }
     },
-    [refresh, refreshTransactions, router, toast]
+    [refresh, refreshTransactions, router, toast, userId]
   );
 
   const fieldErrors = result?.status === "error" ? (result.fieldErrors ?? {}) : {};

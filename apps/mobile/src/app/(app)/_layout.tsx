@@ -2,11 +2,13 @@ import { type Href, Stack, useRouter } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
 import { AppState, Platform, StyleSheet, View } from "react-native";
 import { appOpenStamp, noteAppOpen } from "@fin-creador/api";
+import { RemindersIntro } from "@/components/reminders-intro";
 import { Tutorial } from "@/components/tutorial";
 import { APP_PLATFORM, APP_VERSION } from "@/lib/app-info";
 import { notedOn } from "@/lib/app-open-memory";
 import { useAuth } from "@/lib/auth";
 import { IncomeDataProvider } from "@/lib/income-store";
+import { setUpNotifications } from "@/lib/reminders-store";
 import { getSupabase } from "@/lib/supabase";
 import { markTutorialSeen, tutorialSeen } from "@/lib/tutorial-store";
 import { TransactionsProvider } from "@/lib/transactions-store";
@@ -31,7 +33,7 @@ export const unstable_settings = { anchor: "(tabs)" };
  * The first-time tutorial (14.0c): over Home after a user's first sign-in on this device, until
  * they finish or skip it. "Show me" closes it and opens that screen. Seen is kept per user.
  */
-function FirstTimeTutorial() {
+function FirstTimeTutorial({ onOpenChange }: { onOpenChange: (open: boolean) => void }) {
   const auth = useAuth();
   const router = useRouter();
   const userId = auth.status === "signedIn" ? auth.session.user.id : null;
@@ -41,17 +43,20 @@ function FirstTimeTutorial() {
     if (!userId || Platform.OS === "web") return; // phone only (Expo web runs the E2E)
     let active = true;
     void tutorialSeen(userId).then((seen) => {
-      if (active) setShow(!seen);
+      if (!active) return;
+      setShow(!seen);
+      onOpenChange(!seen);
     });
     return () => {
       active = false;
     };
-  }, [userId]);
+  }, [userId, onOpenChange]);
 
   const close = useCallback(() => {
     setShow(false);
+    onOpenChange(false);
     if (userId) void markTutorialSeen(userId);
-  }, [userId]);
+  }, [userId, onOpenChange]);
   const showMe = useCallback(
     (href: Href) => {
       close();
@@ -93,6 +98,22 @@ function useAppOpen() {
     });
     return () => sub.remove();
   }, [userId]);
+}
+
+/** The tutorial, then (once, on Home) the reminders' explanation screen (14.7). */
+function FirstTimeScreens() {
+  const auth = useAuth();
+  const userId = auth.status === "signedIn" ? auth.session.user.id : null;
+  // False until the tutorial's seen flag is read: the explanation never shows before or under it.
+  const [tutorialDone, setTutorialDone] = useState(false);
+  const onOpenChange = useCallback((open: boolean) => setTutorialDone(!open), []);
+  useEffect(() => setUpNotifications(), []);
+  return (
+    <>
+      <FirstTimeTutorial onOpenChange={onOpenChange} />
+      <RemindersIntro userId={userId} tutorialDone={tutorialDone} />
+    </>
+  );
 }
 
 export default function AppLayout() {
@@ -146,7 +167,7 @@ export default function AppLayout() {
       <Stack.Screen name="sheets/deposit" options={SHEET} />
       <Stack.Screen name="tutorial" options={ADD} />
     </Stack>
-    <FirstTimeTutorial />
+    <FirstTimeScreens />
     </TransactionsProvider>
     </IncomeDataProvider>
   );
