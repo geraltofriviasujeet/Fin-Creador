@@ -10,7 +10,8 @@ export type LockTimeout = "immediately" | "1m" | "5m";
 
 export type AppLockSettings = { enabled: boolean; timeout: LockTimeout };
 
-export const APP_LOCK_OFF: AppLockSettings = { enabled: false, timeout: "immediately" };
+/** Off; the wait it starts with when turned on is 1 min (owner, 2026-12-07). */
+export const APP_LOCK_OFF: AppLockSettings = { enabled: false, timeout: "1m" };
 
 export const LOCK_TIMEOUTS: readonly { value: LockTimeout; label: string; ms: number }[] = [
   { value: "immediately", label: "Immediately", ms: 0 },
@@ -32,7 +33,7 @@ export function parseAppLock(raw: string | null): AppLockSettings {
     const { enabled, timeout } = v as Record<string, unknown>;
     if (enabled !== true) return APP_LOCK_OFF;
     const known = LOCK_TIMEOUTS.find((t) => t.value === timeout);
-    return { enabled: true, timeout: known ? known.value : "immediately" };
+    return { enabled: true, timeout: known ? known.value : APP_LOCK_OFF.timeout };
   } catch {
     return APP_LOCK_OFF;
   }

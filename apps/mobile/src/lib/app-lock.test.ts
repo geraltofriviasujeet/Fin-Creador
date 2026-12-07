@@ -9,11 +9,15 @@ describe("app lock settings", () => {
     }
   });
 
-  it("round-trips each timeout; an unknown timeout locks immediately", () => {
+  it("starts at 1 min when turned on", () => {
+    expect(APP_LOCK_OFF.timeout).toBe("1m");
+  });
+
+  it("round-trips each timeout; an unknown timeout falls back to 1 min", () => {
     for (const timeout of ["immediately", "1m", "5m"] as const) {
       expect(parseAppLock(serializeAppLock({ enabled: true, timeout }))).toEqual({ enabled: true, timeout });
     }
-    expect(parseAppLock('{"enabled":true,"timeout":"1h"}')).toEqual({ enabled: true, timeout: "immediately" });
+    expect(parseAppLock('{"enabled":true,"timeout":"1h"}')).toEqual({ enabled: true, timeout: "1m" });
   });
 
   it("keeps one key per user, wiped on account deletion", () => {
