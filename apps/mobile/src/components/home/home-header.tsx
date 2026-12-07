@@ -21,6 +21,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { BottomSheet, ListRow } from "@/components/ds";
 import { useToast } from "@/components/toast";
 import { signOut } from "@/lib/auth-actions";
+import { confirmSignOut } from "@/lib/confirm-sign-out";
 import { lentSheet } from "@/lib/loans-data";
 import { comingSoonMessage } from "@/navigation";
 import { dsText, fontFamily, mobile, spacing } from "@/theme";
@@ -114,8 +115,13 @@ function AvatarMenu({ visible, onClose }: { visible: boolean; onClose: () => voi
         tint="peach"
         title="Sign out"
         onPress={() => {
-          onClose();
-          void signOut(); // the router returns to sign-in when the session ends
+          // Asks first (14.4), over the menu (an Alert raised while the sheet slides away can be
+          // dropped on iOS). Cancel just closes the confirm. The router returns to sign-in when
+          // the session ends.
+          confirmSignOut(() => {
+            onClose();
+            void signOut();
+          });
         }}
       />
     </BottomSheet>

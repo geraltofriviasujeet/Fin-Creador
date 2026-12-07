@@ -1,11 +1,11 @@
 import type { Metadata } from "next"
 import { Suspense } from "react"
 import { redirect } from "next/navigation"
-import { LogOut } from "lucide-react"
 import { PROFILE_FORM_COLUMNS, loadExpenseCategories, profileFormValues, reauthMethod } from "@fin-creador/api"
 import { countryOptions, currencyOptions, timeZoneOptions } from "@fin-creador/schemas"
 import { setRomaDescriptionsAction, setRomaEnabledAction, updateProfileAction } from "@/app/(app)/settings/actions"
 import { PageHeader } from "@/components/shell/app-shell"
+import { SignOutButton } from "@/components/shell/sign-out-button"
 import { LegalLinks } from "@/components/legal-links"
 import { InstallSetting } from "@/components/pwa/install"
 import { DeleteAccount } from "@/components/settings/delete-account"
@@ -15,7 +15,6 @@ import { ImportPayeesSetting } from "@/components/settings/import-payees-setting
 import { ProfileForm } from "@/components/settings/profile-form"
 import { ReplayTour, WelcomeOnSignIn } from "@/components/settings/replay-tour"
 import { RomaConversationsSetting, RomaDescriptionsSetting, RomaSetting } from "@/components/settings/roma-setting"
-import { Button } from "@/components/ui/button"
 import { Card, CardDescription, CardTitle } from "@/components/ui/card"
 import { FormMessage } from "@/components/ui/field"
 import { ROMA_DATA_NOTICE } from "@/lib/ai/wording"
@@ -154,13 +153,8 @@ async function SettingsContent() {
         <CardTitle>Account</CardTitle>
         <CardDescription className="mt-1 [overflow-wrap:anywhere]">Signed in as {auth.user.email}</CardDescription>
         <div className="mt-5 flex flex-wrap gap-2">
-          <form method="post" action="/auth/sign-out">
-            {/* Works offline too (components/pwa/sign-out-guard.tsx). */}
-            <Button type="submit" variant="secondary" availableOffline>
-              <LogOut aria-hidden="true" />
-              Sign out
-            </Button>
-          </form>
+          {/* Asks first (14.4); works offline too (components/pwa/sign-out-guard.tsx). */}
+          <SignOutButton look="button" />
           <DeleteAccount email={auth.user.email ?? ""} reauth={reauthMethod(auth.user)} />
         </div>
       </Card>
