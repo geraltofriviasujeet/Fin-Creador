@@ -32,6 +32,15 @@ let done = false;
  */
 export const introPending = (): boolean => !done;
 
+const listeners = new Set<() => void>();
+
 export function markIntroDone(): void {
   done = true;
+  for (const l of [...listeners]) l();
+}
+
+/** Calls `listener` once the intro has ended (14.5: the app lock waits for it). Returns the unsubscribe. */
+export function onIntroDone(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
 }

@@ -6,12 +6,13 @@
 //   - "sb-<project>-auth-token" (and "…-code-verifier"): the Supabase session, AES-encrypted
 //     (lib/session-storage.ts; supabase-js picks the name).
 //   - "fincreador.tutorial-seen.<user id>": the tutorial's seen flag (lib/tutorial-store.ts).
+//   - "fincreador.app-lock.<user id>": the app lock's on/off and timeout (14.5, lib/app-lock-store.ts).
 // SecureStore
 //   - "fin-creador.session-key": the AES key that seals the session (lib/session-storage.ts).
 // In memory only (cleared too): the last app_activity day/build noted this run, Roma's
 //   hand-overs between screens.
-// Not on the phone yet: app lock settings (14.5) and scheduled local notifications (14.7) —
-//   those PRs add their keys here and their cancel step to lib/local-wipe.ts.
+// Not on the phone yet: scheduled local notifications (14.7) — that PR adds its keys here and
+//   its cancel step to lib/local-wipe.ts.
 
 /** The SecureStore key of the session's AES key. */
 export const SESSION_KEY_NAME = "fin-creador.session-key";

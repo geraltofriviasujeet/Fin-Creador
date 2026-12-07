@@ -15,6 +15,7 @@ import { StatusBar } from "expo-status-bar";
 import { useCallback, useEffect, useState } from "react";
 import { Platform } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
+import { AppLockProvider } from "@/components/app-lock";
 import { ConfigError } from "@/components/config-error";
 import { Intro } from "@/components/intro";
 import { introPending, markIntroDone } from "@/components/intro-timing";
@@ -57,7 +58,10 @@ export default function RootLayout() {
       {env.ok ? (
         <AuthProvider>
           <ToastProvider>
-            <RootNavigator />
+            {/* App lock (14.5): its cover sits over the app and under the cold-start intro. */}
+            <AppLockProvider>
+              <RootNavigator />
+            </AppLockProvider>
             {intro && <IntroOverlay onDone={endIntro} />}
           </ToastProvider>
         </AuthProvider>
