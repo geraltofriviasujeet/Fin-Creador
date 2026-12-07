@@ -6,6 +6,7 @@ vi.mock("expo-constants", () => ({ default: {} }));
 vi.mock("expo-crypto", () => ({}));
 vi.mock("expo-linking", () => ({}));
 vi.mock("expo-web-browser", () => ({}));
+vi.mock("./reminders-store", () => ({ cancelReminders: async () => undefined }));
 vi.mock("./supabase", () => ({}));
 vi.mock("./env", () => ({}));
 
