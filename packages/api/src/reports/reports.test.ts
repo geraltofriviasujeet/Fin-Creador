@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest"
 import { CSV_BOM, dashboardRange, monthStart } from "@fin-creador/domain"
 import type { UserClient } from "../income/client"
-import { EXPORT_HEADER, EXPORT_MESSAGES, EXPORT_ROW_CAP, exportTransactionsCsv } from "./export"
+import { EXPORT_HEADER, EXPORT_HOURLY_LIMIT, EXPORT_MESSAGES, EXPORT_ROW_CAP, exportTransactionsCsv } from "./export"
 import { loadCashFlow, loadNetWorthTrend } from "./load"
 import { readReportsParams } from "./params"
 
@@ -14,7 +14,7 @@ type Rows = Record<string, Record<string, unknown>[]>
 type Rpc = { fn: string; args: Record<string, unknown> }
 
 /** Answers selects from `rows` (eq / in / is / gt / gte / lte / or / range) and RPCs from `rpc`. */
-function fakeClient(rows: Rows, rpc: (call: Rpc) => unknown = () => [], { signedIn = true } = {}) {
+function fakeClient(rows: Rows, rpc: (call: Rpc) => unknown = () => [], { signedIn = true, slot = true } = {}) {
   const calls: Rpc[] = []
   const reads: { table: string; range?: [number, number] }[] = []
   const from = (table: string) => {
@@ -46,6 +46,7 @@ function fakeClient(rows: Rows, rpc: (call: Rpc) => unknown = () => [], { signed
     auth: { getUser: async () => ({ data: { user: signedIn ? { id: "user-1" } : null } }) },
     rpc: async (fn: string, args: Record<string, unknown>) => {
       if (fn === "user_local_today") return { data: TODAY, error: null }
+      if (fn === "take_action_slot") return { data: slot, error: null }
       calls.push({ fn, args })
       return { data: rpc({ fn, args }), error: null }
     },
@@ -169,6 +170,25 @@ describe("exportTransactionsCsv", () => {
       status: 401,
       message: EXPORT_MESSAGES.signedOut,
     })
+  })
+
+  it("refuses the 11th export in an hour with a friendly message, before reading any entries", async () => {
+    const { client, reads } = fakeClient(BASE, undefined, { slot: false })
+    expect(await exportTransactionsCsv(client, { from: "2026-10-01", to: "2026-10-31" })).toEqual({
+      ok: false,
+      status: 429,
+      message: EXPORT_MESSAGES.rateLimited,
+    })
+    expect(reads.some((r) => r.table === "transactions")).toBe(false)
+    expect(EXPORT_MESSAGES.rateLimited).toContain(`${EXPORT_HOURLY_LIMIT} exports in the last hour`)
+  })
+
+  it("an invalid range doesn't use up an export", async () => {
+    const { client } = fakeClient(BASE)
+    let asked = 0
+    const counting = { ...client, rpc: async (fn: string, args: Record<string, unknown>) => ((asked += fn === "take_action_slot" ? 1 : 0), client.rpc(fn as never, args as never)) }
+    await exportTransactionsCsv(counting as unknown as UserClient, { from: "2026-10-31", to: "2026-10-01" })
+    expect(asked).toBe(0)
   })
 })
 

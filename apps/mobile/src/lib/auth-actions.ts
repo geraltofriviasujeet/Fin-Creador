@@ -5,6 +5,7 @@ import Constants from "expo-constants";
 import * as Crypto from "expo-crypto";
 import * as Linking from "expo-linking";
 import * as WebBrowser from "expo-web-browser";
+import { oauthRedirectFor } from "./auth-redirect";
 import { getPublicEnv } from "./env";
 import { type FormState, validate } from "./form-state";
 import { getSupabase } from "./supabase";
@@ -74,15 +75,11 @@ export async function requestPasswordReset(email: string): Promise<FormState> {
 }
 
 /**
- * Return address for OAuth: exp://<dev server>/--/auth/callback in Expo Go,
- * fincreador://auth/callback in app builds. Built by hand for Expo Go because a sideloaded
- * Expo Go (e.g. from GitHub releases) is not detected as Expo Go by expo-linking, which
- * then returns our custom scheme, a scheme Expo Go cannot open.
+ * Return address for OAuth: fincreador://auth/callback, or in development in Expo Go only,
+ * exp://<dev server>/--/auth/callback (lib/auth-redirect.ts). Release builds never use exp://.
  */
 export function oauthRedirectUrl(): string {
-  const devServer = Constants.expoGoConfig ? Constants.expoConfig?.hostUri : undefined;
-  if (devServer) return `exp://${devServer.replace(/\/+$/, "")}/--/auth/callback`;
-  return Linking.createURL("auth/callback");
+  return oauthRedirectFor({ dev: __DEV__, expoGoHostUri: Constants.expoGoConfig ? Constants.expoConfig?.hostUri : null });
 }
 
 /**

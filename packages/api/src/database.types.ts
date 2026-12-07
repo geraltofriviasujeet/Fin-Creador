@@ -218,6 +218,27 @@ export type Database = {
           },
         ]
       }
+      action_attempts: {
+        Row: {
+          action: string
+          created_at: string
+          id: number
+          user_id: string
+        }
+        Insert: {
+          action: string
+          created_at?: string
+          id?: never
+          user_id: string
+        }
+        Update: {
+          action?: string
+          created_at?: string
+          id?: never
+          user_id?: string
+        }
+        Relationships: []
+      }
       app_activity_days: {
         Row: {
           app_version: string
@@ -4090,6 +4111,7 @@ export type Database = {
         Args: { p_key: string; p_user_id: string }
         Returns: string
       }
+      take_action_slot: { Args: { p_action: string }; Returns: boolean }
       transaction_summary: {
         Args: {
           p_account_id?: string
