@@ -3,7 +3,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as Notifications from "expo-notifications";
 import { AndroidImportance, IosAuthorizationStatus } from "expo-notifications";
 import { Linking, Platform } from "react-native";
-import { type Notice, EMPTY_MEMORY, type ReminderMemory, billReminders, limitNotice, parseMemory, remindersKey, serializeMemory, shortfallNotice } from "./reminders";
+import { DAILY_TEXT, type Notice, EMPTY_MEMORY, type ReminderMemory, billReminders, dailyReminders, limitNotice, parseMemory, remindersKey, serializeMemory, shortfallNotice } from "./reminders";
 import { getSupabase } from "./supabase";
 
 // Reminders (14.7): local notifications only (expo-notifications; no push server, no FCM/APNs
@@ -16,12 +16,13 @@ const CHANNEL = "reminders";
 
 let setUp = false;
 
-/** The foreground handler and the Android channel; once per run. */
+/** The foreground handler (nothing pops up while the app is open) and the Android channel; once per run. */
 export function setUpNotifications(): void {
   if (!native || setUp) return;
   setUp = true;
   Notifications.setNotificationHandler({
-    handleNotification: async () => ({ shouldShowBanner: true, shouldShowList: true, shouldPlaySound: false, shouldSetBadge: false }),
+    // The in-app warning already shows; the notice stays in the notification list for later.
+    handleNotification: async () => ({ shouldShowBanner: false, shouldShowList: true, shouldPlaySound: false, shouldSetBadge: false }),
   });
   if (Platform.OS === "android") {
     void Notifications.setNotificationChannelAsync(CHANNEL, { name: "Reminders", importance: AndroidImportance.DEFAULT }).catch(() => undefined);
@@ -102,6 +103,15 @@ async function sync(userId: string, home: HomeData, now: Date): Promise<void> {
       await Notifications.scheduleNotificationAsync({
         content: { title: r.title, body: r.body },
         trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: r.at, channelId: CHANNEL },
+      });
+    }
+  }
+
+  if (settings.daily) {
+    for (const at of dailyReminders(now, home.timeZone, home.loggedToday)) {
+      await Notifications.scheduleNotificationAsync({
+        content: { title: DAILY_TEXT.title, body: DAILY_TEXT.body },
+        trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: at, channelId: CHANNEL },
       });
     }
   }

@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
+  DAILY_TEXT,
   EMPTY_MEMORY,
   MAX_BILL_REMINDERS,
   REMINDER_TEXT,
   billReminders,
+  dailyReminders,
   limitNotice,
   parseMemory,
   remindersKey,
@@ -18,11 +20,11 @@ const bill = (id: string, dueDate: string, name = "Claude Pro") => ({ id, name, 
 describe("reminder memory", () => {
   it("starts with every type on and the intro unanswered", () => {
     for (const raw of [null, "", "nope", "[]", "null", "{}"]) expect(parseMemory(raw), String(raw)).toEqual(EMPTY_MEMORY);
-    expect(EMPTY_MEMORY.settings).toEqual({ bill: true, short: true, limit: true });
+    expect(EMPTY_MEMORY.settings).toEqual({ bill: true, short: true, limit: true, daily: true });
   });
 
   it("round-trips and ignores values that aren't ours", () => {
-    const m = { settings: { bill: false, short: true, limit: false }, introAnswered: true, shortSent: ["a:b"], limitSentOn: "2026-12-07" };
+    const m = { settings: { bill: false, short: true, limit: false, daily: false }, introAnswered: true, shortSent: ["a:b"], limitSentOn: "2026-12-07" };
     expect(parseMemory(serializeMemory(m))).toEqual(m);
     expect(parseMemory('{"settings":{"bill":"no"},"introAnswered":1,"shortSent":[1,"x"],"limitSentOn":"soon"}')).toEqual({
       ...EMPTY_MEMORY,
@@ -65,12 +67,18 @@ describe("billReminders", () => {
     expect(billReminders(bills, early, IST).map((r) => r.id)).toEqual(["tomorrow", "later"]);
   });
 
-  it("is soonest first, one per bill, at most MAX_BILL_REMINDERS", () => {
-    const many = Array.from({ length: 70 }, (_, i) => bill(`b${String(i).padStart(2, "0")}`, `2027-01-${String((i % 28) + 2).padStart(2, "0")}`));
+  it("schedules 40 of 60 bills, soonest first, one per bill", () => {
+    const many = Array.from({ length: 60 }, (_, i) => bill(`b${String(i).padStart(2, "0")}`, `2026-12-${String((i % 22) + 9).padStart(2, "0")}`));
     const out = billReminders([...many, many[0]!], now, IST);
-    expect(out).toHaveLength(MAX_BILL_REMINDERS);
+    expect(MAX_BILL_REMINDERS).toBe(40);
+    expect(out).toHaveLength(40);
     expect(new Set(out.map((r) => r.id)).size).toBe(out.length);
     for (let i = 1; i < out.length; i++) expect(out[i]!.at.getTime()).toBeGreaterThanOrEqual(out[i - 1]!.at.getTime());
+  });
+
+  it("leaves out bills due more than 30 days ahead", () => {
+    const out = billReminders([bill("in", "2027-01-06"), bill("out", "2027-01-07")], now, IST);
+    expect(out.map((r) => r.id)).toEqual(["in"]);
   });
 
   it("tidies long or empty names", () => {
@@ -115,8 +123,33 @@ describe("limitNotice", () => {
   });
 });
 
+describe("dailyReminders", () => {
+  const iso = (ds: Date[]) => ds.map((d) => d.toISOString());
+  const morning = new Date("2026-12-07T05:00:00Z"); // 10:30 AM in India
+
+  it("is 10 PM today when nothing was added, plus the next 2 days", () => {
+    expect(iso(dailyReminders(morning, IST, false))).toEqual(["2026-12-07T16:30:00.000Z", "2026-12-08T16:30:00.000Z", "2026-12-09T16:30:00.000Z"]);
+  });
+
+  it("skips today once something was added, or once 10 PM has passed", () => {
+    expect(iso(dailyReminders(morning, IST, true))).toEqual(["2026-12-08T16:30:00.000Z", "2026-12-09T16:30:00.000Z"]);
+    const late = new Date("2026-12-07T17:00:00Z"); // 10:30 PM in India
+    expect(iso(dailyReminders(late, IST, false))).toEqual(["2026-12-08T16:30:00.000Z", "2026-12-09T16:30:00.000Z"]);
+  });
+
+  it("uses the profile's day, not the phone's", () => {
+    // 1 AM on 8 Dec in India is still 7 Dec in UTC.
+    const night = new Date("2026-12-07T19:30:00Z");
+    expect(iso(dailyReminders(night, IST, false))[0]).toBe("2026-12-08T16:30:00.000Z");
+  });
+
+  it("says the owner's words, no amounts", () => {
+    expect(DAILY_TEXT.body).toBe("Did you spend anything today? Add it in a few seconds.");
+  });
+});
+
 describe("wording", () => {
   it("has one setting per type", () => {
-    expect(REMINDER_TEXT.types.map((t) => t.type)).toEqual(["bill", "short", "limit"]);
+    expect(REMINDER_TEXT.types.map((t) => t.type)).toEqual(["bill", "short", "limit", "daily"]);
   });
 });

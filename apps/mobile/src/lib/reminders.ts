@@ -1,15 +1,19 @@
-import { type AccountShortfall, type IsoDate, type SafeToSpendBill, addDays, formatDayMonth, parseIsoDate, timeZoneOffsetMinutes } from "@fin-creador/domain";
+import { type AccountShortfall, type IsoDate, type SafeToSpendBill, addDays, formatDayMonth, localDateTime, parseIsoDate, timeZoneOffsetMinutes } from "@fin-creador/domain";
 
 // Reminders (14.7, phone only): local notifications scheduled on the phone, no push server.
 // Pure (no React Native imports) so Vitest can test it; lib/reminders-store.ts schedules them.
 //   - Bill due: 9 AM (profile time zone) the day before each upcoming bill, EMI, card due,
-//     repayment or statutory due in Safe to spend's window.
+//     repayment or statutory due in the next BILL_REMINDER_DAYS days, at most MAX_BILL_REMINDERS.
 //   - Money may run short: once when Home's runs-short warning appears (again only if it went
 //     away and came back).
 //   - Daily spend limit: once a day, when today's spending passes it.
+//   - Daily logging: 10 PM (profile time zone) today if nothing was added today, and the next
+//     DAILY_AHEAD days.
+// iOS keeps at most 64 scheduled notifications per app: 40 bills + 3 daily stay well under.
+// While the app is open nothing pops up (the in-app warning already shows).
 // Text never has amounts or account names (they show on the lock screen); bill names only.
 
-export type ReminderType = "bill" | "short" | "limit";
+export type ReminderType = "bill" | "short" | "limit" | "daily";
 export type ReminderSettings = Record<ReminderType, boolean>;
 
 /** What this phone keeps for one user under remindersKey (no amounts, no names). */
@@ -23,15 +27,20 @@ export type ReminderMemory = {
   limitSentOn: IsoDate | null;
 };
 
-export const REMINDERS_ON: ReminderSettings = { bill: true, short: true, limit: true };
+export const REMINDERS_ON: ReminderSettings = { bill: true, short: true, limit: true, daily: true };
 export const EMPTY_MEMORY: ReminderMemory = { settings: REMINDERS_ON, introAnswered: false, shortSent: [], limitSentOn: null };
 
 export const remindersKey = (userId: string) => `fincreador.reminders.${userId}`;
 
 /** The hour (profile time zone) of the bill reminder on the day before. */
 export const BILL_REMINDER_HOUR = 9;
-/** iOS keeps at most 64 scheduled notifications per app; leave room. */
-export const MAX_BILL_REMINDERS = 50;
+/** Only bills due within this many days of today get a reminder. */
+export const BILL_REMINDER_DAYS = 30;
+/** iOS keeps at most 64 scheduled notifications per app; leave room for the daily ones. */
+export const MAX_BILL_REMINDERS = 40;
+/** The hour (profile time zone) of the daily logging reminder, and how many days after today. */
+export const DAILY_REMINDER_HOUR = 22;
+export const DAILY_AHEAD = 2;
 const NAME_MAX = 60;
 
 export const REMINDER_TEXT = {
@@ -45,10 +54,11 @@ export const REMINDER_TEXT = {
     { type: "bill", title: "Bill due", subtitle: "9 AM the day before a bill, EMI or card due" },
     { type: "short", title: "Money may run short", subtitle: "When a bill would leave an account short" },
     { type: "limit", title: "Daily spend limit", subtitle: "Once a day, when you pass your limit" },
+    { type: "daily", title: "Daily reminder", subtitle: "10 PM, if you haven’t added anything that day" },
   ] as const satisfies readonly { type: ReminderType; title: string; subtitle: string }[],
   introTitle: "Get reminders",
   introBody: "FinCreador can remind you on this phone:",
-  introPoints: ["The day before a bill, EMI or card is due", "When a bill would leave an account short", "When you pass your daily spend limit"],
+  introPoints: ["The day before a bill, EMI or card is due", "When a bill would leave an account short", "When you pass your daily spend limit", "At 10 PM, if you haven’t added anything that day"],
   introNote: "Reminders never show amounts. You can turn each one off in Settings → Notifications.",
   introYes: "Turn on reminders",
   introNo: "Not now",
@@ -68,7 +78,12 @@ export function parseMemory(raw: string | null): ReminderMemory {
   const o = v as Record<string, unknown>;
   const s = (o.settings && typeof o.settings === "object" ? o.settings : {}) as Record<string, unknown>;
   return {
-    settings: { bill: isBool(s.bill) ? s.bill : true, short: isBool(s.short) ? s.short : true, limit: isBool(s.limit) ? s.limit : true },
+    settings: {
+      bill: isBool(s.bill) ? s.bill : true,
+      short: isBool(s.short) ? s.short : true,
+      limit: isBool(s.limit) ? s.limit : true,
+      daily: isBool(s.daily) ? s.daily : true,
+    },
     introAnswered: o.introAnswered === true,
     shortSent: Array.isArray(o.shortSent) ? o.shortSent.filter((x): x is string => typeof x === "string").slice(0, 100) : [],
     limitSentOn: typeof o.limitSentOn === "string" && parseIsoDate(o.limitSentOn) ? o.limitSentOn : null,
@@ -94,14 +109,16 @@ const cleanName = (name: string) => {
 export type BillReminder = { id: string; title: string; body: string; at: Date };
 
 /**
- * One reminder per unpaid bill at 9 AM the day before it is due, only those still ahead of
- * `now` (a bill due today or overdue gets none), soonest first, at most MAX_BILL_REMINDERS.
+ * One reminder per unpaid bill at 9 AM the day before it is due, for bills due within
+ * BILL_REMINDER_DAYS of today and only those still ahead of `now` (a bill due today or overdue
+ * gets none), soonest first, at most MAX_BILL_REMINDERS.
  */
 export function billReminders(bills: readonly Pick<SafeToSpendBill, "id" | "name" | "dueDate">[], now: Date, timeZone: string): BillReminder[] {
+  const last = addDays(localDateTime(now, timeZone).date, BILL_REMINDER_DAYS);
   const seen = new Set<string>();
   const out: BillReminder[] = [];
   for (const b of bills) {
-    if (seen.has(b.id) || !parseIsoDate(b.dueDate)) continue;
+    if (seen.has(b.id) || !parseIsoDate(b.dueDate) || b.dueDate > last) continue;
     seen.add(b.id);
     const at = wallClockInstant(addDays(b.dueDate, -1), BILL_REMINDER_HOUR, timeZone);
     if (at.getTime() <= now.getTime()) continue;
@@ -137,4 +154,21 @@ export function shortfallNotice(shortAccounts: readonly Pick<AccountShortfall, "
 export function limitNotice(limit: { today: { leftTodayMinor: number } } | null, today: IsoDate, sentOn: IsoDate | null): Notice | null {
   if (!limit || limit.today.leftTodayMinor >= 0 || sentOn === today) return null;
   return { title: "Daily spend limit passed", body: "You’ve spent more than today’s limit. Open FinCreador to see where it went." };
+}
+
+export const DAILY_TEXT = { title: "Daily reminder", body: "Did you spend anything today? Add it in a few seconds." } as const;
+
+/**
+ * The daily logging reminders: 10 PM today unless something was added today (or 10 PM has
+ * passed), then 10 PM on each of the next DAILY_AHEAD days. Rescheduled on each app open and
+ * save, so a day with an entry loses its reminder once the app has seen it.
+ */
+export function dailyReminders(now: Date, timeZone: string, loggedToday: boolean): Date[] {
+  const today = localDateTime(now, timeZone).date;
+  const out: Date[] = [];
+  for (let i = loggedToday ? 1 : 0; i <= DAILY_AHEAD; i++) {
+    const at = wallClockInstant(addDays(today, i), DAILY_REMINDER_HOUR, timeZone);
+    if (at.getTime() > now.getTime()) out.push(at);
+  }
+  return out;
 }

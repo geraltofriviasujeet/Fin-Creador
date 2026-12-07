@@ -7,13 +7,14 @@
 //     (lib/session-storage.ts; supabase-js picks the name).
 //   - "fincreador.tutorial-seen.<user id>": the tutorial's seen flag (lib/tutorial-store.ts).
 //   - "fincreador.app-lock.<user id>": the app lock's on/off and timeout (14.5, lib/app-lock-store.ts).
-//   - "fincreador.reminders.<user id>": reminder settings and which notices went out, no amounts
+//   - "fincreador.reminders.<user id>": reminder settings (bill, short, limit, daily) and which notices went out, no amounts
 //     or names (14.7, lib/reminders-store.ts).
 // SecureStore
 //   - "fin-creador.session-key": the AES key that seals the session (lib/session-storage.ts).
 // In memory only (cleared too): the last app_activity day/build noted this run, Roma's
 //   hand-overs between screens.
-// Scheduled local notifications (14.7): cancelled on sign out and in lib/local-wipe.ts.
+// Scheduled local notifications (14.7: bills and the daily 10 PM reminder): cancelled on sign out
+//   and in lib/local-wipe.ts.
 
 /** The SecureStore key of the session's AES key. */
 export const SESSION_KEY_NAME = "fin-creador.session-key";

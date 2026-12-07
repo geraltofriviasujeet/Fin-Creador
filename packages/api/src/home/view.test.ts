@@ -592,3 +592,19 @@ describe("buildHome: today's arrivals count in today's figure (14.1b)", () => {
     expect(heroText(home).amountMinor).toBe(R(300))
   })
 })
+
+describe("buildHome: loggedToday (the phone's 10 PM reminder, 14.7)", () => {
+  const accounts = [account("savings", { openingBalanceMinor: R(1_000) })]
+  const logged = (todayEntries: TodayEntry[]) => buildHome(input({ accounts, rules: [], todayEntries })).loggedToday
+
+  it("is true once an expense or income is dated today", () => {
+    expect(logged([])).toBe(false)
+    expect(logged([entry("lunch", { amountMinor: R(100) })])).toBe(true)
+    expect(logged([entry("pay", { type: "income", amountMinor: R(100) })])).toBe(true)
+  })
+
+  it("leaves out voided entries and transfers", () => {
+    expect(logged([entry("void", { amountMinor: R(100), voided: true })])).toBe(false)
+    expect(logged([entry("atm", { type: "transfer", amountMinor: R(100), counterAccountId: "cash" })])).toBe(false)
+  })
+})

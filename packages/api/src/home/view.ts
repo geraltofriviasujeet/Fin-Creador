@@ -97,6 +97,8 @@ export type HomeData = {
    * out bills from recurring rules and EMI, card, repayment and statutory payments, never below 0.
    */
   spentTodayMinor: number
+  /** An expense or income (not voided) is dated today: the phone's 10 PM reminder is skipped (14.7). */
+  loggedToday: boolean
   /** The daily spend limit, or null when none is set (or it is in another currency than the profile's). */
   limit: HomeSpendLimit | null
   /** Overdue bills, then those due from today to UPCOMING_DAYS ahead, oldest first, at most HOME_COMING_UP_LIMIT. */
@@ -435,6 +437,7 @@ export function buildHome(input: HomeInput): HomeData {
     isNew: context.accounts.length === 0 && !context.hasEntries,
     safe,
     spentTodayMinor,
+    loggedToday: todayEntries.some((e) => e.occurredOn === today && !e.voided && (e.type === "expense" || e.type === "income")),
     limit,
     comingUp: upcoming.slice(0, HOME_COMING_UP_LIMIT),
     comingUpMore: Math.max(0, upcoming.length - HOME_COMING_UP_LIMIT),
