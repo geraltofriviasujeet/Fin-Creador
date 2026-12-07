@@ -35,6 +35,11 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      # Expo native modules must match the SDK: a mismatch built fine but
+      # crashed TestFlight build 7 at launch (dyld symbol not found).
+      - name: Expo packages match the SDK
+        run: npm run check:expo -w @fin-creador/mobile
+
       - name: Lint
         run: npm run lint
 
