@@ -47,6 +47,12 @@
       "expo-secure-store",
       "expo-web-browser",
       "expo-apple-authentication",
+      [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "FinCreador uses Face ID to unlock the app when App lock is on."
+        }
+      ],
       "expo-status-bar",
       "@react-native-community/datetimepicker"
     ],

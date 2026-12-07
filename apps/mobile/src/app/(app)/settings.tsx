@@ -4,6 +4,7 @@ import { useRouter } from "expo-router";
 import { CircleHelp, LogOut, MessageSquare, Palette, RotateCw, Trash2 } from "lucide-react-native";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, StyleSheet, View } from "react-native";
+import { AppLockSettingCard } from "@/components/app-lock-setting";
 import { Button } from "@/components/button";
 import { Card, CardDescription, CardTitle } from "@/components/card";
 import { FormMessage } from "@/components/form-message";
@@ -65,6 +66,7 @@ export default function SettingsScreen() {
       </Card>
 
       <RomaSettingCard />
+      <AppLockSettingCard />
       <HowItWorksRow />
       <AccountCard email={load !== "loading" && load.ok ? load.email : undefined} />
       {/* Development builds only (Sprint 12c); removed from production bundles with __DEV__. */}

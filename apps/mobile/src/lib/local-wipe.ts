@@ -7,7 +7,8 @@ import { forgetRomaPlans } from "./roma-plan-handover";
 import { forgetSessionKey } from "./session-storage";
 
 // After the account is deleted (14.2): sign this device out and delete everything FinCreador
-// keeps on it (the list is lib/local-keys.ts). Each step runs even if an earlier one failed.
+// keeps on it (the list is lib/local-keys.ts, app lock settings included: they go with the
+// "fincreador." keys). Each step runs even if an earlier one failed.
 // Scheduled local notifications: none yet (14.7 adds their cancel step here).
 
 let deleted = false;
