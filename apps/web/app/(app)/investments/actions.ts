@@ -13,6 +13,7 @@ import {
   saveHolding,
   saveSale,
   searchInstruments,
+  searchSipFunds,
   setFixedDepositArchived,
   setHoldingArchived,
   saveSip,
@@ -158,4 +159,9 @@ export async function undoSipSkipAction(input: unknown): Promise<WriteResult> {
   const r = skipRef.safeParse(input)
   if (!r.success) return { status: "error", message: "We couldn't find that skip." }
   return refreshed(await undoSipSkip(await client(), r.data))
+}
+
+/** The SIP fund search (14.8c): open-ended schemes that take SIPs (read-only; shared instruments). */
+export async function searchSipFundsAction(query: unknown): Promise<InstrumentSearch> {
+  return searchSipFunds(await client(), typeof query === "string" ? query : "")
 }

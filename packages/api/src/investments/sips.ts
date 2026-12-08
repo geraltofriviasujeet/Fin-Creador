@@ -84,7 +84,15 @@ export function sipState(sip: SipRow, data: Pick<SipData, "skips" | "recorded">)
   return { dayOfMonth: sip.dayOfMonth, startDate: sip.startDate, endDate: sip.endDate, pausedOn: sip.pausedOn, handled }
 }
 
-/** Every SIP that is not ended, oldest first. */
+/** "SIP due" (an instalment to record or skip), "Active", "Paused" or "Stopped" (ended). */
+export type SipStatusLabel = "SIP due" | "Active" | "Paused" | "Stopped"
+
+export function sipStatusLabel(sip: Pick<SipItem, "status" | "due">): SipStatusLabel {
+  if (sip.due.length > 0) return "SIP due"
+  return sip.status === "ended" ? "Stopped" : sip.status === "paused" ? "Paused" : "Active"
+}
+
+/** Every SIP, stopped ones too, oldest first. */
 export function sipItems(data: SipData, today: IsoDate): SipItem[] {
   return data.sips
     .map((sip) => {
@@ -94,7 +102,6 @@ export function sipItems(data: SipData, today: IsoDate): SipItem[] {
       const skips = data.skips.filter((s) => s.sipId === sip.id).sort((a, b) => b.occurrenceDate.localeCompare(a.occurrenceDate))
       return { ...sip, status, due: sipDueDates(state, today), next, lastSkip: skips[0] ?? null }
     })
-    .filter((s) => s.status !== "ended")
     .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
 }
 

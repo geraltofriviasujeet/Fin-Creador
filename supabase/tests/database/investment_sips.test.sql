@@ -3,7 +3,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(55);
+select plan(59);
 
 insert into auth.users (id, email) values
   ('11111111-1111-4111-8111-111111111111', 'asha@example.test'),
@@ -29,8 +29,18 @@ create function public.t_next() returns date language sql stable set search_path
 grant execute on function public.t_today(), public.t_acct(text), public.t_bal(uuid), public.t_sip(uuid), public.t_prev(), public.t_next() to authenticated;
 
 insert into public.instruments (id, source, source_code, isin, symbol, name, kind, last_price_scaled, price_date) values
-  ('b8000000-0000-4000-8000-000000000001', 'bse', '590101', null, 'EXSH', 'Example Share Ltd', 'share', 800000, current_date - 1),
-  ('b8000000-0000-4000-8000-000000000002', 'amfi', '190101', null, null, 'Example Flexi Cap Fund', 'fund', 500000, current_date - 1);
+  ('b8000000-0000-4000-8000-000000000001', 'bse', '590101', null, 'EXSH', 'Example Share Ltd', 'share', 800000, current_date - 1);
+insert into public.instruments (id, source, source_code, name, kind, last_price_scaled, price_date, fund_house, scheme_category, scheme_type, plan, payout, sip_eligible) values
+  ('b8000000-0000-4000-8000-000000000002', 'amfi', '190101', 'Example Flexi Cap Fund', 'fund', 500000, current_date - 1,
+   'Zeta Mutual Fund', 'Equity Scheme - Flexi Cap Fund', 'open', 'direct', 'growth', true),
+  ('b8000000-0000-4000-8000-000000000003', 'amfi', '190102', 'Example Equity Series 4', 'fund', 120000, current_date - 1,
+   'Zeta Mutual Fund', 'Equity Scheme - Sectoral', 'close', 'regular', 'growth', false),
+  ('b8000000-0000-4000-8000-000000000004', 'amfi', '190103', 'Example Interval Fund Plan A', 'fund', 110000, current_date - 1,
+   'Zeta Mutual Fund', 'Income', 'interval', 'regular', 'growth', false),
+  ('b8000000-0000-4000-8000-000000000005', 'amfi', '190104', 'Example FMP Series 9', 'fund', 105000, current_date - 1,
+   'Zeta Mutual Fund', 'Income', 'close', 'regular', 'growth', false),
+  ('b8000000-0000-4000-8000-000000000006', 'amfi', '190105', 'Example Nifty ETF', 'fund', 2500000, current_date - 1,
+   'Zeta Mutual Fund', 'Other Scheme - Other ETFs', 'open', null, null, false);
 
 -- ------------------------------------------------------------ dates (pure)
 select ok(public.sip_is_occurrence(31, '2025-01-31', null, '2025-02-28'), 'day 31 falls on 28 Feb in a short February');
@@ -56,6 +66,23 @@ select ok(not has_table_privilege('anon', 'public.investment_sips', 'SELECT')
 select ok(not has_function_privilege('anon', 'public.stop_investment_sip(uuid)', 'EXECUTE'), 'anon cannot stop an SIP');
 select ok(not has_function_privilege('authenticated', 'public.investment_sips_resumed()', 'EXECUTE')
           and not has_function_privilege('authenticated', 'public.investments_sip_validate()', 'EXECUTE'), 'clients cannot call the triggers');
+
+-- ------------------------------------------------------------ as A: fund search
+select set_config('request.jwt.claims', '{"sub": "11111111-1111-4111-8111-111111111111", "role": "authenticated"}', true);
+set local role authenticated;
+select results_eq(
+  $$ select source_code from public.search_sip_funds('example') $$,
+  $$ values ('190101'::text) $$,
+  'the SIP search leaves out closed-ended, interval, FMP and ETF schemes (and shares)');
+select results_eq(
+  $$ select source_code from public.search_sip_funds('zeta flexi') $$,
+  $$ values ('190101'::text) $$,
+  'the fund house counts as name words');
+select throws_ok(
+  $$ insert into public.investment_sips (instrument_id, amount_minor, day_of_month, start_date, idempotency_key)
+     values ('b8000000-0000-4000-8000-000000000003', 500000, 5, public.t_today(), 'd1000000-0000-4000-8000-000000000005') $$,
+  'FC083', NULL, 'no SIP on a closed-ended scheme');
+reset role;
 
 -- ------------------------------------------------------------ as A: set up
 select set_config('request.jwt.claims', '{"sub": "11111111-1111-4111-8111-111111111111", "role": "authenticated"}', true);
@@ -114,6 +141,8 @@ select lives_ok(
              '5a000000-0000-4000-8000-000000000001', public.t_today(), 'e1000000-0000-4000-8000-000000000001') $$,
   'A records today''s instalment');
 select is(public.t_bal(public.t_acct('HDFC Bank')), 9950000::bigint, 'HDFC goes down by ₹500');
+select is((select count(*)::integer from public.investments where instrument_id = 'b8000000-0000-4000-8000-000000000002'), 1,
+  'A did not hold the fund: the first recorded instalment is the holding''s first purchase');
 select results_eq(
   $$ select t.type, t.note from public.transactions as t
      where t.id = (select i.transaction_id from public.investments as i where i.idempotency_key = 'e1000000-0000-4000-8000-000000000001') $$,

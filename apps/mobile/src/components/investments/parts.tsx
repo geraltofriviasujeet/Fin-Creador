@@ -1,12 +1,26 @@
-import { type DepositItem, type HoldingGroup, type HoldingItem, type SaleItem, type SipItem, type WriteResult, fullDate, money, setSipPaused, sipDayText, undoSipSkip } from "@fin-creador/api";
+import {
+  type DepositItem,
+  type HoldingGroup,
+  type HoldingItem,
+  type InvestmentsView,
+  type SaleItem,
+  type SipItem,
+  type WriteResult,
+  fullDate,
+  money,
+  setSipPaused,
+  sipDayText,
+  sipStatusLabel,
+  undoSipSkip,
+} from "@fin-creador/api";
 import { type PortfolioTotals, formatPriceScaled, formatUnits } from "@fin-creador/domain";
 import { FD_COMPOUNDING_OPTIONS } from "@fin-creador/schemas";
 import { useRouter } from "expo-router";
-import { ArrowDownRight, ArrowUpRight, Plus } from "lucide-react-native";
+import { ArrowDownRight, ArrowUpRight, Plus, TrendingUp } from "lucide-react-native";
 import type { ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 import { Text } from "@/components/app-text";
-import { Button, Card, Tag } from "@/components/ds";
+import { Button, Card, ListRow, Tag } from "@/components/ds";
 import { depositSheet, holdingSheet, recordSipSheet, sellSheet, sipSheet } from "@/lib/investments-data";
 import { getSupabase } from "@/lib/supabase";
 import {
@@ -210,6 +224,8 @@ export function SipBlock({
 }) {
   const router = useRouter();
   const paused = sip.status === "paused";
+  const stopped = sip.status === "ended";
+  const label = sipStatusLabel(sip);
   const details = [
     sipDayText(sip.dayOfMonth),
     sip.accountId ? "paid from an account" : "not taken from an account",
@@ -221,10 +237,11 @@ export function SipBlock({
       <View style={styles.record}>
         <View style={styles.titleRow}>
           <Text style={[dsText.bodyStrong, styles.shrink]}>{`${showFund ? `${fundName}: ` : ""}SIP ${money(sip.amountMinor, "INR")} a month`}</Text>
-          {paused ? <Tag label="Paused" /> : null}
+          <Tag label={label} tone={SIP_TAG_TONE[label]} />
         </View>
         <Text style={dsText.caption}>{details.join(" · ")}</Text>
         {paused ? <Text style={dsText.caption}>Nothing is due while paused. Resuming skips the instalments that fell while it was paused.</Text> : null}
+        {stopped ? null : (
         <View style={styles.actions}>
           <Button label="Edit" variant="secondary" size="small" disabled={busy} accessibilityLabel={`Edit SIP on ${fundName}`} onPress={() => router.push(sipSheet("edit", { sipId: sip.id }))} />
           <Button
@@ -237,6 +254,7 @@ export function SipBlock({
           />
           <Button label="Stop" variant="secondary" size="small" disabled={busy} accessibilityLabel={`Stop SIP on ${fundName}`} onPress={() => router.push(sipSheet("stop", { sipId: sip.id }))} />
         </View>
+        )}
       </View>
       {sip.due.map((date) => (
         <View key={date} style={[styles.record, styles.divider]}>
@@ -271,6 +289,70 @@ export function SipBlock({
           </View>
         </View>
       ) : null}
+    </View>
+  );
+}
+
+const SIP_TAG_TONE = { "SIP due": "warning", Active: "positive", Paused: "neutral", Stopped: "neutral" } as const;
+
+/** The SIPs tab (14.8c): the summary card, then one row per SIP; a row opens its details. */
+export function SipsTab({ view }: { view: InvestmentsView }) {
+  const router = useRouter();
+  const t = view.sipTotals;
+  return (
+    <>
+      <Card>
+        <View style={styles.facts}>
+          <Fact label="Active SIPs" value={String(t.activeCount)} />
+          <Fact label="Every month" value={money(t.monthlyMinor, "INR")} />
+          <Fact label="Invested through SIPs" value={money(t.investedMinor, "INR")} />
+          <Fact label="Current value of these funds" value={money(t.valueMinor, "INR")} />
+        </View>
+        <Text style={dsText.caption}>
+          {`Value is the whole holding of ${t.fundCount === 1 ? "the fund" : `the ${t.fundCount} funds`} with an SIP, at the latest NAV, units bought outside an SIP included.`}
+        </Text>
+      </Card>
+      <Card style={styles.list}>
+        {view.sips.map((sip) => (
+          <ListRow
+            key={sip.id}
+            icon={TrendingUp}
+            tint="mint"
+            title={sip.instrument.name}
+            subtitle={`${money(sip.amountMinor, "INR")} · ${sipDayText(sip.dayOfMonth)}${
+              sip.due.length > 0 ? ` · due ${fullDate(sip.due[0]!)}` : sip.next ? ` · next ${fullDate(sip.next)}` : ""
+            } · invested ${money(sip.investedMinor, "INR")}`}
+            tag={sip.label}
+            tagTone={SIP_TAG_TONE[sip.label]}
+            onPress={() => router.push(sipSheet("details", { sipId: sip.id }))}
+          />
+        ))}
+      </Card>
+    </>
+  );
+}
+
+/** An SIP's instalments, newest first: recorded (amount, units, NAV) or skipped. */
+export function SipHistory({ sip }: { sip: InvestmentsView["sips"][number] }) {
+  return (
+    <View accessibilityLabel={`Instalments of ${sip.instrument.name}`} style={styles.section}>
+      <Text style={dsText.caption}>Instalments</Text>
+      {sip.history.length === 0 ? (
+        <Text style={dsText.body}>None recorded or skipped yet.</Text>
+      ) : (
+        <View style={styles.records}>
+          {sip.history.map((h, i) => (
+            <View key={h.kind === "recorded" ? h.holdingId : h.skipId} style={[styles.record, i > 0 && styles.divider]}>
+              <Text style={dsText.bodyStrong}>{fullDate(h.date)}</Text>
+              <Text style={dsText.caption}>
+                {h.kind === "recorded"
+                  ? `${money(h.amountMinor, "INR")} · ${formatUnits(h.unitsScaled)} units at ${formatPriceScaled(h.buyPriceScaled)}${h.archived ? " · archived" : ""}`
+                  : `Skipped${h.reason ? ` (${h.reason})` : ""}`}
+              </Text>
+            </View>
+          ))}
+        </View>
+      )}
     </View>
   );
 }
@@ -418,4 +500,6 @@ const styles = StyleSheet.create({
   record: { gap: 4, paddingVertical: spacing[3] },
   divider: { borderTopWidth: 1, borderTopColor: mobile.colors.line },
   actions: { flexDirection: "row", flexWrap: "wrap", gap: spacing[2], marginTop: 4 },
+  list: { gap: 0, paddingVertical: spacing[1] },
+  section: { gap: spacing[2] },
 });

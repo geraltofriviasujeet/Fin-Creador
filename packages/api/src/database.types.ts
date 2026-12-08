@@ -1052,12 +1052,18 @@ export type Database = {
       instruments: {
         Row: {
           created_at: string
+          fund_house: string | null
           id: string
           isin: string | null
           kind: string
           last_price_scaled: number
           name: string
+          payout: string | null
+          plan: string | null
           price_date: string
+          scheme_category: string | null
+          scheme_type: string | null
+          sip_eligible: boolean | null
           source: string
           source_code: string
           symbol: string | null
@@ -1065,12 +1071,18 @@ export type Database = {
         }
         Insert: {
           created_at?: string
+          fund_house?: string | null
           id?: string
           isin?: string | null
           kind: string
           last_price_scaled: number
           name: string
+          payout?: string | null
+          plan?: string | null
           price_date: string
+          scheme_category?: string | null
+          scheme_type?: string | null
+          sip_eligible?: boolean | null
           source: string
           source_code: string
           symbol?: string | null
@@ -1078,12 +1090,18 @@ export type Database = {
         }
         Update: {
           created_at?: string
+          fund_house?: string | null
           id?: string
           isin?: string | null
           kind?: string
           last_price_scaled?: number
           name?: string
+          payout?: string | null
+          plan?: string | null
           price_date?: string
+          scheme_category?: string | null
+          scheme_type?: string | null
+          sip_eligible?: boolean | null
           source?: string
           source_code?: string
           symbol?: string | null
@@ -3944,12 +3962,46 @@ export type Database = {
         Args: { p_limit?: number; p_query: string }
         Returns: {
           created_at: string
+          fund_house: string | null
           id: string
           isin: string | null
           kind: string
           last_price_scaled: number
           name: string
+          payout: string | null
+          plan: string | null
           price_date: string
+          scheme_category: string | null
+          scheme_type: string | null
+          sip_eligible: boolean | null
+          source: string
+          source_code: string
+          symbol: string | null
+          updated_at: string
+        }[]
+        SetofOptions: {
+          from: "*"
+          to: "instruments"
+          isOneToOne: false
+          isSetofReturn: true
+        }
+      }
+      search_sip_funds: {
+        Args: { p_limit?: number; p_query: string }
+        Returns: {
+          created_at: string
+          fund_house: string | null
+          id: string
+          isin: string | null
+          kind: string
+          last_price_scaled: number
+          name: string
+          payout: string | null
+          plan: string | null
+          price_date: string
+          scheme_category: string | null
+          scheme_type: string | null
+          sip_eligible: boolean | null
           source: string
           source_code: string
           symbol: string | null

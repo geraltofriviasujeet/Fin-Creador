@@ -12,6 +12,7 @@
 //   * Rows are upserted on (source, source_code) in batches; one run log row per source.
 //   * Errors are logged as our own text, with anything key-like removed; never the secret.
 import {
+  amfiSchemeFacts,
   parseAmfiNavAll,
   parseBseBhavcopy,
   type AmfiScheme,
@@ -54,6 +55,13 @@ export interface InstrumentRow {
   kind: "fund" | "share" | "etf";
   last_price_scaled: number;
   price_date: string;
+  /** AMFI only (14.8c): what the SIP fund search shows and filters on. BSE rows leave them out. */
+  fund_house?: string | null;
+  scheme_category?: string | null;
+  scheme_type?: "open" | "close" | "interval" | null;
+  plan?: "direct" | "regular" | null;
+  payout?: "growth" | "idcw" | null;
+  sip_eligible?: boolean;
 }
 
 export interface RunRecord {
@@ -126,6 +134,7 @@ export function amfiRow(s: AmfiScheme, latestDate: string): Mapped {
   const price = priceOf(s.navScaled);
   if (price === null) return { skip: "no_price" };
   if (!dateOk(s.navDate, latestDate)) return { skip: "bad_date" };
+  const facts = amfiSchemeFacts(s);
   return {
     row: {
       source: "amfi",
@@ -136,6 +145,12 @@ export function amfiRow(s: AmfiScheme, latestDate: string): Mapped {
       kind: "fund",
       last_price_scaled: price,
       price_date: s.navDate,
+      fund_house: facts.fundHouse?.slice(0, 120) ?? null,
+      scheme_category: facts.category?.slice(0, 120) ?? null,
+      scheme_type: facts.schemeType,
+      plan: facts.plan,
+      payout: facts.payout,
+      sip_eligible: facts.sipEligible,
     },
   };
 }

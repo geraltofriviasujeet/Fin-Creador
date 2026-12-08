@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
 import type { PayingAccount } from "@fin-creador/schemas"
+import type { SipData, SipRow } from "./sips"
 import { type DepositRow, type HoldingRow, type Instrument, type SaleRow, buildInvestmentsView } from "./view"
 
 // Expected figures are worked out by hand from the scaled values (4 decimals) and checked
@@ -216,3 +217,71 @@ describe("buildInvestmentsView: sales and accounts (14.8b)", () => {
     expect(view([row("A", 10_000, 10_000, { accountId: "gone" })], [instrument("A")], [], [], accounts).defaultBuyAccountId).toBeNull()
   });
 });
+
+describe("SIPs (14.8c)", () => {
+  const fund = instrument("F9", { source: "amfi", kind: "fund", lastPriceScaled: 600_000, name: "Example Flexi Cap Fund" }) // NAV ₹60
+  const other = instrument("F8", { source: "amfi", kind: "fund", lastPriceScaled: 100_000, name: "Example Liquid Fund" })
+  const sip = (id: string, instrumentId: string, over: Partial<SipRow> = {}): SipRow => ({
+    id,
+    instrumentId,
+    amountMinor: 500_000,
+    dayOfMonth: 5,
+    startDate: "2026-09-05",
+    endDate: null,
+    accountId: null,
+    pausedOn: null,
+    createdAt: `2026-09-0${id.length}T00:00:00Z`,
+    ...over,
+  })
+  const build = (holdings: HoldingRow[], sips: SipRow[], skips: SipData["skips"] = []) =>
+    buildInvestmentsView({
+      today: TODAY,
+      holdings,
+      deposits: [],
+      sales: [],
+      accounts: [],
+      instruments: new Map([fund, other].map((i) => [i.id, i])),
+      sipData: { sips, skips, recorded: holdings.flatMap((h) => (h.sipId && h.sipDate ? [{ sipId: h.sipId, sipDate: h.sipDate }] : [])) },
+    })
+
+  it("an SIP on a fund not held is listed, and the holding appears with the first recorded instalment", () => {
+    const before = build([], [sip("s1", "F9")])
+    expect(before.groups).toEqual([])
+    expect(before.sips.map((s) => [s.id, s.label, s.due])).toEqual([["s1", "SIP due", ["2026-09-05", "2026-10-05"]]])
+
+    // ₹5,000 at NAV ₹50 = 100 units.
+    const after = build([row("F9", 1_000_000, 500_000, { buyDate: "2026-09-05", sipId: "s1", sipDate: "2026-09-05" })], [sip("s1", "F9")])
+    expect(after.groups.map((g) => [g.instrument.id, g.totalUnitsScaled, g.sips.map((s) => s.id)])).toEqual([["F9", 1_000_000, ["s1"]]])
+    expect(after.sips[0]).toMatchObject({ label: "SIP due", due: ["2026-10-05"], investedMinor: 500_000 })
+    expect(after.sips[0]!.history).toEqual([
+      { kind: "recorded", date: "2026-09-05", holdingId: expect.any(String), buyDate: "2026-09-05", unitsScaled: 1_000_000, buyPriceScaled: 500_000, amountMinor: 500_000, archived: false },
+    ])
+  })
+
+  it("tab totals: active count and monthly from running SIPs, invested through SIPs, value of those funds", () => {
+    const v = build(
+      [
+        row("F9", 1_000_000, 500_000, { sipId: "s1", sipDate: "2026-09-05" }), // ₹5,000 by SIP
+        row("F9", 1_000_000, 550_000, { sipId: "s1", sipDate: "2026-10-05" }), // ₹5,500 by SIP
+        row("F9", 2_000_000, 400_000), // ₹8,000 bought outside the SIP
+        row("F8", 1_000_000, 100_000, { sipId: "s3", sipDate: "2026-09-05", archivedAt: "2026-10-01T00:00:00Z" }), // archived: left out
+      ],
+      [sip("s1", "F9"), sip("s22", "F8", { amountMinor: 200_000, pausedOn: "2026-10-01" }), sip("s3", "F8", { amountMinor: 100_000, endDate: "2026-09-05" })],
+      [{ id: "k1", sipId: "s22", occurrenceDate: "2026-09-05", reason: null }],
+    )
+    expect(v.sips.map((s) => [s.id, s.label])).toEqual([
+      ["s1", "Active"],
+      ["s3", "Stopped"],
+      ["s22", "Paused"],
+    ])
+    expect(v.sipTotals).toEqual({
+      activeCount: 1,
+      monthlyMinor: 500_000,
+      investedMinor: 1_050_000,
+      valueMinor: 2_400_000, // 400 units of F9 at ₹60 (F8 has no active purchase)
+      fundCount: 1,
+    })
+    // A stopped SIP stays on the SIPs tab but not under its holding.
+    expect(v.groups.find((g) => g.instrument.id === "F9")!.sips.map((s) => s.id)).toEqual(["s1"])
+  })
+})

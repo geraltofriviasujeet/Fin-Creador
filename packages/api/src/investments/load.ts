@@ -12,9 +12,10 @@ export type InvestmentsDataLoad = { ok: true; data: InvestmentsData } | { ok: fa
 type InstrumentRow = Pick<
   Database["public"]["Tables"]["instruments"]["Row"],
   "id" | "source" | "source_code" | "kind" | "isin" | "symbol" | "name" | "last_price_scaled" | "price_date"
->
+> &
+  Partial<Pick<Database["public"]["Tables"]["instruments"]["Row"], "fund_house" | "scheme_category" | "plan" | "payout">>
 
-const INSTRUMENT_COLUMNS = "id, source, source_code, kind, isin, symbol, name, last_price_scaled, price_date"
+const INSTRUMENT_COLUMNS = "id, source, source_code, kind, isin, symbol, name, last_price_scaled, price_date, fund_house, scheme_category, plan, payout"
 
 export function toInstrument(row: InstrumentRow): Instrument {
   return {
@@ -27,6 +28,10 @@ export function toInstrument(row: InstrumentRow): Instrument {
     name: row.name,
     lastPriceScaled: row.last_price_scaled,
     priceDate: row.price_date,
+    fundHouse: row.fund_house ?? null,
+    category: row.scheme_category ?? null,
+    plan: row.plan === "direct" || row.plan === "regular" ? row.plan : null,
+    payout: row.payout === "growth" || row.payout === "idcw" ? row.payout : null,
   }
 }
 
@@ -143,4 +148,17 @@ export async function searchInstruments(supabase: UserClient, query: string, kin
   if (error || !Array.isArray(data)) return { ok: false, message: "We couldn't search right now. Check your connection and try again." }
   const results = data.map(toInstrument).filter((i) => !kind || i.kind === kind)
   return { ok: true, results: results.slice(0, SEARCH_RESULTS) }
+}
+
+/**
+ * The SIP fund search (14.8c): AMFI schemes that can be bought by SIP (open-ended, not an ETF or
+ * FMP; closed-ended and interval schemes are left out), by name words, fund house, scheme code
+ * or ISIN. A query under 2 characters returns nothing.
+ */
+export async function searchSipFunds(supabase: UserClient, query: string): Promise<InstrumentSearch> {
+  const q = query.trim().slice(0, SEARCH_MAX_LENGTH)
+  if (q.length < SEARCH_MIN_LENGTH) return { ok: true, results: [] }
+  const { data, error } = await supabase.rpc("search_sip_funds", { p_query: q, p_limit: SEARCH_RESULTS })
+  if (error || !Array.isArray(data)) return { ok: false, message: "We couldn't search right now. Check your connection and try again." }
+  return { ok: true, results: data.map(toInstrument) }
 }

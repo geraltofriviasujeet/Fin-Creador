@@ -51,8 +51,11 @@ export function recordSipSheet(sipId: string, date: string): Href {
   return { pathname: "/sheets/holding", params: { action: "sip", sip: sipId, on: date } };
 }
 
-/** SIPs (14.8c): set one up on a fund (`instrumentId`), or edit, stop or skip one (`sipId`; skip needs `date`). */
-export type SipAction = "setup" | "edit" | "stop" | "skip";
+/**
+ * SIPs (14.8c): set one up (on a held fund with `instrumentId`, or from a fund search without),
+ * or open the details of, edit, stop or skip one (`sipId`; skip needs `date`).
+ */
+export type SipAction = "setup" | "details" | "edit" | "stop" | "skip";
 
 export function sipSheet(action: SipAction, opts: { instrumentId?: string; sipId?: string; date?: string }): Href {
   const params: Record<string, string> = { action };

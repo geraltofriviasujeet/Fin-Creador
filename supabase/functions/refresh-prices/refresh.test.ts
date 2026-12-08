@@ -93,6 +93,12 @@ describe("runRefresh", () => {
         kind: "fund",
         last_price_scaled: 287924,
         price_date: "2026-10-24",
+        fund_house: "Example Mutual Fund",
+        scheme_category: "Equity Scheme - ELSS",
+        scheme_type: "open",
+        plan: "direct",
+        payout: "growth",
+        sip_eligible: true,
       },
       {
         source: "amfi",
@@ -103,6 +109,12 @@ describe("runRefresh", () => {
         kind: "fund",
         last_price_scaled: 212517, // 21.25167644 rounded half away from zero to 4 decimals
         price_date: "2026-10-24",
+        fund_house: "Example Mutual Fund",
+        scheme_category: "Equity Scheme - ELSS",
+        scheme_type: "open",
+        plan: "regular",
+        payout: "idcw",
+        sip_eligible: true,
       },
       {
         source: "bse",

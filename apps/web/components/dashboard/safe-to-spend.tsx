@@ -122,7 +122,7 @@ const BILL_ICONS: Record<HomeBill["kind"], LucideIcon> = { bill: CalendarClock, 
 
 /** "Record this SIP" (14.8c): the fund's record dialog on Investments. */
 const recordSipHref = (sip: NonNullable<HomeBill["sip"]>) =>
-  `/investments?tab=funds&sip=${encodeURIComponent(sip.sipId)}&on=${encodeURIComponent(sip.date)}`
+  `/investments?tab=sips&sip=${encodeURIComponent(sip.sipId)}&on=${encodeURIComponent(sip.date)}`
 
 /** The bills Safe to spend counts: overdue first (labelled), then the next 30 days, as on the phone. */
 export function ComingUpCard({ home }: { home: HomeData }) {

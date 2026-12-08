@@ -59,10 +59,12 @@ export const CATEGORY_LABEL: Record<InvestmentCategory, string> = {
   fds: "Fixed deposits",
 }
 
-export type InvestmentTab = "all" | InvestmentCategory
+/** The type tabs, and "sips" (14.8c): every SIP, set up from there on any fund. */
+export type InvestmentTab = "all" | InvestmentCategory | "sips"
 export const INVESTMENT_TABS: readonly { value: InvestmentTab; label: string }[] = [
   { value: "all", label: "All" },
   ...(["shares", "funds", "etfs", "fds"] as const).map((value) => ({ value, label: CATEGORY_LABEL[value] })),
+  { value: "sips", label: "SIPs" },
 ]
 
 /** `?tab=` from the URL; anything else is the All tab. */

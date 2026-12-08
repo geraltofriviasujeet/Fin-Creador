@@ -3,7 +3,7 @@
 import type * as React from "react"
 import { useState } from "react"
 import Link from "next/link"
-import { ChevronDown, Plus } from "lucide-react"
+import { ChevronDown, ChevronRight, Plus } from "lucide-react"
 import {
   type DepositItem,
   type HoldingGroup,
@@ -13,6 +13,7 @@ import {
   type SaleItem,
   type WriteResult,
   CATEGORY_OF_KIND,
+  fundDetailsLine,
   newRequestKey,
   sipDayText,
 } from "@fin-creador/api"
@@ -72,8 +73,8 @@ type Open =
   | { kind: "edit" | "archive" | "delete"; item: HoldingItem }
   | { kind: "editDeposit" | "archiveDeposit" | "deleteDeposit"; deposit: DepositItem }
   /** SIPs (14.8c): set up on a fund, edit or stop one, record or skip an instalment. */
-  | { kind: "setupSip"; group: HoldingGroup }
-  | { kind: "editSip" | "stopSip"; sip: ViewSip }
+  | { kind: "setupSip"; group?: HoldingGroup }
+  | { kind: "editSip" | "stopSip" | "sipDetails"; sip: ViewSip }
   | { kind: "recordSip" | "skipSip"; sip: ViewSip; date: string }
   | null
 
@@ -142,7 +143,7 @@ export function InvestmentsPageView({ view, tab, recordSip }: { view: Investment
   const archivedCount = view.archived.length + view.archivedDeposits.length
   const groups = tab === "all" ? view.groups : view.groups.filter((g) => CATEGORY_OF_KIND[g.instrument.kind] === tab)
   const category = view.categories.find((c) => c.category === tab)
-  const totals = tab === "all" ? view.totals : category!.totals
+  const totals = category ? category.totals : view.totals
   const realisedMinor = tab === "all" ? view.realisedMinor : (category?.realisedMinor ?? 0)
   const accountName = (id: string | null) => (id ? (view.accounts.find((a) => a.id === id)?.name ?? null) : null)
   const labels = tab === "funds" ? NAV_LABELS : PRICE_LABELS
@@ -152,8 +153,6 @@ export function InvestmentsPageView({ view, tab, recordSip }: { view: Investment
       const result = await run(action)
       return () => (result.status === "success" ? toast.success(result.message) : toast.error(result.message))
     })
-  // SIPs whose fund has no purchase left (all deleted or archived): still due, shown on their own.
-  const orphanSips = view.sips.filter((s) => !view.groups.some((g) => g.instrument.id === s.instrumentId))
   const restore = (item: HoldingItem) => restoreWith(() => setHoldingArchivedAction({ holdingId: item.id, archived: false }))
   const restoreDeposit = (d: DepositItem) => restoreWith(() => setFixedDepositArchivedAction({ depositId: d.id, archived: false }))
 
@@ -178,7 +177,12 @@ export function InvestmentsPageView({ view, tab, recordSip }: { view: Investment
         {...INVESTMENTS_HEADER}
         actions={
           <div className="flex flex-wrap gap-2">
-            {tab === "all" ? (
+            {tab === "sips" ? (
+              <Button size="lg" onClick={() => setOpen({ kind: "setupSip" })}>
+                <Plus aria-hidden="true" />
+                Set up SIP
+              </Button>
+            ) : tab === "all" ? (
               <>
                 {addHoldingButton}
                 {addDepositButton}
@@ -194,7 +198,9 @@ export function InvestmentsPageView({ view, tab, recordSip }: { view: Investment
 
       <TabBar current={tab} />
 
-      {tab === "fds" ? (
+      {tab === "sips" ? (
+        <SipsTab view={view} onSetUp={() => setOpen({ kind: "setupSip" })} onOpen={(sip) => setOpen({ kind: "sipDetails", sip })} />
+      ) : tab === "fds" ? (
         view.deposits.length === 0 ? (
           <Card className="grid justify-items-start gap-3">
             <p className="font-semibold">No fixed deposits yet</p>
@@ -305,18 +311,6 @@ export function InvestmentsPageView({ view, tab, recordSip }: { view: Investment
                     />
                   ))}
                 </ul>
-              </Card>
-            </section>
-          )}
-          {(tab === "all" || tab === "funds") && orphanSips.length > 0 && (
-            <section aria-labelledby="sips-title" className="mt-5 grid gap-2">
-              <h2 id="sips-title" className="font-heading text-xl font-bold">
-                Other SIPs
-              </h2>
-              <Card className="px-0 py-3 md:px-0 md:py-3">
-                {orphanSips.map((sip) => (
-                  <SipPanel key={sip.id} sip={sip} today={view.today} accountName={accountName} busy={busy} onOpen={setOpen} quick={restoreWith} showFund />
-                ))}
               </Card>
             </section>
           )}
@@ -499,18 +493,31 @@ export function InvestmentsPageView({ view, tab, recordSip }: { view: Investment
         {(open?.kind === "setupSip" || open?.kind === "editSip") && (
           <DialogContent
             eyebrow="Investments"
-            title={open.kind === "setupSip" ? "Set up SIP" : "Edit SIP"}
+            title={open.kind === "setupSip" ? (open.group ? `Set up SIP: ${open.group.instrument.name}` : "Set up SIP") : "Edit SIP"}
             description={open.kind === "setupSip" ? "A monthly amount on a day you choose. Each instalment shows as due until you record or skip it." : "Change the amount, end date or account. The day and start date stay."}
             className="flex max-h-dvh flex-col md:max-h-[calc(100dvh-2rem)] md:max-w-[600px]"
           >
             <SipForm
               today={view.today}
-              instrument={open.kind === "setupSip" ? open.group.instrument : open.sip.instrument}
+              instrument={open.kind === "setupSip" ? open.group?.instrument : open.sip.instrument}
               sip={open.kind === "editSip" ? open.sip : undefined}
               accounts={view.accounts}
               defaultAccountId={view.defaultBuyAccountId}
               onDone={close}
             />
+          </DialogContent>
+        )}
+        {open?.kind === "sipDetails" && (
+          <DialogContent
+            eyebrow="SIP"
+            title={open.sip.instrument.name}
+            description={fundDetailsLine(open.sip.instrument) || undefined}
+            className="flex max-h-dvh flex-col md:max-h-[calc(100dvh-2rem)] md:max-w-[640px]"
+          >
+            <div className="-mx-1 grid min-h-0 flex-1 content-start gap-3 overflow-y-auto px-1 pb-1">
+              <SipPanel sip={open.sip} today={view.today} accountName={accountName} busy={busy} onOpen={setOpen} quick={restoreWith} flush />
+              <SipHistory sip={open.sip} />
+            </div>
           </DialogContent>
         )}
         {open?.kind === "recordSip" && (
@@ -925,7 +932,7 @@ function SipPanel({
   busy,
   onOpen,
   quick,
-  showFund = false,
+  flush = false,
 }: {
   sip: ViewSip
   today: string
@@ -933,19 +940,19 @@ function SipPanel({
   busy: boolean
   onOpen: (open: Open) => void
   quick: (action: () => Promise<WriteResult>) => void
-  showFund?: boolean
+  /** In the details dialog: no outer margin. */
+  flush?: boolean
 }) {
   const name = sip.instrument.name
   const paused = sip.status === "paused"
+  const stopped = sip.status === "ended"
   return (
-    <div className="mx-4 mb-3 grid gap-2 rounded-xl border border-line px-3 py-2.5 md:mx-5">
+    <div className={cn("grid gap-2 rounded-xl border border-line px-3 py-2.5", !flush && "mx-4 mb-3 md:mx-5")}>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <p className="grid min-w-0 flex-1 basis-60 gap-0.5 text-sm">
           <span className="flex flex-wrap items-center gap-1.5">
-            <span className="font-semibold">
-              {showFund ? `${name}: ` : ""}SIP {money(sip.amountMinor, "INR")} a month
-            </span>
-            {paused && <Badge tone="neutral">Paused</Badge>}
+            <span className="font-semibold">SIP {money(sip.amountMinor, "INR")} a month</span>
+            <SipStatusBadge label={sip.label} />
           </span>
           <span className="text-xs text-muted-foreground">
             {sipDayText(sip.dayOfMonth)} · {sip.accountId ? `from ${accountName(sip.accountId) ?? "an archived account"}` : "not taken from an account"}
@@ -953,6 +960,7 @@ function SipPanel({
             {sip.next ? ` · next ${fullDate(sip.next)}` : ""}
           </span>
         </p>
+        {!stopped && (
         <div className="-mr-2 flex shrink-0 flex-wrap gap-0.5">
           <Button variant="ghost" size="sm" aria-label={`Edit SIP on ${name}`} onClick={() => onOpen({ kind: "editSip", sip })}>
             Edit
@@ -970,6 +978,7 @@ function SipPanel({
             Stop
           </Button>
         </div>
+        )}
       </div>
       {paused && <p className="text-xs text-muted-foreground">Nothing is due while paused. Resuming skips the instalments that fell while it was paused.</p>}
       {sip.due.length > 0 && (
@@ -1008,6 +1017,122 @@ function SipPanel({
         </p>
       )}
     </div>
+  )
+}
+
+const SIP_BADGE_TONE = { "SIP due": "negative", Active: "positive", Paused: "neutral", Stopped: "neutral" } as const
+
+function SipStatusBadge({ label }: { label: ViewSip["label"] }) {
+  return <Badge tone={SIP_BADGE_TONE[label]}>{label}</Badge>
+}
+
+/** The SIPs tab (14.8c): the summary card and one row per SIP; a row opens its details. */
+function SipsTab({ view, onSetUp, onOpen }: { view: InvestmentsView; onSetUp: () => void; onOpen: (sip: ViewSip) => void }) {
+  const t = view.sipTotals
+  if (view.sips.length === 0) {
+    return (
+      <Card className="grid justify-items-start gap-3">
+        <p className="font-semibold">No SIPs yet</p>
+        <p className="text-sm text-muted-foreground">
+          Search any mutual fund that takes SIPs, then choose the amount, day and account. You don&apos;t need to hold the fund yet: it appears in your holdings when you record the first instalment.
+        </p>
+        <Button variant="secondary" onClick={onSetUp}>
+          <Plus aria-hidden="true" />
+          Set up SIP
+        </Button>
+      </Card>
+    )
+  }
+  const stat = "grid content-start gap-0.5"
+  const label = "text-xs font-semibold text-muted-foreground"
+  return (
+    <>
+      <Card role="region" aria-label="SIP summary" className="grid gap-3 py-3 md:py-3.5">
+        <dl className="grid grid-cols-2 gap-x-6 gap-y-3 md:flex md:flex-wrap md:items-start md:gap-x-10">
+          <div className={stat}>
+            <dt className={label}>Active SIPs</dt>
+            <dd className="font-heading text-lg font-bold tabular-nums md:text-xl">{t.activeCount}</dd>
+          </div>
+          <div className={stat}>
+            <dt className={label}>Every month</dt>
+            <dd className="font-heading text-lg font-bold tabular-nums md:text-xl">{money(t.monthlyMinor, "INR")}</dd>
+          </div>
+          <div className={stat}>
+            <dt className={label}>Invested through SIPs</dt>
+            <dd className="font-heading text-lg font-bold tabular-nums md:text-xl">{money(t.investedMinor, "INR")}</dd>
+          </div>
+          <div className={stat}>
+            <dt className={label}>Current value of these funds</dt>
+            <dd className="font-heading text-lg font-bold tabular-nums md:text-xl">{money(t.valueMinor, "INR")}</dd>
+          </div>
+        </dl>
+        <p className="border-t border-line pt-2 text-xs text-muted-foreground">
+          Value is the whole holding of {t.fundCount === 1 ? "the fund" : `the ${t.fundCount} funds`} with an SIP, at the latest NAV, units bought outside an SIP included. {PRICES_NOTE}
+        </p>
+      </Card>
+      <section aria-labelledby="sip-list-title" className="mt-5 grid gap-2">
+        <h2 id="sip-list-title" className="font-heading text-xl font-bold">
+          Your SIPs
+        </h2>
+        <Card className="px-0 py-1 md:px-0 md:py-1">
+          <ul>
+            {view.sips.map((sip) => (
+              <li key={sip.id} className="border-b border-line last:border-b-0">
+                <button
+                  type="button"
+                  onClick={() => onOpen(sip)}
+                  className="flex w-full flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3 text-left outline-none hover:bg-canvas focus-visible:outline-2 focus-visible:outline-ring md:px-5"
+                >
+                  <span className="grid min-w-0 flex-1 basis-60 gap-0.5">
+                    <span className="flex flex-wrap items-center gap-1.5 text-sm font-semibold">
+                      <span>{sip.instrument.name}</span>
+                      <SipStatusBadge label={sip.label} />
+                    </span>
+                    <span className="text-xs text-muted-foreground tabular-nums">
+                      {money(sip.amountMinor, "INR")} · {sipDayText(sip.dayOfMonth)}
+                      {sip.due.length > 0 ? ` · due ${fullDate(sip.due[0]!)}` : sip.next ? ` · next ${fullDate(sip.next)}` : ""}
+                    </span>
+                  </span>
+                  <span className="grid shrink-0 justify-items-end gap-0.5 text-right">
+                    <span className="text-xs text-muted-foreground">Invested</span>
+                    <span className="text-sm font-semibold tabular-nums">{money(sip.investedMinor, "INR")}</span>
+                  </span>
+                  <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+                </button>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      </section>
+    </>
+  )
+}
+
+/** An SIP's instalments, newest first: recorded (amount, units, NAV) or skipped. */
+function SipHistory({ sip }: { sip: ViewSip }) {
+  return (
+    <section aria-label={`Instalments of ${sip.instrument.name}`} className="grid gap-1">
+      <p className="text-xs font-semibold text-muted-foreground">Instalments</p>
+      {sip.history.length === 0 ? (
+        <p className="text-sm text-muted-foreground">None recorded or skipped yet.</p>
+      ) : (
+        <ul className="grid rounded-xl bg-canvas px-3">
+          {sip.history.map((h) => (
+            <li key={h.kind === "recorded" ? h.holdingId : h.skipId} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 border-b border-line py-2 text-sm last:border-b-0">
+              <span className="font-semibold">{fullDate(h.date)}</span>
+              {h.kind === "recorded" ? (
+                <span className="text-xs text-muted-foreground tabular-nums">
+                  {money(h.amountMinor, "INR")} · {formatUnits(h.unitsScaled)} units at {formatPriceScaled(h.buyPriceScaled)}
+                  {h.archived ? " · archived" : ""}
+                </span>
+              ) : (
+                <span className="text-xs text-muted-foreground">Skipped{h.reason ? ` (${h.reason})` : ""}</span>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   )
 }
 

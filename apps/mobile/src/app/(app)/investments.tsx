@@ -5,20 +5,20 @@ import { useCallback, useState } from "react";
 import { RefreshControl, StyleSheet, View } from "react-native";
 import { Text } from "@/components/app-text";
 import { Button, Card, SegmentedControl } from "@/components/ds";
-import { ArchivedDepositRow, ArchivedHoldingRow, DepositCard, GroupCard, SipBlock, Summary } from "@/components/investments/parts";
+import { ArchivedDepositRow, ArchivedHoldingRow, DepositCard, GroupCard, SipsTab, Summary } from "@/components/investments/parts";
 import { PageHeader } from "@/components/page-header";
 import { SectionProblem, SectionSkeleton, SectionUnavailable } from "@/components/plan/section-state";
 import { Screen } from "@/components/screen";
 import { useToast } from "@/components/toast";
 import { NETWORK_ERROR } from "@/lib/income-store";
-import { depositSheet, holdingSheet, useInvestmentsView } from "@/lib/investments-data";
+import { depositSheet, holdingSheet, sipSheet, useInvestmentsView } from "@/lib/investments-data";
 import { CATEGORY_LABEL, FD_NOTE, INVESTMENT_TABS, type InvestmentTab, NOT_IN_TOTAL, PRICES_NOTE, TAB_TEXT, archivedFor, holdingSections, pricesAsOfText } from "@/lib/investments-text";
 import { getSupabase } from "@/lib/supabase";
 import { explainFailure } from "@/lib/use-save";
 import { colors, dsText, spacing } from "@/theme";
 
 // Investments (Sprint 13c PR 6), opened from Plan and the avatar menu: the web Investments page on
-// the phone. All / Shares / MFs / ETFs / FDs; holdings grouped by type, each with its price and
+// the phone. All / Shares / MFs / ETFs / FDs / SIPs (14.8c); holdings grouped by type, each with its price and
 // that price's date (never "live"); fixed deposits with maturity; archived records with Restore
 // and Delete permanently. Same view as the web (buildInvestmentsView), read on each visit, so a
 // change made in a sheet shows on return. A tracker: nothing here touches accounts.
@@ -72,9 +72,8 @@ function Investments({ view, refresh }: { view: InvestmentsView; refresh: () => 
   const archived = archivedFor(view, tab);
   const archivedCount = archived.holdings.length + archived.deposits.length;
   const category = tab === "all" ? null : view.categories.find((c) => c.category === tab)!;
-  const empty = sections.length === 0 && deposits.length === 0;
-  // SIPs (14.8c) whose fund has no purchase left: still due, listed on their own.
-  const orphanSips = view.sips.filter((s) => !view.groups.some((g) => g.instrument.id === s.instrumentId));
+  const sipsTab = tab === "sips";
+  const empty = sipsTab ? view.sips.length === 0 : sections.length === 0 && deposits.length === 0;
 
   async function restore(write: () => Promise<Parameters<typeof explainFailure>[0]>) {
     if (busy) return;
@@ -93,7 +92,7 @@ function Investments({ view, refresh }: { view: InvestmentsView; refresh: () => 
   return (
     <>
       <SegmentedControl label="Investment types" options={INVESTMENT_TABS} value={tab} onChange={setTab} />
-      {empty ? null : (
+      {empty || sipsTab ? null : (
         <Summary
           totals={category ? category.totals : view.totals}
           valueLabel={tab === "fds" ? "Worth today" : "Current value"}
@@ -106,7 +105,7 @@ function Investments({ view, refresh }: { view: InvestmentsView; refresh: () => 
         label={text.add}
         icon={Plus}
         fullWidth
-        onPress={() => router.push(tab === "fds" ? depositSheet("add") : holdingSheet("add", { kind: text.kind }))}
+        onPress={() => router.push(sipsTab ? sipSheet("setup", {}) : tab === "fds" ? depositSheet("add") : holdingSheet("add", { kind: text.kind }))}
       />
       {tab === "all" ? <Button label="Add fixed deposit" variant="secondary" icon={Plus} fullWidth onPress={() => router.push(depositSheet("add"))} /> : null}
       {empty ? (
@@ -115,6 +114,7 @@ function Investments({ view, refresh }: { view: InvestmentsView; refresh: () => 
           <Text style={dsText.caption}>{text.hint}</Text>
         </Card>
       ) : null}
+      {sipsTab && !empty ? <SipsTab view={view} /> : null}
       {sections.map((s) => (
         <View key={s.category} style={styles.section}>
           <Text accessibilityRole="header" style={dsText.cardTitle}>
@@ -125,18 +125,6 @@ function Investments({ view, refresh }: { view: InvestmentsView; refresh: () => 
           ))}
         </View>
       ))}
-      {(tab === "all" || tab === "funds") && orphanSips.length > 0 ? (
-        <View style={styles.section}>
-          <Text accessibilityRole="header" style={dsText.cardTitle}>
-            Other SIPs
-          </Text>
-          <Card>
-            {orphanSips.map((sip) => (
-              <SipBlock key={sip.id} sip={sip} fundName={sip.instrument.name} today={view.today} busy={busy} quick={(write) => void restore(write)} showFund />
-            ))}
-          </Card>
-        </View>
-      ) : null}
       {deposits.length > 0 ? (
         <View style={styles.section}>
           <Text accessibilityRole="header" style={dsText.cardTitle}>
@@ -147,7 +135,7 @@ function Investments({ view, refresh }: { view: InvestmentsView; refresh: () => 
           ))}
         </View>
       ) : null}
-      {!empty && tab !== "fds" ? <Text style={dsText.caption}>{PRICES_NOTE}</Text> : null}
+      {!empty && tab !== "fds" && !sipsTab ? <Text style={dsText.caption}>{PRICES_NOTE}</Text> : null}
       {archivedCount > 0 ? (
         <View style={styles.section}>
           <Button label={showArchived ? "Hide archived" : `Show archived (${archivedCount})`} variant="secondary" onPress={() => setShowArchived((s) => !s)} />

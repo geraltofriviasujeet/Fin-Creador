@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  amfiSchemeFacts,
   cleanIsin,
   parseAmfiNavAll,
   parseBseBhavcopy,
@@ -185,5 +186,46 @@ describe("parseBseBhavcopy", () => {
   it("throws on an unknown header or a missing required column", () => {
     expect(() => parseBseBhavcopy("Symbol,Close\nABC,1\n")).toThrow(/unknown BSE/);
     expect(() => parseBseBhavcopy("FinInstrmId,ISIN,TckrSymb\n500001,INE000X01011,X\n")).toThrow(/FinInstrmNm/);
+  });
+});
+
+describe("amfiSchemeFacts: the SIP fund search (14.8c)", () => {
+  const scheme = (name: string, category: string, over: { plan?: string | null; option?: string | null } = {}) => ({
+    name,
+    category,
+    amc: "Example Mutual Fund",
+    plan: over.plan ?? null,
+    option: over.option ?? null,
+  });
+
+  it("an open-ended fund can be bought by SIP, with house, category, plan and option", () => {
+    expect(amfiSchemeFacts(scheme("Example Flexi Cap Fund - Direct Plan - Growth", "Open Ended Schemes(Equity Scheme - Flexi Cap Fund)"))).toEqual({
+      schemeType: "open",
+      category: "Equity Scheme - Flexi Cap Fund",
+      fundHouse: "Example Mutual Fund",
+      plan: "direct",
+      payout: "growth",
+      sipEligible: true,
+    });
+    expect(amfiSchemeFacts(scheme("Example Dividend Yield Fund - Regular Plan - IDCW", "Open Ended Schemes(Equity Scheme - Dividend Yield Fund)"))).toMatchObject({
+      plan: "regular",
+      payout: "idcw",
+    });
+    expect(amfiSchemeFacts(scheme("Example Dividend Yield Fund", "Open Ended Schemes(Equity Scheme - Dividend Yield Fund)", { plan: "Direct Plan", option: "Growth" }))).toMatchObject({
+      plan: "direct",
+      payout: "growth",
+    });
+  });
+
+  it("leaves out closed-ended, interval, FMP and ETF schemes", () => {
+    const no = (name: string, category: string) => amfiSchemeFacts(scheme(name, category)).sipEligible;
+    expect(no("Example Equity Opportunities Series 3 - Growth", "Close Ended Schemes(Equity Scheme - Sectoral/ Thematic)")).toBe(false);
+    expect(no("Example Interval Fund Quarterly Plan A - Growth", "Interval Fund Schemes(Income)")).toBe(false);
+    expect(no("Example FMP Series 210 - 1100 Days - Growth", "Open Ended Schemes(Debt Scheme - Others)")).toBe(false);
+    expect(no("Example Fixed Maturity Plan XII - Growth", "Close Ended Schemes(Income)")).toBe(false);
+    expect(no("Example Nifty 50 ETF", "Open Ended Schemes(Other Scheme - Other  ETFs)")).toBe(false);
+    expect(no("Example Gold Exchange Traded Fund", "Open Ended Schemes(Other Scheme - Gold ETF)")).toBe(false);
+    expect(no("Example Nifty 50 Index Fund - Direct Plan - Growth", "Open Ended Schemes(Other Scheme - Index Funds)")).toBe(true);
+    expect(no("Example Fund", "")).toBe(false);
   });
 });
