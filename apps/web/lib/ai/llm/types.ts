@@ -74,5 +74,9 @@ export interface LlmProvider {
   /** Ledger labels (roma_usage.provider and .model). */
   readonly name: string
   readonly model: string
-  complete(request: LlmRequest, signal: AbortSignal): Promise<LlmResponse>
+  /**
+   * One call. With `onText`, the answer's text is streamed: each piece as the model writes it
+   * (14.8a); the returned response is the same either way.
+   */
+  complete(request: LlmRequest, signal: AbortSignal, onText?: (delta: string) => void): Promise<LlmResponse>
 }

@@ -64,6 +64,8 @@ export default function RomaScreen() {
   const [conversationId, setConversationId] = useState<string | null>(null);
   const [question, setQuestion] = useState("");
   const [pending, setPending] = useState(false);
+  // The answer as Roma writes it (14.8a): checked sentences only, replaced by the answer when it comes.
+  const [draft, setDraft] = useState("");
   const [problem, setProblem] = useState<RomaProblem | null>(null);
   const [offline, setOffline] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -159,7 +161,8 @@ export default function RomaScreen() {
     setQuestion(q);
     toEnd();
     try {
-      const outcome = await askRoma({ question: q, conversationId, ...(plan ? { plan } : {}) }, romaDeps());
+      setDraft("");
+      const outcome = await askRoma({ question: q, conversationId, ...(plan ? { plan } : {}) }, romaDeps(), setDraft);
       if (outcome.kind === "answer") {
         setTurns((t) => [...t, { id: `t${++turnSeq}`, question: q, answer: outcome.answer }]);
         setQuestion("");
@@ -181,6 +184,7 @@ export default function RomaScreen() {
     } finally {
       busy.current = false;
       setPending(false);
+      setDraft("");
     }
   }
 
@@ -325,10 +329,17 @@ export default function RomaScreen() {
             />
           ) : null}
           {pending ? (
-            <View style={styles.thinking} accessibilityLiveRegion="polite" accessible accessibilityLabel="Roma is thinking…">
-              <RomaMark />
-              <ActivityIndicator color={mobile.colors.ink} />
-              <Text style={dsText.body}>Roma is thinking…</Text>
+            <View style={styles.pending}>
+              <View style={styles.thinking} accessibilityLiveRegion="polite" accessible accessibilityLabel="Roma is thinking…">
+                <RomaMark />
+                <ActivityIndicator color={mobile.colors.ink} />
+                <Text style={dsText.body}>Roma is thinking…</Text>
+              </View>
+              {draft ? (
+                <Text style={dsText.body} testID="roma-draft">
+                  {draft}
+                </Text>
+              ) : null}
             </View>
           ) : chips.length > 0 && !intake ? (
             <View style={styles.chips} accessibilityLabel={turns.length === 0 ? "Try asking" : "Ask next"}>
@@ -442,6 +453,7 @@ const styles = StyleSheet.create({
   opening: { gap: spacing[3], paddingTop: spacing[4] },
   turns: { gap: spacing[5] },
   turn: { gap: spacing[3] },
+  pending: { gap: spacing[3] },
   thinking: { flexDirection: "row", alignItems: "center", gap: spacing[3] },
   chips: { gap: spacing[2] },
   chipRow: { flexDirection: "row", flexWrap: "wrap", gap: spacing[2] },

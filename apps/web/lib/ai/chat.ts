@@ -49,7 +49,7 @@ import {
 // is cut to two sentences, as the card shows the rest (the savings-only line once, on the card).
 
 export const MAX_ROUNDS = 4
-export const DEADLINE_MS = 45_000
+export const DEADLINE_MS = 30_000
 export const MAX_OUTPUT_TOKENS = 1_200
 
 export type ChatFailure = "timeout" | "rounds" | "unavailable" | "rate_limited" | "rejected" | "refusal" | "max_tokens"
@@ -101,7 +101,21 @@ type Options = {
   route?: Route
   maxRounds?: number
   deadlineMs?: number
+  /** Timings (14.8a): each model call and each tool, in ms. Never the question or the answer. */
+  onTiming?: (t: ChatTiming) => void
+  /**
+   * The answer as it is written (14.8a), one checked sentence at a time; the result's text is
+   * still the one to show at the end (it replaces what was streamed). Only plain answers from the
+   * records stream: a goal or trip check, a what-if, a tax estimate, web estimates or citations
+   * are shown whole, as they are rebuilt in code after the model has finished.
+   */
+  onText?: (chunk: string) => void
+  /** What was streamed is not the answer after all (the model went on to call a tool): clear it. */
+  onReset?: () => void
 }
+
+/** One timed step of a question (14.8a): a model call, or a tool (a web lookup or the records). */
+export type ChatTiming = { step: "model"; ms: number; round: number } | { step: "tool"; ms: number; tool: string; web: boolean }
 
 export async function runChat({
   provider,
@@ -112,6 +126,9 @@ export async function runChat({
   route = "records",
   maxRounds = MAX_ROUNDS,
   deadlineMs = DEADLINE_MS,
+  onTiming,
+  onText,
+  onReset,
 }: Options): Promise<ChatRun> {
   const deadline = Date.now() + deadlineMs
   const toolDefs = tools.map(toToolDef)
@@ -145,6 +162,7 @@ export async function runChat({
     subjectText: [],
     web: [],
     amounts: new Map(),
+    byKey: new Map(),
     tax: null,
     recordStrings: [],
   }
@@ -153,6 +171,7 @@ export async function runChat({
     asked: question,
     said: [question, ...history.recent.map((t) => t.question)].join("\n"),
     recordStrings: () => found.recordStrings,
+    figures: () => found.byKey,
   }
   let usage = NO_USAGE
   let calls = 0
@@ -167,21 +186,37 @@ export async function runChat({
     const timer = setTimeout(() => controller.abort(), remaining)
     let response
     calls++
+    const started = performance.now()
+    // Plain records answers stream (14.8a): each sentence is shown only once it passes the same
+    // figure check as the whole answer, against every figure this question's tools gave.
+    const streaming =
+      onText && (route === "records" || route === "neither") && !isProductPick(question) && found.checks.length === 0 && found.needs.length === 0 && found.subjects.length === 0 && !found.tax && found.web.length === 0
+        ? checkedStream(onText, allowedSoFar(figures, periods, found, context.today, question, history), found)
+        : null
     try {
-      response = await provider.complete({ system, messages, tools: toolDefs, maxOutputTokens: MAX_OUTPUT_TOKENS }, controller.signal)
+      response = await provider.complete({ system, messages, tools: toolDefs, maxOutputTokens: MAX_OUTPUT_TOKENS }, controller.signal, streaming?.push)
     } catch (error) {
       if (!(error instanceof LlmError)) throw error
       if (error.billed === "unknown") unknownCalls++
       return done({ kind: "failed", reason: error.kind === "timeout" ? "timeout" : error.kind })
     } finally {
       clearTimeout(timer)
+      onTiming?.({ step: "model", ms: Math.round(performance.now() - started), round })
     }
     usage = addUsage(usage, response.usage)
 
     if (response.stop === "tool_use" && response.toolCalls.length > 0) {
+      if (streaming?.shown()) onReset?.()
       messages.push({ role: "assistant", text: response.text, toolCalls: response.toolCalls, providerContent: response.providerContent })
       // All of a round's tools at once; their results are taken in the order they were called.
-      const runs = await Promise.all(response.toolCalls.map((call) => runTool(tools, toolContext, call.id, call.name, call.input)))
+      const runs = await Promise.all(
+        response.toolCalls.map(async (call) => {
+          const t = performance.now()
+          const ran = await runTool(tools, toolContext, call.id, call.name, call.input)
+          onTiming?.({ step: "tool", ms: Math.round(performance.now() - t), tool: call.name, web: call.name.startsWith("web_") })
+          return ran
+        }),
+      )
       const results: LlmToolResult[] = runs.map((r) => applyTool(r, figures, periods, found))
       messages.push({ role: "tool_results", results })
       continue
@@ -271,6 +306,46 @@ export async function runChat({
   return done({ kind: "failed", reason: "rounds" })
 }
 
+/** The numbers an answer may use so far: as the final check builds them (records and the person's words). */
+function allowedSoFar(figures: readonly Figure[], periods: readonly DateRange[], found: Found, today: string, question: string, history: ChatHistory): Set<string> {
+  const allowed = allowedNumbers(figures, [today, ...periods.flatMap((p) => [p.start, p.end]), ...found.dates])
+  for (const n of saidNumbers([question, ...history.recent.map((t) => t.question)].join("\n"))) allowed.add(n)
+  return allowed
+}
+
+/** A sentence and the space after it, at the start of the text (an amount's decimal point isn't an end). */
+const DONE_SENTENCE = /^(?:[^.!?\n]|[.!?](?=\S))*(?:[.!?]+|\n)\s+/
+
+/**
+ * Streams the answer a sentence at a time (14.8a). Each sentence is shown only when it passes the
+ * figure check (and the opener check) on its own, with its placeholders filled in as the final
+ * answer fills them; the first one that fails stops the stream, and the final answer decides.
+ */
+function checkedStream(onText: (chunk: string) => void, allowed: Set<string>, found: Found) {
+  let buffer = ""
+  let stopped = false
+  let shown = false
+  return {
+    shown: () => shown,
+    push: (delta: string) => {
+      if (stopped) return
+      buffer += delta
+      for (let m = DONE_SENTENCE.exec(buffer); m; m = DONE_SENTENCE.exec(buffer)) {
+        const sentence = m[0]
+        buffer = buffer.slice(sentence.length)
+        const check = checkAnswer(withoutPlaceholders(sentence), allowed, found.literals)
+        if (!check.ok) {
+          stopped = true
+          return
+        }
+        const filled = fillPlaceholders(sentence, found.amounts)
+        onText(readableAnswer(filled.text))
+        shown = true
+      }
+    },
+  }
+}
+
 /** What tools found besides figures and periods. */
 type Found = {
   dates: string[]
@@ -286,6 +361,8 @@ type Found = {
   web: WebBlock[]
   /** Each tool figure's formatted amount by placeholder key ("fig:trip_estimate"). */
   amounts: Map<string, string>
+  /** Each tool figure by the same key, for calculate (14.8a). */
+  byKey: Map<string, Figure>
   /** The last tax estimate's card (10.6e). */
   tax: TaxBlock | null
   /** Every string the records tools returned (10.6d): a knowledge query must not hold them. */
@@ -390,6 +467,7 @@ function applyTool(run: ToolRun, figures: Figure[], periods: DateRange[], found:
     const key = `fig:${figureId(f.label, found.amounts)}`
     const is = formatFigure(f)
     found.amounts.set(key, is)
+    found.byKey.set(key, f)
     return { write: `{${key}}`, is, label: f.label }
   })
   if (output.period) periods.push(output.period)

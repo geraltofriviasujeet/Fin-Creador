@@ -24,6 +24,8 @@ export type ToolContext = {
   said?: string
   /** The strings the records tools returned so far this question (10.6d, set by the chat loop): a knowledge query must not hold them. */
   recordStrings?: () => readonly string[]
+  /** This question's tool figures so far by placeholder key ("fig:total_available"), for calculate (14.8a; set by the chat loop). */
+  figures?: () => ReadonlyMap<string, Figure>
 }
 
 /** A figure a tool produced: what the answer may quote and what the figures panel shows. */

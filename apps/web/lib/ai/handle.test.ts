@@ -3,7 +3,7 @@ import { basisLabels } from "./wording"
 import type { UserClient } from "@fin-creador/api"
 import type { ChatRun } from "./chat"
 import type { LlmConfig } from "./config"
-import { type BeginOutcome, type ChatDeps, type RomaDb, type RomaHistory, type TurnToRecord, handleChat } from "./handle"
+import { type BeginOutcome, type ChatDeps, type RomaDb, type RomaHistory, type TurnToRecord, handleChat, mayNeedWeb } from "./handle"
 import { MAX_TURNS, type StoredTurn } from "./history"
 import { mockProvider, mockText, mockToolCall } from "./llm/mock"
 import { LlmError, type LlmProvider, NO_USAGE } from "./llm/types"
@@ -333,10 +333,28 @@ describe("web lookups spent on a question with no answer shown (10.8)", () => {
     return { result, calls: 2, usage: NO_USAGE, unknownCalls: 0 }
   }
 
+  const trip = { question: "Can I afford a trip to Goa in January?" }
+
   it("says the lookup was used when the answer is refused", async () => {
-    const res = await handleChat(ask, deps({ search, run: lookupThen({ kind: "unverified", unmatched: ["7350"] }) }))
+    const res = await handleChat(trip, deps({ search, run: lookupThen({ kind: "unverified", unmatched: ["7350"] }) }))
     expect(res.body).toMatchObject({ code: "unverified" })
     expect(res.body.status === "error" && res.body.message).toMatch(/ 1 web lookup ran for this question and counts toward your allowance\.$/)
+  })
+
+  it("offers the web only when the question may need outside prices, and then reads the terms alongside the context (14.8a)", async () => {
+    let termsRead = 0
+    const counted = { ...search, loadTerms: async () => (termsRead++, search.loadTerms()) }
+    const offered: boolean[] = []
+    const run: ChatDeps["run"] = async (options) => {
+      offered.push(options.tools.some((t) => t.name === "web_price_lookup"))
+      return { result: { kind: "failed", reason: "rejected" }, calls: 1, usage: NO_USAGE, unknownCalls: 0 }
+    }
+    await handleChat(ask, deps({ search: counted, run }))
+    await handleChat(trip, deps({ search: counted, run }))
+    expect(offered).toEqual([false, true])
+    expect(termsRead).toBe(1)
+    expect(mayNeedWeb("If I spend ₹350/day how long until my bank account is empty?")).toBe(false)
+    expect(mayNeedWeb("How much would a Creta cost? I want to buy a car")).toBe(true)
   })
 
   it("says nothing about lookups when none ran", async () => {

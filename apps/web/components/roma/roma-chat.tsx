@@ -15,6 +15,7 @@ import { MAX_QUESTION_CHARS } from "@/lib/ai/limits"
 import { ROMA_DATA_NOTICE, ROMA_INFORMATIONAL, basisLabels, boldParts, progressLine } from "@/lib/ai/wording"
 import { allowRomaDescriptionsAction, logRomaFailureAction } from "@/app/(app)/roma/actions"
 import { romaFailureToLog } from "@fin-creador/api"
+import { ROMA_STREAM_ACCEPT, readRomaStream } from "@fin-creador/schemas"
 import { detectPlan } from "@/lib/ai/plan/intake"
 import type { PlanRequest } from "@/lib/ai/plan/types"
 import { PlanIntake } from "./plan-intake"
@@ -115,6 +116,8 @@ function Conversation({
   const [notice, setNotice] = useState<string | null>(missing ? "That conversation was deleted. You’re in a new one." : null)
   const [pending, setPending] = useState(false)
   const [progress, setProgress] = useState("")
+  // The answer as Roma writes it (14.8a): checked sentences only, replaced by the answer when it comes.
+  const [draft, setDraft] = useState("")
   const [failure, setFailure] = useState<string | null>(null)
   const [consent, setConsent] = useState<Consent>("ask")
   const [intake, setIntake] = useState<{ question: string; draft: PlanRequest } | null>(null)
@@ -151,13 +154,18 @@ function Conversation({
     setProgress(progressLine(text, { plan: plan !== undefined, knowledge }))
     setFailure(null)
     setNotice(null)
+    setDraft("")
     try {
       const response = await fetch("/api/ai/chat", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", Accept: `${ROMA_STREAM_ACCEPT}, application/json` },
         body: JSON.stringify({ question: text, conversationId, ...(plan ? { plan } : {}) }),
       })
-      const reply = (await response.json()) as ChatResponseBody
+      // Streamed when the route could (14.8a); a sign-in or other early refusal comes as JSON.
+      const streamed = (response.headers.get("content-type") ?? "").includes(ROMA_STREAM_ACCEPT)
+      const done = streamed ? await readRomaStream(response, setDraft) : null
+      if (streamed && !done) throw new Error("The answer stopped part way")
+      const reply = (done ? done.body : await response.json()) as ChatResponseBody
       setTurns((t) => [{ id: crypto.randomUUID(), question: text, reply }, ...t])
       if (reply.status === "answer") {
         setQuestion("")
@@ -176,6 +184,7 @@ function Conversation({
       setFailure("We couldn’t reach Roma. Check your connection and try again.")
     } finally {
       setPending(false)
+      setDraft("")
     }
   }
 
@@ -291,6 +300,11 @@ function Conversation({
           <p aria-live="polite" className="mt-3 text-sm text-muted-foreground empty:hidden">
             {pending ? progress : ""}
           </p>
+          {pending && draft && (
+            <p data-testid="roma-draft" className="mt-2 whitespace-pre-wrap text-sm leading-6 text-ink">
+              {draft}
+            </p>
+          )}
           {failure && (
             <FormMessage tone="error" className="mt-2">
               {failure}
