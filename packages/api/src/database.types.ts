@@ -1091,8 +1091,59 @@ export type Database = {
         }
         Relationships: []
       }
+      investment_sales: {
+        Row: {
+          account_id: string | null
+          created_at: string
+          id: string
+          idempotency_key: string
+          instrument_id: string
+          price_scaled: number
+          sold_on: string
+          transaction_id: string | null
+          units_scaled: number
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          account_id?: string | null
+          created_at?: string
+          id?: string
+          idempotency_key: string
+          instrument_id: string
+          price_scaled: number
+          sold_on: string
+          transaction_id?: string | null
+          units_scaled: number
+          updated_at?: string
+          user_id?: string
+        }
+        Update: {
+          account_id?: string | null
+          created_at?: string
+          id?: string
+          idempotency_key?: string
+          instrument_id?: string
+          price_scaled?: number
+          sold_on?: string
+          transaction_id?: string | null
+          units_scaled?: number
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "investment_sales_instrument_id_fkey"
+            columns: ["instrument_id"]
+            isOneToOne: false
+            referencedRelation: "instruments"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       investments: {
         Row: {
+          account_id: string | null
           archived_at: string | null
           buy_date: string
           buy_price_scaled: number
@@ -1101,11 +1152,13 @@ export type Database = {
           idempotency_key: string
           instrument_id: string
           isin_at_entry: string | null
+          transaction_id: string | null
           units_scaled: number
           updated_at: string
           user_id: string
         }
         Insert: {
+          account_id?: string | null
           archived_at?: string | null
           buy_date: string
           buy_price_scaled: number
@@ -1114,11 +1167,13 @@ export type Database = {
           idempotency_key: string
           instrument_id: string
           isin_at_entry?: string | null
+          transaction_id?: string | null
           units_scaled: number
           updated_at?: string
           user_id?: string
         }
         Update: {
+          account_id?: string | null
           archived_at?: string | null
           buy_date?: string
           buy_price_scaled?: number
@@ -1127,6 +1182,7 @@ export type Database = {
           idempotency_key?: string
           instrument_id?: string
           isin_at_entry?: string | null
+          transaction_id?: string | null
           units_scaled?: number
           updated_at?: string
           user_id?: string
@@ -2866,6 +2922,8 @@ export type Database = {
         Returns: undefined
       }
       delete_my_account: { Args: { p_confirm: string }; Returns: undefined }
+      delete_investment_purchase: { Args: { p_id: string }; Returns: undefined }
+      delete_investment_sale: { Args: { p_id: string }; Returns: undefined }
       delete_loan: { Args: { p_loan_id: string }; Returns: undefined }
       delete_statutory_due: {
         Args: { p_statutory_due_id: string }

@@ -1,6 +1,6 @@
 import { type UserClient, userToday } from "../income/client"
 import type { Database } from "../database.types"
-import type { FdCompounding } from "@fin-creador/domain"
+import { type FdCompounding, MONEY_ACCOUNT_KINDS } from "@fin-creador/domain"
 import type { Instrument, InstrumentKind, InvestmentsData } from "./view"
 
 // Loads what the Investments page and the Overview card need, as the signed-in user (RLS:
@@ -29,20 +29,41 @@ export function toInstrument(row: InstrumentRow): Instrument {
   }
 }
 
-export async function loadInvestmentsData(supabase: UserClient): Promise<InvestmentsDataLoad> {
+/**
+ * `accounts: false` (net worth, the Overview card) skips the "Paid from" / "Received in" accounts
+ * and their balances; `accounts` is then empty.
+ */
+export async function loadInvestmentsData(supabase: UserClient, { accounts: withAccounts = true }: { accounts?: boolean } = {}): Promise<InvestmentsDataLoad> {
   const day = await userToday(supabase)
   if (!day.ok) return day
-  const [{ data, error }, deposits] = await Promise.all([
+  const [{ data, error }, sales, deposits, accounts, balances] = await Promise.all([
     supabase
       .from("investments")
-      .select(`id, instrument_id, units_scaled, buy_price_scaled, buy_date, isin_at_entry, archived_at, created_at, instruments (${INSTRUMENT_COLUMNS})`),
+      .select(`id, instrument_id, units_scaled, buy_price_scaled, buy_date, isin_at_entry, archived_at, created_at, account_id, instruments (${INSTRUMENT_COLUMNS})`),
+    supabase
+      .from("investment_sales")
+      .select(`id, instrument_id, units_scaled, price_scaled, sold_on, account_id, created_at, instruments (${INSTRUMENT_COLUMNS})`),
     supabase
       .from("fixed_deposits")
       .select("id, bank, label, principal_minor, rate_bps, compounding, start_date, maturity_date, archived_at, created_at"),
+    // "Paid from" and "Received in" (14.8b): investments are in INR.
+    withAccounts
+      ? supabase
+          .from("accounts")
+          .select("id, name, currency, opening_balance_minor, opening_balance_date")
+          .in("kind", [...MONEY_ACCOUNT_KINDS])
+          .eq("currency", "INR")
+          .is("archived_at", null)
+          .order("created_at")
+      : { data: [], error: null },
+    withAccounts ? supabase.from("account_balances").select("account_id, inflow_minor, outflow_minor") : { data: [], error: null },
   ])
-  if (error || !data || deposits.error || !deposits.data) return { ok: false, reason: "unavailable" }
+  if (error || !data || sales.error || !sales.data || deposits.error || !deposits.data || accounts.error || balances.error) {
+    return { ok: false, reason: "unavailable" }
+  }
   const instruments = new Map<string, Instrument>()
-  for (const row of data) if (row.instruments) instruments.set(row.instrument_id, toInstrument(row.instruments))
+  for (const row of [...data, ...sales.data]) if (row.instruments) instruments.set(row.instrument_id, toInstrument(row.instruments))
+  const sums = new Map(balances.data.map((b) => [b.account_id, b]))
   return {
     ok: true,
     data: {
@@ -69,6 +90,23 @@ export async function loadInvestmentsData(supabase: UserClient): Promise<Investm
         isinAtEntry: h.isin_at_entry,
         archivedAt: h.archived_at,
         createdAt: h.created_at,
+        accountId: h.account_id,
+      })),
+      sales: sales.data.map((x) => ({
+        id: x.id,
+        instrumentId: x.instrument_id,
+        unitsScaled: x.units_scaled,
+        priceScaled: x.price_scaled,
+        soldOn: x.sold_on,
+        accountId: x.account_id,
+        createdAt: x.created_at,
+      })),
+      accounts: accounts.data.map((a) => ({
+        id: a.id,
+        name: a.name,
+        currency: a.currency,
+        balanceMinor: a.opening_balance_minor + (sums.get(a.id)?.inflow_minor ?? 0) - (sums.get(a.id)?.outflow_minor ?? 0),
+        openingBalanceDate: a.opening_balance_date,
       })),
     },
   }

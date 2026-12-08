@@ -1,6 +1,6 @@
 import { type Locator, type Page, expect, test } from "@playwright/test"
 import { createClient } from "@supabase/supabase-js"
-import { PASSWORD, dialog, signUpConfirmed, textWhenDialogCloses, toast, uniqueEmail } from "./helpers"
+import { PASSWORD, addBank, dialog, signUpConfirmed, textWhenDialogCloses, toast, uniqueEmail } from "./helpers"
 
 // Investments page end to end (Sprint 7), against the throwaway local Supabase with the
 // fictional instruments of e2e/fixtures/instruments.sql (loaded by CI). Expected figures are
@@ -23,7 +23,7 @@ const groupToggle = (page: Page, name: string) => holdings(page).getByRole("butt
 const group = (page: Page, name: string) => holdings(page).getByRole("listitem").filter({ has: page.getByRole("button", { name: starts(name) }) }).first()
 const summary = (page: Page) => page.getByRole("region", { name: "Summary" })
 
-/** Opens a group's records (a no-op when they are already open). */
+/** Opens a group's purchases (a no-op when they are already open). */
 async function expand(page: Page, name: string) {
   const toggle = groupToggle(page, name)
   if ((await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click()
@@ -136,7 +136,7 @@ test("add (double submit adds once), edit, archive, restore and delete a holding
   await expect(toast(page, "Holding added.")).toHaveCount(1)
   await expect(d).toBeHidden()
   await page.reload()
-  await expect(group(page, LOTUS)).toContainText("1 record")
+  await expect(group(page, LOTUS)).toContainText("1 purchase")
   await expect(group(page, LOTUS)).toContainText("₹12,505")
 
   // Edit in place.
@@ -149,16 +149,16 @@ test("add (double submit adds once), edit, archive, restore and delete a holding
   const editedOnClose = await textWhenDialogCloses(page, edit)
   await edit.getByRole("button", { name: "Save changes" }).click()
   expect(await editedOnClose()).toContain("₹15,006") // the new total, never the old ₹12,505
-  await expect(toast(page, "Holding saved.")).toBeVisible()
+  await expect(toast(page, "Purchase saved.")).toBeVisible()
   await expect(group(page, LOTUS)).toContainText("₹15,006") // 12 × 1,250.50
   await expect(group(page, LOTUS)).toContainText("+₹3,006")
 
-  // Archive, restore, archive again, then delete permanently (archived records only).
+  // Archive, restore, archive again, then delete permanently (any purchase can be deleted, 14.8b).
   const recordButton = (verb: string) => page.getByRole("button", { name: starts(`${verb} ${LOTUS}`) })
   await expand(page, LOTUS)
-  await expect(recordButton("Delete")).toHaveCount(0)
+  await expect(recordButton("Delete")).toHaveCount(1)
   await recordButton("Archive").click()
-  await dialog(page, "Archive this holding?").getByRole("button", { name: "Archive" }).click()
+  await dialog(page, "Archive this purchase?").getByRole("button", { name: "Archive" }).click()
   await expect(toast(page, "Holding archived.")).toBeVisible()
   await expect(page.getByText("Track your first investment")).toBeVisible()
   await page.getByRole("button", { name: "Show archived (1)" }).click()
@@ -168,13 +168,13 @@ test("add (double submit adds once), edit, archive, restore and delete a holding
 
   await expand(page, LOTUS)
   await recordButton("Archive").click()
-  await dialog(page, "Archive this holding?").getByRole("button", { name: "Archive" }).click()
+  await dialog(page, "Archive this purchase?").getByRole("button", { name: "Archive" }).click()
   await expect(toast(page, "Holding archived.")).toBeVisible()
   await recordButton("Delete").click()
-  const confirm = dialog(page, "Delete this holding permanently?")
+  const confirm = dialog(page, "Delete this purchase permanently?")
   await expect(confirm).toContainText("This can't be undone.")
   await confirm.getByRole("button", { name: "Delete permanently" }).click()
-  await expect(toast(page, "Holding deleted.")).toBeVisible()
+  await expect(toast(page, "Purchase deleted.")).toBeVisible()
   await expect(page.getByText(LOTUS)).toHaveCount(0)
   await expect(page.getByRole("button", { name: /Show archived/ })).toHaveCount(0)
 })
@@ -190,7 +190,7 @@ test("gain, loss, old price and a holding without a current price; summary and O
 
   // Lotus: 15 units, average ₹1,033.3333, value ₹18,757.50, +₹3,257.50 (+21.02%).
   const lotus = group(page, LOTUS)
-  await expect(lotus).toContainText("2 records")
+  await expect(lotus).toContainText("2 purchases")
   await expect(lotus).toContainText("₹1,033.3333")
   await expect(lotus).toContainText("₹18,757.50")
   await expect(lotus).toContainText("+₹3,257.50")
@@ -257,7 +257,7 @@ test("gain, loss, old price and a holding without a current price; summary and O
   await expect(tabs.getByRole("link", { name: "All" })).toHaveAttribute("aria-current", "page")
 
   await expand(page, LOTUS)
-  const records = page.getByRole("list", { name: `Records of ${LOTUS}` })
+  const records = page.getByRole("list", { name: `Purchases of ${LOTUS}` })
   await expect(records.getByRole("listitem")).toHaveCount(2)
   await expect(records).toContainText("10 units at ₹1,000.00")
   await expect(records).toContainText("5 units at ₹1,100.00")
@@ -280,7 +280,7 @@ test("gain, loss, old price and a holding without a current price; summary and O
   await page.goto("/investments")
   await expand(page, HARBOR)
   await page.getByRole("button", { name: starts(`Archive ${HARBOR}`) }).click()
-  await dialog(page, "Archive this holding?").getByRole("button", { name: "Archive" }).click()
+  await dialog(page, "Archive this purchase?").getByRole("button", { name: "Archive" }).click()
   await expect(toast(page, "Holding archived.")).toBeVisible()
   await expect(summary(page)).toContainText("₹19,000")
   await page.getByRole("button", { name: "Show archived (1)" }).click()
@@ -311,4 +311,130 @@ test("another user sees none of my holdings and can't change them; phone layout"
   const { data: changed } = await supabase.from("investments").update({ units_scaled: 1 }).neq("id", mine![0]!.id).select("id")
   expect(changed).toEqual([])
   await second.close()
+})
+
+test("Add more: buy a share again, a fund by amount and NAV, and delete a purchase (14.8b)", async ({ page }) => {
+  await newUser(page, "inv-more")
+  await addHolding(page, { query: "lotus", name: LOTUS, units: "10", price: "1,000", date: "2026-01-15" })
+
+  // Lotus bought again: 5 more at ₹1,100. 15 units, average ₹1,033.3333, profit at that average.
+  await page.getByRole("button", { name: `Add more ${LOTUS}` }).click()
+  const more = dialog(page, `Add more: ${LOTUS}`)
+  await expect(more.getByRole("button", { name: "Change" })).toHaveCount(0) // the holding's share, fixed
+  await more.getByLabel("Units").fill("5")
+  await more.getByLabel("Buy price per unit (₹)").fill("1,100")
+  await more.getByLabel("Buy date").fill("2026-03-02")
+  await more.getByRole("button", { name: "Add purchase" }).click()
+  await expect(toast(page, "Holding added.").first()).toBeVisible()
+  const lotus = group(page, LOTUS)
+  await expect(lotus).toContainText("2 purchases")
+  await expect(lotus).toContainText("₹1,033.3333")
+  await expect(lotus).toContainText("+₹3,257.50")
+
+  // Delete the second purchase (active): back to 10 units at ₹1,000.
+  await expand(page, LOTUS)
+  await page.getByRole("button", { name: starts(`Delete ${LOTUS}, 5 units`) }).click()
+  await dialog(page, "Delete this purchase permanently?").getByRole("button", { name: "Delete permanently" }).click()
+  await expect(toast(page, "Purchase deleted.")).toBeVisible()
+  await expect(lotus).toContainText("1 purchase")
+  await expect(lotus).toContainText("₹12,505") // 10 × ₹1,250.50
+
+  // A fund bought again by amount: ₹3,000 at a NAV of 30 is 100 units (the NAV we hold is 10 days old).
+  await addHolding(page, { query: "gilt fund", name: GILT, units: "100", price: "30" })
+  await page.getByRole("button", { name: `Add more ${GILT}` }).click()
+  const fund = dialog(page, `Add more: ${GILT}`)
+  await expect(fund.getByRole("radio", { name: "By amount" })).toHaveAttribute("aria-checked", "true")
+  await fund.getByLabel("Amount paid (₹)").fill("3,000")
+  await fund.getByRole("button", { name: "Add purchase" }).click()
+  await expect(fund.getByText("Enter the units from your statement, or the NAV")).toBeVisible()
+  await fund.getByLabel("NAV (optional)").fill("30")
+  await expect(fund).toContainText("₹3,000")
+  await fund.getByRole("button", { name: "Add purchase" }).click()
+  await expect(group(page, GILT)).toContainText("2 purchases")
+  await expect(group(page, GILT)).toContainText("200")
+})
+
+test("buy paid from a bank and sell into it: transfers, not spending or income (14.8b)", async ({ page }) => {
+  const email = await newUser(page, "inv-trade")
+  await page.goto("/income")
+  await addBank(page, { bank: "HDFC Bank", last4: "4821", opening: "1,00,000" })
+  const api = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!, { auth: { persistSession: false } })
+  expect((await api.auth.signInWithPassword({ email, password: PASSWORD })).error).toBeNull()
+  const bank = async () => {
+    const { data: a } = await api.from("accounts").select("id, opening_balance_minor").eq("kind", "bank").single()
+    const { data: b } = await api.from("account_balances").select("inflow_minor, outflow_minor").eq("account_id", a!.id).maybeSingle()
+    return a!.opening_balance_minor + (b?.inflow_minor ?? 0) - (b?.outflow_minor ?? 0)
+  }
+  expect(await bank()).toBe(10_000_000)
+
+  // Buy 200 Harbor at ₹400 (₹80,000), paid from HDFC.
+  await page.goto("/investments")
+  const d = await openAdd(page)
+  await choose(d, "harbor", HARBOR)
+  await d.getByLabel("Units").fill("200")
+  await d.getByLabel("Buy price per unit (₹)").fill("400")
+  const paidFrom = d.getByLabel("Paid from")
+  await expect(paidFrom).toHaveValue("none") // nothing used before: "Already own this"
+  await expect(d).toContainText("Your bank balance won't change.")
+  await paidFrom.selectOption({ index: 0 })
+  await expect(d).toContainText("It moves to Investments: not counted as spending.")
+  await d.getByRole("button", { name: "Add holding" }).click()
+  await expect(toast(page, "Holding added.").first()).toBeVisible()
+  expect(await bank()).toBe(2_000_000)
+  // One transfer, no expense or income.
+  const { data: entries } = await api.from("transactions").select("type, amount_minor, note").is("voided_at", null)
+  expect(entries).toEqual([{ type: "transfer", amount_minor: 8_000_000, note: "Bought 200 HARBORTEST" }])
+
+  // Activity: "Bought 200 HARBORTEST", changed only from Investments.
+  await page.goto("/transactions")
+  await expect(page.getByRole("listitem").filter({ hasText: "Bought 200 HARBORTEST" })).toContainText("₹80,000")
+  await expect(page.getByRole("button", { name: "Edit Bought 200 HARBORTEST" })).toHaveCount(0)
+  await expect(page.getByRole("link", { name: "Change Bought 200 HARBORTEST in Investments" })).toHaveAttribute("href", "/investments")
+
+  // Sell 20 at ₹480 into HDFC (the last-used account): realised 20 × (480 − 400) = +₹1,600.
+  await page.goto("/investments")
+  await page.getByRole("button", { name: `Sell ${HARBOR}` }).click()
+  const sell = dialog(page, `Sell ${HARBOR}`)
+  await expect(sell).toContainText("You hold 200 units")
+  await expect(sell.getByLabel("Received in")).not.toHaveValue("none")
+  await sell.getByLabel("Units sold").fill("201")
+  await sell.getByLabel("Sale price per unit (₹)").fill("480")
+  await sell.getByRole("button", { name: "Sell", exact: true }).click()
+  await expect(sell).toContainText("You can't sell more than you hold (200 units)")
+  await sell.getByLabel("Units sold").fill("20")
+  await expect(sell).toContainText("₹9,600")
+  await expect(sell).toContainText("+₹1,600")
+  await shot(page, "investments-sell")
+  await sell.getByRole("button", { name: "Sell", exact: true }).click()
+  await expect(toast(page, "Sale saved.").first()).toBeVisible()
+  await expect(sell).toBeHidden()
+  const harbor = group(page, HARBOR)
+  await expect(harbor).toContainText("180")
+  await expect(harbor).toContainText("₹400.00") // the average stays
+  await expect(harbor).toContainText("Realised:")
+  await expect(harbor).toContainText("+₹1,600")
+  await expect(page.getByTestId("realised-total")).toContainText("+₹1,600")
+  expect(await bank()).toBe(2_960_000)
+
+  // Sell 10 more with "Don't add to any account": the bank doesn't change.
+  await page.getByRole("button", { name: `Sell ${HARBOR}` }).click()
+  const sell2 = dialog(page, `Sell ${HARBOR}`)
+  await sell2.getByLabel("Units sold").fill("10")
+  await sell2.getByLabel("Sale price per unit (₹)").fill("480")
+  await sell2.getByLabel("Received in").selectOption("none")
+  await expect(sell2).toContainText("Use this if the money went somewhere you don't track.")
+  await sell2.getByRole("button", { name: "Sell", exact: true }).click()
+  await expect(sell2).toBeHidden()
+  await expect(harbor).toContainText("170")
+  await expect(page.getByTestId("realised-total")).toContainText("+₹2,400")
+  expect(await bank()).toBe(2_960_000)
+  await shot(page, "investments-realised")
+
+  // Delete the sale into HDFC: its transfer goes and the units come back.
+  await expand(page, HARBOR)
+  await page.getByRole("button", { name: starts(`Delete ${HARBOR}, 20 units sold`) }).click()
+  await dialog(page, "Delete this sale?").getByRole("button", { name: "Delete sale" }).click()
+  await expect(toast(page, "Sale deleted.")).toBeVisible()
+  await expect(harbor).toContainText("190")
+  expect(await bank()).toBe(2_000_000)
 })

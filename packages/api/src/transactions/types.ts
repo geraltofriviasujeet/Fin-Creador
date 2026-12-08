@@ -27,6 +27,8 @@ export type AccountLabel = {
   archived: boolean
   /** A money-lent account (kind lent): its entries change only from Money lent. */
   lent?: boolean
+  /** The Investments account (14.8b): its entries (buys and sells) change only from Investments. */
+  investment?: boolean
 }
 
 /** An expense category or an income source. `icon` is the expense icon or the source type. */

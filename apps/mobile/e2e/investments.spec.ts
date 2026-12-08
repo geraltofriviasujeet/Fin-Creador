@@ -108,6 +108,21 @@ test("Investments: from the menu, the screen by type and the holding sheet", asy
   await toast(page, "Holding restored.");
   await expect(screen(page).getByRole("heading", { name: "Shares (2)", exact: true })).toBeVisible();
 
+  // 6. Add more (14.8b): 3 more Harbor at ₹500 joins the same holding; then that purchase is deleted.
+  await screen(page).getByRole("button", { name: "Add more Harbor Test Bank Ltd", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Change Harbor Test Bank Ltd" })).toHaveCount(0);
+  await page.getByLabel("Units", { exact: true }).fill("3");
+  await page.getByLabel("Buy price per unit (₹)", { exact: true }).fill("500");
+  await page.getByRole("button", { name: "Add purchase", exact: true }).click();
+  await toast(page, "Holding added.");
+  await expect(screen(page).getByRole("heading", { name: "Shares (2)", exact: true })).toBeVisible();
+  const third = screen(page).getByRole("button", { name: /^Delete Harbor Test Bank Ltd, 3 units bought/ });
+  await expect(third).toHaveCount(1);
+  await third.click();
+  await page.getByRole("button", { name: "Delete permanently", exact: true }).last().click();
+  await toast(page, "Purchase deleted.");
+  await expect(third).toHaveCount(0);
+
   const after = await view(demo);
   expect(after.groups).toHaveLength(4);
   expect(errors).toEqual([]);

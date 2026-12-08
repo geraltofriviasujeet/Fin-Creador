@@ -8,8 +8,10 @@ import {
   type WriteResult,
   deleteFixedDeposit,
   deleteHolding,
+  deleteSale,
   saveFixedDeposit,
   saveHolding,
+  saveSale,
   searchInstruments,
   setFixedDepositArchived,
   setHoldingArchived,
@@ -42,7 +44,7 @@ function refreshed<R extends { status: "success" | "error" }>(result: R): R {
   return result
 }
 
-const HOLDING_FIELDS = ["holdingId", "instrumentId", "units", "buyPrice", "buyDate", "idempotencyKey"] as const
+const HOLDING_FIELDS = ["holdingId", "instrumentId", "units", "buyPrice", "buyDate", "idempotencyKey", "entry", "amount", "accountId"] as const
 
 export async function saveHoldingAction(input: unknown): Promise<WriteResult> {
   return refreshed(await saveHolding(await client(), fields(input, HOLDING_FIELDS)))
@@ -58,11 +60,26 @@ export async function setHoldingArchivedAction(input: unknown): Promise<WriteRes
 
 const holdingId = z.object({ holdingId: z.uuid() })
 
-/** Permanent delete of an archived record (the database refuses any other). */
+/** Permanent delete of a purchase, active or archived; its transfer goes too (14.8b). */
 export async function deleteHoldingAction(input: unknown): Promise<WriteResult> {
   const r = holdingId.safeParse(input)
   if (!r.success) return { status: "error", message: "We couldn't find that holding." }
   return refreshed(await deleteHolding(await client(), r.data))
+}
+
+const SALE_FIELDS = ["saleId", "instrumentId", "units", "price", "soldOn", "idempotencyKey", "entry", "amount", "accountId"] as const
+
+/** Sell or edit a sale (14.8b). The units held are read on the server, never taken from the client. */
+export async function saveSaleAction(input: unknown): Promise<WriteResult> {
+  return refreshed(await saveSale(await client(), fields(input, SALE_FIELDS)))
+}
+
+const saleId = z.object({ saleId: z.uuid() })
+
+export async function deleteSaleAction(input: unknown): Promise<WriteResult> {
+  const r = saleId.safeParse(input)
+  if (!r.success) return { status: "error", message: "We couldn't find that sale." }
+  return refreshed(await deleteSale(await client(), r.data))
 }
 
 const searchKind = z.enum(["share", "fund", "etf"]).optional()

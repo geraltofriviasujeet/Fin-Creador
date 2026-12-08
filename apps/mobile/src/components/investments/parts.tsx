@@ -1,13 +1,13 @@
-import { type DepositItem, type HoldingGroup, type HoldingItem, fullDate, money } from "@fin-creador/api";
+import { type DepositItem, type HoldingGroup, type HoldingItem, type SaleItem, fullDate, money } from "@fin-creador/api";
 import { type PortfolioTotals, formatPriceScaled, formatUnits } from "@fin-creador/domain";
 import { FD_COMPOUNDING_OPTIONS } from "@fin-creador/schemas";
 import { useRouter } from "expo-router";
-import { ArrowDownRight, ArrowUpRight } from "lucide-react-native";
+import { ArrowDownRight, ArrowUpRight, Plus } from "lucide-react-native";
 import type { ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 import { Text } from "@/components/app-text";
 import { Button, Card, Tag } from "@/components/ds";
-import { depositSheet, holdingSheet } from "@/lib/investments-data";
+import { depositSheet, holdingSheet, sellSheet } from "@/lib/investments-data";
 import {
   KIND_LABEL,
   daysLeftText,
@@ -53,7 +53,20 @@ function Fact({ label, value, children }: { label: string; value?: string; child
 // ---- Investments screen ------------------------------------------------------------------
 
 /** Invested, current value (or worth today) and profit or loss for the tab. */
-export function Summary({ totals, valueLabel = "Current value", profitLabel = "Profit or loss", note }: { totals: PortfolioTotals; valueLabel?: string; profitLabel?: string; note?: string }) {
+export function Summary({
+  totals,
+  valueLabel = "Current value",
+  profitLabel = "Profit or loss",
+  note,
+  realisedMinor = null,
+}: {
+  totals: PortfolioTotals;
+  valueLabel?: string;
+  profitLabel?: string;
+  note?: string;
+  /** Realised gain or loss on sales (14.8b); shown once something was sold. */
+  realisedMinor?: number | null;
+}) {
   return (
     <Card accessibilityLabel="Summary">
       <Text style={dsText.caption}>{valueLabel}</Text>
@@ -63,6 +76,11 @@ export function Summary({ totals, valueLabel = "Current value", profitLabel = "P
         <Fact label={profitLabel}>
           <ProfitLine minor={totals.profitMinor} bps={totals.profitBps} />
         </Fact>
+        {realisedMinor !== null ? (
+          <Fact label="Realised on sales">
+            <ProfitLine minor={realisedMinor} bps={null} />
+          </Fact>
+        ) : null}
       </View>
       {totals.unpricedCount > 0 ? <Text style={dsText.caption}>{`${totals.unpricedCount} without a price are left out of the value.`}</Text> : null}
       {note ? <Text style={dsText.caption}>{note}</Text> : null}
@@ -100,28 +118,108 @@ export function GroupCard({ group, busy }: { group: HoldingGroup; busy: boolean 
         <Fact label={nav ? "Avg. NAV" : "Avg. buy price"} value={formatPriceScaled(group.averageBuyPriceScaled)} />
         <Fact label="Invested" value={money(group.figures.investedMinor, "INR")} />
         <Fact label={nav ? "Latest NAV" : "Last price"} value={`${formatPriceScaled(instrument.lastPriceScaled)}`} />
+        {group.sales.length > 0 ? (
+          <Fact label="Realised">
+            <ProfitLine minor={group.realisedMinor} bps={null} />
+          </Fact>
+        ) : null}
       </View>
-      <View accessibilityLabel={`Records of ${instrument.name}`} style={styles.records}>
+      <View style={styles.actions}>
+        <Button
+          label="Add more"
+          variant="secondary"
+          size="small"
+          icon={Plus}
+          disabled={busy}
+          accessibilityLabel={`Add more ${instrument.name}`}
+          onPress={() => router.push(holdingSheet("more", { instrumentId: instrument.id }))}
+        />
+        {group.totalUnitsScaled > 0 ? (
+          <Button
+            label="Sell"
+            variant="secondary"
+            size="small"
+            disabled={busy}
+            accessibilityLabel={`Sell ${instrument.name}`}
+            onPress={() => router.push(sellSheet("sell", { instrumentId: instrument.id }))}
+          />
+        ) : (
+          <Tag label="All sold" />
+        )}
+      </View>
+      <Text style={dsText.caption}>{group.records.length === 1 ? "Purchase" : `Purchases (${group.records.length})`}</Text>
+      <View accessibilityLabel={`Purchases of ${instrument.name}`} style={styles.records}>
         {group.records.map((r, i) => (
-          <RecordRow key={r.id} item={r} first={i === 0} busy={busy} onEdit={() => router.push(holdingSheet("edit", { id: r.id }))} onArchive={() => router.push(holdingSheet("archive", { id: r.id }))} />
+          <RecordRow
+            key={r.id}
+            item={r}
+            first={i === 0}
+            busy={busy}
+            onEdit={() => router.push(holdingSheet("edit", { id: r.id }))}
+            onArchive={() => router.push(holdingSheet("archive", { id: r.id }))}
+            onDelete={() => router.push(holdingSheet("delete", { id: r.id }))}
+          />
         ))}
       </View>
+      {group.sales.length > 0 ? (
+        <>
+          <Text style={dsText.caption}>{group.sales.length === 1 ? "Sale" : `Sales (${group.sales.length})`}</Text>
+          <View accessibilityLabel={`Sales of ${instrument.name}`} style={styles.records}>
+            {group.sales.map((x, i) => (
+              <SaleRow key={x.id} group={group} sale={x} first={i === 0} busy={busy} />
+            ))}
+          </View>
+        </>
+      ) : null}
     </Card>
   );
 }
 
-function RecordRow({ item, first, busy, onEdit, onArchive }: { item: HoldingItem; first: boolean; busy: boolean; onEdit: () => void; onArchive: () => void }) {
+function SaleRow({ group, sale, first, busy }: { group: HoldingGroup; sale: SaleItem; first: boolean; busy: boolean }) {
+  const router = useRouter();
+  const name = `${formatUnits(sale.unitsScaled)} units sold ${fullDate(sale.soldOn)}`;
+  return (
+    <View style={[styles.record, !first && styles.divider]}>
+      <Text style={dsText.body}>{name}</Text>
+      <Text style={dsText.caption}>
+        {`at ${formatPriceScaled(sale.priceScaled)} · ${money(sale.amountMinor, "INR")} · ${sale.accountId ? "added to an account" : "not added to an account"}`}
+      </Text>
+      <View style={styles.actions}>
+        <Button label="Edit" variant="secondary" size="small" disabled={busy} accessibilityLabel={`Edit ${group.instrument.name}, ${name}`} onPress={() => router.push(sellSheet("edit", { saleId: sale.id }))} />
+        <Button label="Delete" variant="secondary" size="small" disabled={busy} accessibilityLabel={`Delete ${group.instrument.name}, ${name}`} onPress={() => router.push(sellSheet("delete", { saleId: sale.id }))} />
+      </View>
+    </View>
+  );
+}
+
+function RecordRow({
+  item,
+  first,
+  busy,
+  onEdit,
+  onArchive,
+  onDelete,
+}: {
+  item: HoldingItem;
+  first: boolean;
+  busy: boolean;
+  onEdit: () => void;
+  onArchive: () => void;
+  onDelete: () => void;
+}) {
   const name = recordName(item);
   return (
     <View style={[styles.record, !first && styles.divider]}>
       <Text style={dsText.body}>{name}</Text>
       <Text style={dsText.caption}>
         at {formatPriceScaled(item.buyPriceScaled)} · invested {money(item.figures.investedMinor, "INR")}
+        {item.accountId ? " · paid from an account" : " · bought earlier"}
       </Text>
       {item.identifierChanged ? <Tag label="Identifier changed, check your units" tone="danger" /> : null}
       <View style={styles.actions}>
         <Button label="Edit" variant="secondary" size="small" disabled={busy} accessibilityLabel={`Edit ${item.instrument.name}, ${name}`} onPress={onEdit} />
         <Button label="Archive" variant="secondary" size="small" disabled={busy} accessibilityLabel={`Archive ${item.instrument.name}, ${name}`} onPress={onArchive} />
+        <Button label="Delete" variant="secondary" size="small" disabled={busy} accessibilityLabel={`Delete ${item.instrument.name}, ${name}`} onPress={onDelete} />
       </View>
     </View>
   );

@@ -30,7 +30,8 @@ export function InvestmentsOverviewCard({ view }: { view: InvestmentsView | null
     )
   }
   const { totals } = view
-  const empty = view.groups.length === 0 && view.deposits.length === 0
+  const held = view.groups.filter((g) => g.totalUnitsScaled > 0).length
+  const empty = held === 0 && view.deposits.length === 0
   return (
     <Card aria-labelledby="investments-title" className="grid content-start gap-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -70,7 +71,7 @@ export function InvestmentsOverviewCard({ view }: { view: InvestmentsView | null
           </ul>
         </>
       )}
-      <OpenInvestments>{empty ? "Add a holding" : `View all (${view.groups.length + view.deposits.length})`}</OpenInvestments>
+      <OpenInvestments>{empty ? "Add a holding" : `View all (${held + view.deposits.length})`}</OpenInvestments>
     </Card>
   )
 }

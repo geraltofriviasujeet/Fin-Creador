@@ -3,7 +3,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(71);
+select plan(74);
 
 -- Users A and B (fictional). A lives far east of UTC (UTC+14), B far west (UTC-11), so their
 -- local dates differ from each other (by 1 or 2 days) and often from the server's.
@@ -194,12 +194,18 @@ select lives_ok(
 select is((select units_scaled from public.investments where idempotency_key = 'e7000000-0000-4000-8000-000000000001'), 200000::bigint,
   'restoring keeps the record as it was');
 
--- permanent delete: only archived records
-delete from public.investments where idempotency_key = 'e7000000-0000-4000-8000-000000000001';
+-- permanent delete: since 14.8b any of the owner's purchases, active or archived
+insert into public.investments (instrument_id, units_scaled, buy_price_scaled, buy_date, idempotency_key)
+  values ('a7000000-0000-4000-8000-000000000001', 50000, 1100000, '2020-01-01', 'e7000000-0000-4000-8000-00000000000b');
+select throws_ok($$ delete from public.investments where idempotency_key = 'e7000000-0000-4000-8000-00000000000b' $$,
+  '42501', null, 'a purchase is not deleted directly (its transfer would stay behind)');
+select public.delete_investment_purchase(id) from public.investments where idempotency_key = 'e7000000-0000-4000-8000-00000000000b';
+select is((select count(*)::int from public.investments where idempotency_key = 'e7000000-0000-4000-8000-00000000000b'), 0,
+  'an active purchase can be deleted (14.8b)');
 select is((select count(*)::int from public.investments where idempotency_key = 'e7000000-0000-4000-8000-000000000001'), 1,
-  'an active record cannot be deleted (the delete matches no row)');
+  'deleting one purchase leaves the instrument''s other purchases');
 update public.investments set archived_at = now() where idempotency_key = 'e7000000-0000-4000-8000-00000000000a';
-delete from public.investments where idempotency_key = 'e7000000-0000-4000-8000-00000000000a';
+select public.delete_investment_purchase(id) from public.investments where idempotency_key = 'e7000000-0000-4000-8000-00000000000a';
 select is((select count(*)::int from public.investments where idempotency_key = 'e7000000-0000-4000-8000-00000000000a'), 0,
   'an archived record can be deleted permanently');
 -- Archived, for the other-user check below.
@@ -210,7 +216,8 @@ select set_config('request.jwt.claims', '{"sub": "22222222-2222-4222-8222-222222
 
 select is((select count(*)::int from public.investments), 0, 'B cannot see A''s records');
 update public.investments set units_scaled = 1;
-delete from public.investments;
+select throws_ok($$ select public.delete_investment_purchase('00000000-0000-4000-8000-000000000000') $$, 'FC008', null,
+  'B cannot delete a purchase that isn''t B''s');
 select is((select count(*)::int from public.search_instruments('flexi cap')), 1,
   'the 30-day cutoff uses B''s own date (31 days for A is within 30 for B)');
 select throws_ok(
@@ -243,7 +250,7 @@ select results_eq(
   $$ select units_scaled, archived_at is not null from public.investments
      where idempotency_key in ('e7000000-0000-4000-8000-000000000001', 'e7000000-0000-4000-8000-000000000002') order by idempotency_key $$,
   $$ values (200000::bigint, false), (10000::bigint, true) $$,
-  'B''s update and delete changed none of A''s records'
+  'B''s update changed none of A''s records'
 );
 select throws_ok(
   $$ update public.investments set instrument_id = 'a7000000-0000-4000-8000-000000000004' where idempotency_key = 'e7000000-0000-4000-8000-000000000001' $$,

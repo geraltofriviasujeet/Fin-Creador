@@ -1,16 +1,22 @@
 import { describe, expect, it } from "vitest";
 import {
+  groupHoldings as groupForAddMore,
+  priceForAmount,
+  unitsForAmount,
   MAX_PRICE_SCALED,
   MAX_UNITS_SCALED,
   formatPriceScaled,
   formatUnits,
   groupHoldings,
+  groupsTotals,
   holdingFigures,
   identifierChanged,
   investedMinorWithinLimit,
   isOldPrice,
   parseScaledInput,
   portfolioTotals,
+  realisedTotalMinor,
+  tradeAmountMinor,
   priceAge,
   scaledToDecimalString,
   type HoldingRecord,
@@ -283,4 +289,84 @@ describe("unit and price formatting matches the former Intl output", () => {
       expect(formatPriceScaled(v)).toBe(intlPrice(v, "en-IN"));
     }
   });
+});
+
+describe("buying again: amount and NAV (14.8b)", () => {
+  it("₹5,000 at a NAV of 52.3456 buys 95.5190 units", () => {
+    expect(unitsForAmount(500_000, 523_456)).toBe(955_190);
+  });
+
+  it("₹5,000 for 95.5190 units is 52.3456 a unit", () => {
+    expect(priceForAmount(500_000, 955_190)).toBe(523_456);
+  });
+
+  it("refuses a zero NAV, zero units or zero amount, and a result out of range", () => {
+    expect(unitsForAmount(500_000, 0)).toBeNull();
+    expect(unitsForAmount(0, 523_456)).toBeNull();
+    expect(priceForAmount(500_000, 0)).toBeNull();
+    expect(unitsForAmount(1, MAX_PRICE_SCALED)).toBeNull(); // rounds to 0 units
+    expect(priceForAmount(Number.MAX_SAFE_INTEGER, 1)).toBeNull();
+  });
+
+  it("a second purchase gives total units, the average cost and profit at that average", () => {
+    // 10 units at ₹100, then 30 units at ₹140; last price ₹150.
+    const [g] = groupForAddMore(
+      [
+        { instrumentId: "f", unitsScaled: 100_000, buyPriceScaled: 1_000_000 },
+        { instrumentId: "f", unitsScaled: 300_000, buyPriceScaled: 1_400_000 },
+      ],
+      () => 1_500_000,
+    );
+    expect(g).toMatchObject({ totalUnitsScaled: 400_000, averageBuyPriceScaled: 1_300_000 });
+    // Invested ₹5,200; value ₹6,000; profit ₹800 = 40 × (150 − 130).
+    expect(g?.figures).toEqual({ investedMinor: 520_000, valueMinor: 600_000, profitMinor: 80_000, profitBps: 1538 });
+  });
+});
+
+describe("sales (14.8b): moving average cost and realised gain", () => {
+  const buy = (unitsScaled: number, buyPriceScaled: number, buyDate: string) => ({ instrumentId: "t", unitsScaled, buyPriceScaled, buyDate });
+  const sale = (unitsScaled: number, priceScaled: number, soldOn: string) => ({ instrumentId: "t", unitsScaled, priceScaled, soldOn });
+  const price = () => 1_500_000; // ₹150
+
+  it("a part sale lowers the units, keeps the average cost and books the realised gain", () => {
+    // 100 at ₹100 and 100 at ₹120: average ₹110. Sell 20 at ₹130: realised 20 × 20 = ₹400.
+    const [g] = groupTally([buy(1_000_000, 1_000_000, "2026-01-01"), buy(1_000_000, 1_200_000, "2026-02-01")], [sale(200_000, 1_300_000, "2026-03-01")]);
+    expect(g).toMatchObject({ totalUnitsScaled: 1_800_000, averageBuyPriceScaled: 1_100_000, realisedMinor: 40_000 });
+    // 180 units at ₹110 = ₹19,800 invested; value ₹27,000.
+    expect(g?.figures).toMatchObject({ investedMinor: 1_980_000, valueMinor: 2_700_000, profitMinor: 720_000 });
+  });
+
+  it("a loss is negative and a later buy averages in", () => {
+    const [g] = groupTally(
+      [buy(1_000_000, 1_000_000, "2026-01-01"), buy(1_000_000, 1_300_000, "2026-04-01")],
+      [sale(500_000, 900_000, "2026-02-01")],
+    );
+    // Sell 50 at ₹90 from an average of ₹100: −₹500. Then 50 at ₹100 + 100 at ₹130 = 150 at ₹120.
+    expect(g).toMatchObject({ realisedMinor: -50_000, totalUnitsScaled: 1_500_000, averageBuyPriceScaled: 1_200_000 });
+  });
+
+  it("everything sold leaves 0 units, nothing invested and the realised gain", () => {
+    const [g] = groupTally([buy(100_000, 1_000_000, "2026-01-01")], [sale(100_000, 1_100_000, "2026-01-01")]);
+    expect(g).toMatchObject({ totalUnitsScaled: 0, realisedMinor: 10_000 });
+    expect(g?.figures).toMatchObject({ investedMinor: 0, valueMinor: 0 });
+  });
+
+  it("with no sales, groups and totals are exactly as before", () => {
+    const records = [buy(955_190, 523_456, "2026-01-01"), buy(401_234, 498_765, "2026-02-01")];
+    const before = groupHoldings(records, price);
+    const after = groupHoldings(records, price, []);
+    expect(after).toEqual(before);
+    expect(groupsTotals(after)).toEqual(portfolioTotals(records, price));
+    expect(realisedTotalMinor(after)).toBe(0);
+  });
+
+  it("the trade amount rounds half away from zero to paise, as the database does", () => {
+    expect(tradeAmountMinor(2_000_000, 755_000)).toBe(1_510_000); // 200 × ₹75.50
+    expect(tradeAmountMinor(5, 5_000)).toBe(0); // ₹0.0025 → 0
+    expect(tradeAmountMinor(10_000, 50)).toBe(1); // 1 × ₹0.005 → ₹0.01
+  });
+
+  function groupTally(records: ReturnType<typeof buy>[], sales: ReturnType<typeof sale>[]) {
+    return groupHoldings(records, price, sales);
+  }
 });

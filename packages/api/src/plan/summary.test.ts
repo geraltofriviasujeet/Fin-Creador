@@ -271,7 +271,7 @@ describe("planBills", () => {
 
 describe("planInvestments", () => {
   it("is empty with nothing held, and keeps the view's totals and categories", () => {
-    const view = buildInvestmentsView({ today, holdings: [], deposits: [], instruments: new Map() })
+    const view = buildInvestmentsView({ today, holdings: [], deposits: [], sales: [], accounts: [], instruments: new Map() })
     const s = planInvestments(view)
     expect(s).toMatchObject({ empty: true, holdingCount: 0, depositCount: 0, pricesAsOf: null })
     expect(s.totals).toBe(view.totals)

@@ -96,6 +96,7 @@ function Investments({ view, refresh }: { view: InvestmentsView; refresh: () => 
           totals={category ? category.totals : view.totals}
           valueLabel={tab === "fds" ? "Worth today" : "Current value"}
           profitLabel={tab === "fds" ? "Interest so far" : "Profit or loss"}
+          realisedMinor={tab !== "fds" && view.hasSales ? (category ? category.realisedMinor : view.realisedMinor) : null}
           note={tab === "fds" ? `Values as of today. ${FD_NOTE}` : [pricesAsOfText(view.pricesAsOf), tab === "all" && view.deposits.length > 0 ? "Deposits valued today" : ""].filter(Boolean).join(" · ")}
         />
       )}

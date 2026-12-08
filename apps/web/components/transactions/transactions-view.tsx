@@ -6,7 +6,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import { Menu } from "@base-ui/react/menu"
 import { Ellipsis, Plus, Search, X } from "lucide-react"
 import { type LedgerItem, type PageCursor, type SpendLimit,
-  type RecurringView, type TransactionTotals, type TransactionsContext, type Filters, type Lookup, isLentEntry, ledgerLookup, PERIODS, TYPE_TABS, filtersToQuery, groupByDay, hasActiveFilters, hasNarrowingFilters, periodLabel, readFilters, toApiFilters } from "@fin-creador/api"
+  type RecurringView, type TransactionTotals, type TransactionsContext, type Filters, type Lookup, isInvestmentEntry, isLentEntry, ledgerLookup, PERIODS, TYPE_TABS, filtersToQuery, groupByDay, hasActiveFilters, hasNarrowingFilters, periodLabel, readFilters, toApiFilters } from "@fin-creador/api"
 import {
   type DateRange,
   formatPercentFromBasisPoints,
@@ -520,8 +520,11 @@ function Row({
   onRefund: () => void
 }) {
   const title = entryTitle(entry, lookup)
-  // Lending, money back and "won't get it back" change only from Money lent (FC068 elsewhere).
-  const lent = !entry.voided && isLentEntry(entry, lookup)
+  // Lending, money back and "won't get it back" change only from Money lent (FC068 elsewhere);
+  // buys and sells only from Investments (FC082, 14.8b).
+  const invested = !entry.voided && isInvestmentEntry(entry, lookup)
+  const lent = invested || (!entry.voided && isLentEntry(entry, lookup))
+  const owner = invested ? { href: "/investments", label: "Investments" } : { href: MONEY_LENT_HREF, label: "Money lent" }
   // The list only has current versions; a voided one can't change any more.
   const canChange = !entry.voided && !lent
   // A live purchase can be refunded (the database refuses entries that can't take one).
@@ -559,8 +562,8 @@ function Row({
           edited purchase's four buttons never spill over the amount. */}
       <div className="hidden w-[17rem] shrink-0 grid-cols-[3.25rem_3.5rem_4.5rem_4.75rem] items-center gap-1 lg:grid">
         {lent && (
-          <Link href={MONEY_LENT_HREF} aria-label={`Change ${title} in Money lent`} className={cn(buttonVariants({ variant: "ghost", size: "sm" }), "col-span-3 justify-self-start")}>
-            Change in Money lent
+          <Link href={owner.href} aria-label={`Change ${title} in ${owner.label}`} className={cn(buttonVariants({ variant: "ghost", size: "sm" }), "col-span-3 justify-self-start")}>
+            Change in {owner.label}
           </Link>
         )}
         {lent ? null : canChange ? (
@@ -611,10 +614,10 @@ function Row({
                 )}
                 {lent && (
                   <Menu.LinkItem
-                    render={<Link href={MONEY_LENT_HREF} />}
+                    render={<Link href={owner.href} />}
                     className="flex h-10 cursor-default items-center rounded-lg px-3 outline-none data-highlighted:bg-canvas"
                   >
-                    Change in Money lent
+                    Change in {owner.label}
                   </Menu.LinkItem>
                 )}
                 {canRefund && <MenuItem onClick={onRefund}>Refund this</MenuItem>}

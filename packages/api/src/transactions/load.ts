@@ -65,6 +65,10 @@ export async function loadTransactionsContext(supabase: UserClient): Promise<Tra
   const lentAccounts: AccountLabel[] = accountsRes.data
     .filter((a) => isLentKind(a.kind))
     .map((a) => ({ id: a.id, label: `${a.name} (lent)`, archived: false, lent: true }))
+  // Investments (14.8b): "HDFC → Investments" for a buy. Its entries change only from Investments.
+  const investmentAccounts: AccountLabel[] = accountsRes.data
+    .filter((a) => a.kind === "investments")
+    .map((a) => ({ id: a.id, label: "Investments", archived: false, investment: true }))
   const ledgerAccount = (a: (typeof accountsRes.data)[number], label: string): LedgerAccount => {
     const b = balances.get(a.id)
     return {
@@ -103,7 +107,7 @@ export async function loadTransactionsContext(supabase: UserClient): Promise<Tra
       currency: profileRes.data.currency,
       timeZone: profileRes.data.time_zone,
       accounts,
-      loanAccounts: [...loanAccounts, ...lentAccounts],
+      loanAccounts: [...loanAccounts, ...lentAccounts, ...investmentAccounts],
       cardAccounts,
       categories,
       // Capitalised loan interest is an expense on a loan account: never offered as a default.

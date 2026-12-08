@@ -4,25 +4,31 @@ import { useEffect, useMemo, useRef, useState } from "react"
 import { Search } from "lucide-react"
 import { type HoldingItem, type Instrument, type InstrumentKind, type WriteResult, SEARCH_MIN_LENGTH, newRequestKey } from "@fin-creador/api"
 import { formatPriceScaled, holdingFigures, scaledToInputString } from "@fin-creador/domain"
-import { holdingFormSchema } from "@fin-creador/schemas"
+import { NO_ACCOUNT, type PayingAccount, holdingFormSchema } from "@fin-creador/schemas"
 import { saveHoldingAction, searchInstrumentsAction } from "@/app/(app)/investments/actions"
 import { fullDate, money } from "@/components/transactions/display"
 import { Button } from "@/components/ui/button"
 import { DialogClose } from "@/components/ui/dialog"
 import { FormMessage, TextField } from "@/components/ui/field"
+import { AccountChoice } from "./account-choice"
 import { toast } from "@/components/ui/toast"
 import { useSaveTransition } from "@/lib/use-save-transition"
+import { cn } from "cn"
 import { KindChip, ProfitText, priceLabel } from "./display"
 
 // Add a holding in two steps (search the instrument, then units, buy price and date) or edit
-// one (the instrument stays). The preview uses the same shared schema and domain maths the
-// server uses to save it.
+// one (the instrument stays). "Add more" (14.8b) opens it on a holding's instrument (`preset`),
+// with no search. A fund can be entered by the amount paid, with the units or the NAV; with
+// neither, the NAV we hold is used when it is the buy date's. The preview uses the same shared
+// schema and domain maths the server uses to save it.
 
 const NETWORK = "We couldn't reach the server. Your details are kept; try again."
 const PREVIEW_KEY = "00000000-0000-4000-8000-000000000000"
 const SEARCH_DELAY_MS = 300
 
-type Values = { units: string; buyPrice: string; buyDate: string }
+type Values = { units: string; buyPrice: string; buyDate: string; amount: string }
+/** How a purchase is typed (14.8b): units and price, or (a fund) the amount paid. */
+type Entry = "units" | "amount"
 
 const codeLine = (i: Instrument) => [i.source === "bse" ? `BSE ${i.sourceCode}` : `AMFI ${i.sourceCode}`, i.symbol, i.isin].filter(Boolean).join(" · ")
 
@@ -34,26 +40,52 @@ const SEARCH_TEXT: Record<InstrumentKind | "any", { label: string; hint: string;
   etf: { label: "Search an ETF", hint: "Name, ticker, BSE scrip code or ISIN", none: "ETFs" },
 }
 
-export function HoldingForm({ today, item, kind, onDone }: { today: string; item?: HoldingItem; kind?: InstrumentKind; onDone: () => void }) {
-  const [instrument, setInstrument] = useState<Instrument | null>(item?.instrument ?? null)
+export function HoldingForm({
+  today,
+  item,
+  preset,
+  kind,
+  accounts,
+  defaultAccountId,
+  onDone,
+}: {
+  today: string
+  item?: HoldingItem
+  /** Add more: the holding's instrument, fixed. */
+  preset?: Instrument
+  kind?: InstrumentKind
+  /** "Paid from" (14.8b): active INR bank, cash and other accounts. */
+  accounts: readonly PayingAccount[]
+  /** A new buy starts on the last-used account; none means "Already own this". */
+  defaultAccountId: string | null
+  onDone: () => void
+}) {
+  const [instrument, setInstrument] = useState<Instrument | null>(item?.instrument ?? preset ?? null)
+  // A fund bought again (Add more) starts by amount; a new holding by units, as before.
+  const [entry, setEntry] = useState<Entry>(preset ? "amount" : "units")
+  const byAmount = !item && instrument?.kind === "fund" && entry === "amount"
   // One key per opened form; a retry after a failure reuses it, so the record is added once.
   const [requestKey] = useState(newRequestKey)
   const [values, setValues] = useState<Values>(() =>
     item
-      ? { units: scaledToInputString(item.unitsScaled), buyPrice: scaledToInputString(item.buyPriceScaled), buyDate: item.buyDate }
-      : { units: "", buyPrice: "", buyDate: today },
+      ? { units: scaledToInputString(item.unitsScaled), buyPrice: scaledToInputString(item.buyPriceScaled), buyDate: item.buyDate, amount: "" }
+      : { units: "", buyPrice: "", buyDate: today, amount: "" },
   )
+  const [accountId, setAccountId] = useState<string>(() => (item ? (item.accountId ?? NO_ACCOUNT) : (defaultAccountId ?? NO_ACCOUNT)))
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [formError, setFormError] = useState<string | null>(null)
   const [pending, save] = useSaveTransition()
   const set = (name: keyof Values) => (e: React.ChangeEvent<HTMLInputElement>) => setValues((v) => ({ ...v, [name]: e.target.value }))
 
+  // By amount with neither units nor NAV: the NAV we hold counts only on its own date.
+  const storedNav = byAmount && values.units.trim() === "" && values.buyPrice.trim() === "" && instrument?.priceDate === values.buyDate
   const preview = useMemo(() => {
     if (!instrument) return null
-    const parsed = holdingFormSchema({ today }).safeParse({ ...values, holdingId: "", instrumentId: instrument.id, idempotencyKey: PREVIEW_KEY })
+    const typed = storedNav ? { ...values, buyPrice: scaledToInputString(instrument.lastPriceScaled) } : values
+    const parsed = holdingFormSchema({ today }).safeParse({ ...typed, entry: byAmount ? "amount" : "units", holdingId: "", instrumentId: instrument.id, idempotencyKey: PREVIEW_KEY })
     if (!parsed.success) return null
     return holdingFigures({ instrumentId: instrument.id, unitsScaled: parsed.data.unitsScaled, buyPriceScaled: parsed.data.buyPriceScaled }, instrument.lastPriceScaled)
-  }, [instrument, values, today])
+  }, [instrument, values, today, byAmount, storedNav])
 
   // The dialog closes (and the toast shows) only once the page shows the saved record.
   function submit(event: React.FormEvent) {
@@ -65,6 +97,8 @@ export function HoldingForm({ today, item, kind, onDone }: { today: string; item
       try {
         result = await saveHoldingAction({
           ...values,
+          entry: byAmount ? "amount" : "units",
+          accountId,
           holdingId: item?.id ?? "",
           instrumentId: item ? "" : instrument.id,
           idempotencyKey: item ? "" : requestKey,
@@ -104,17 +138,65 @@ export function HoldingForm({ today, item, kind, onDone }: { today: string; item
               {priceLabel(instrument.source)} {formatPriceScaled(instrument.lastPriceScaled)} on {fullDate(instrument.priceDate)}
             </p>
           </div>
-          {!item && (
+          {!item && !preset && (
             <Button type="button" variant="ghost" size="sm" className="-mr-1 shrink-0" onClick={() => setInstrument(null)}>
               Change
             </Button>
           )}
         </div>
-        <div className="grid items-start gap-3 md:grid-cols-3">
-          <TextField name="units" label="Units" inputMode="decimal" autoComplete="off" placeholder="e.g. 12.5" hint="Up to 4 decimals" value={values.units} error={errors.units} onChange={set("units")} autoFocus />
-          <TextField name="buyPrice" label="Buy price per unit (₹)" inputMode="decimal" autoComplete="off" placeholder="e.g. 1,250.50" value={values.buyPrice} error={errors.buyPrice} onChange={set("buyPrice")} />
-          <TextField name="buyDate" label="Buy date" type="date" max={today} value={values.buyDate} error={errors.buyDate} onChange={set("buyDate")} />
-        </div>
+        {!item && instrument.kind === "fund" && (
+          <div role="radiogroup" aria-label="Enter this purchase by" className="flex w-max gap-0.5 rounded-lg bg-canvas p-0.5">
+            {(
+              [
+                ["amount", "By amount"],
+                ["units", "By units"],
+              ] as const
+            ).map(([value, label]) => (
+              <button
+                key={value}
+                type="button"
+                role="radio"
+                aria-checked={entry === value}
+                onClick={() => setEntry(value)}
+                className={cn(
+                  "h-[32px] rounded-md px-3 text-sm font-semibold outline-none focus-visible:outline-2 focus-visible:outline-ring",
+                  entry === value ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-ink",
+                )}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        )}
+        {byAmount ? (
+          <div className="grid items-start gap-3 md:grid-cols-2">
+            <TextField name="amount" label="Amount paid (₹)" inputMode="decimal" autoComplete="off" placeholder="e.g. 5,000" value={values.amount} error={errors.amount} onChange={set("amount")} autoFocus />
+            <TextField name="buyDate" label="Buy date" type="date" max={today} value={values.buyDate} error={errors.buyDate} onChange={set("buyDate")} />
+            <TextField name="units" label="Units (optional)" inputMode="decimal" autoComplete="off" placeholder="From your statement" value={values.units} error={errors.units} onChange={set("units")} />
+            <TextField name="buyPrice" label="NAV (optional)" inputMode="decimal" autoComplete="off" placeholder="e.g. 52.3456" value={values.buyPrice} error={errors.buyPrice} onChange={set("buyPrice")} />
+            <p className="text-xs text-muted-foreground md:col-span-2">
+              {instrument.priceDate === values.buyDate
+                ? `Leave both empty to use the NAV of ${fullDate(instrument.priceDate)}: ${formatPriceScaled(instrument.lastPriceScaled)}.`
+                : `We only have the NAV of ${fullDate(instrument.priceDate)}. For another date, enter the units from your statement or the NAV.`}
+            </p>
+          </div>
+        ) : (
+          <div className="grid items-start gap-3 md:grid-cols-3">
+            <TextField name="units" label="Units" inputMode="decimal" autoComplete="off" placeholder="e.g. 12.5" hint="Up to 4 decimals" value={values.units} error={errors.units} onChange={set("units")} autoFocus />
+            <TextField name="buyPrice" label="Buy price per unit (₹)" inputMode="decimal" autoComplete="off" placeholder="e.g. 1,250.50" value={values.buyPrice} error={errors.buyPrice} onChange={set("buyPrice")} />
+            <TextField name="buyDate" label="Buy date" type="date" max={today} value={values.buyDate} error={errors.buyDate} onChange={set("buyDate")} />
+          </div>
+        )}
+        <AccountChoice
+          label="Paid from"
+          accounts={accounts}
+          value={accountId}
+          error={errors.accountId}
+          onChange={setAccountId}
+          noneLabel="Already own this (bought earlier)"
+          noneHint="Your bank balance won't change."
+          accountHint="It moves to Investments: not counted as spending."
+        />
       </div>
 
       {/* Sticky footer: the preview stays in view next to the buttons. */}
@@ -133,13 +215,13 @@ export function HoldingForm({ today, item, kind, onDone }: { today: string; item
               )}
             </>
           ) : (
-            <p className="text-muted-foreground">Enter units, buy price and date to see the invested amount.</p>
+            <p className="text-muted-foreground">{byAmount ? "Enter the amount and date to see the units." : "Enter units, buy price and date to see the invested amount."}</p>
           )}
         </div>
         <div className="flex shrink-0 gap-2">
           <DialogClose render={<Button type="button" variant="secondary" />}>Cancel</DialogClose>
           <Button type="submit" size="lg" disabled={pending} aria-busy={pending}>
-            {pending ? "Saving…" : item ? "Save changes" : "Add holding"}
+            {pending ? "Saving…" : item ? "Save changes" : preset ? "Add purchase" : "Add holding"}
           </Button>
         </div>
       </div>

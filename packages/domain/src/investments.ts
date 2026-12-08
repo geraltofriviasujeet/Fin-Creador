@@ -98,19 +98,51 @@ export function holdingFigures(record: HoldingRecord, latestPriceScaled: number 
   return figuresFromExact(exact.invested, exact.value);
 }
 
+/**
+ * A sale (14.8b): units sold at a price (or NAV) per unit on a date. Held units are the
+ * purchases' less the sales'; the database never lets more be sold than was bought by then.
+ */
+export interface SaleRecord {
+  instrumentId: string;
+  unitsScaled: number;
+  priceScaled: number;
+  soldOn: IsoDate;
+}
+
 export interface InstrumentGroup<R extends HoldingRecord = HoldingRecord> {
   instrumentId: string;
   records: R[];
+  /** Units held: bought less sold (0 once everything is sold). */
   totalUnitsScaled: number;
-  /** Σ(units × buy price) / Σ units at 4 decimals, rounded half away from zero. */
+  /**
+   * Σ(units × buy price) / Σ units at 4 decimals, rounded half away from zero. With sales, the
+   * moving average: a sale keeps it, a later buy averages in (see groupHoldings).
+   */
   averageBuyPriceScaled: number;
+  /** Of the units held, at the average cost. */
   figures: HoldingFigures;
+  /** Realised gain or loss on sales: Σ (sale price − average cost then) × units sold. 0 with no sales. */
+  realisedMinor: number;
+  /** Exact amounts (10^-8 rupees), for totals rounded once. */
+  exact: { invested: bigint; value: bigint | null; realised: bigint };
 }
 
-/** Groups records by instrument (first-seen order) with exact totals rounded once. */
-export function groupHoldings<R extends HoldingRecord>(
+const byDate = <T>(date: (item: T) => string) => (a: T, b: T) => (date(a) < date(b) ? -1 : date(a) > date(b) ? 1 : 0);
+
+/**
+ * Groups records by instrument (first-seen order) with exact totals rounded once.
+ *
+ * With sales (14.8b), an instrument's purchases and sales are taken in date order (buys before
+ * sells on the same day; otherwise in the order given) at a moving average cost: a buy adds
+ * its units and cost; a sale takes units out at the average cost then (rounded to 4 decimals,
+ * as shown), so the units left keep that same average, and adds (sale price − average) × units
+ * to the realised gain or loss. An instrument with no sales is grouped exactly as before.
+ * Records need `buyDate` when their instrument has sales.
+ */
+export function groupHoldings<R extends HoldingRecord & { buyDate?: IsoDate }>(
   records: readonly R[],
   priceOf: (instrumentId: string) => number | null,
+  sales: readonly SaleRecord[] = [],
 ): InstrumentGroup<R>[] {
   const groups = new Map<string, { records: R[]; units: bigint; invested: bigint; value: bigint | null }>();
   for (const record of records) {
@@ -123,13 +155,106 @@ export function groupHoldings<R extends HoldingRecord>(
     group.value = group.value === null || exact.value === null ? null : group.value + exact.value;
     groups.set(record.instrumentId, group);
   }
-  return [...groups].map(([instrumentId, g]) => ({
-    instrumentId,
-    records: g.records,
-    totalUnitsScaled: toSafe(g.units),
-    averageBuyPriceScaled: toSafe(divRoundHalfAway(g.invested, g.units)),
-    figures: figuresFromExact(g.invested, g.value),
-  }));
+  return [...groups].map(([instrumentId, g]) => {
+    const sold = sales.filter((s) => s.instrumentId === instrumentId);
+    if (sold.length === 0) {
+      return {
+        instrumentId,
+        records: g.records,
+        totalUnitsScaled: toSafe(g.units),
+        averageBuyPriceScaled: toSafe(divRoundHalfAway(g.invested, g.units)),
+        figures: figuresFromExact(g.invested, g.value),
+        realisedMinor: 0,
+        exact: { invested: g.invested, value: g.value, realised: 0n },
+      };
+    }
+    const position = movingAverage(g.records, sold);
+    const price = latestPrice(priceOf(instrumentId));
+    const value = price === null ? null : position.units * price;
+    return {
+      instrumentId,
+      records: g.records,
+      totalUnitsScaled: toSafe(position.units),
+      averageBuyPriceScaled: toSafe(position.average),
+      figures: figuresFromExact(position.cost, value),
+      realisedMinor: toSafe(divRoundHalfAway(position.realised, AMOUNT_DIVISOR)),
+      exact: { invested: position.cost, value, realised: position.realised },
+    };
+  });
+}
+
+function movingAverage(records: readonly (HoldingRecord & { buyDate?: IsoDate })[], sales: readonly SaleRecord[]) {
+  const buys = [...records].sort(byDate((r) => r.buyDate ?? ""));
+  const sells = [...sales].sort(byDate((s) => s.soldOn));
+  let units = 0n;
+  let cost = 0n;
+  let average = 0n;
+  let realised = 0n;
+  let b = 0;
+  for (const sale of sells) {
+    for (; b < buys.length && (buys[b]!.buyDate ?? "") <= sale.soldOn; b++) {
+      units += BigInt(buys[b]!.unitsScaled);
+      cost += exactRecord(buys[b]!, null).invested;
+    }
+    if (units === 0n) continue;
+    average = divRoundHalfAway(cost, units);
+    const out = BigInt(checkScaled(sale.unitsScaled, "Units sold", { min: 1, max: MAX_UNITS_SCALED }));
+    const taken = out < units ? out : units;
+    realised += taken * (BigInt(checkScaled(sale.priceScaled, "Sale price", { min: 0, max: MAX_PRICE_SCALED })) - average);
+    units -= taken;
+    cost = units * average;
+  }
+  for (; b < buys.length; b++) {
+    units += BigInt(buys[b]!.unitsScaled);
+    cost += exactRecord(buys[b]!, null).invested;
+  }
+  if (units > 0n) average = divRoundHalfAway(cost, units);
+  return { units, cost, average, realised };
+}
+
+/**
+ * Portfolio totals from groups (14.8b: the units held after sales), summing the exact amounts
+ * and rounding once. With no sales it equals portfolioTotals of the same records.
+ */
+export function groupsTotals(groups: readonly InstrumentGroup[]): PortfolioTotals {
+  let invested = 0n;
+  let pricedInvested = 0n;
+  let value = 0n;
+  let pricedCount = 0;
+  let count = 0;
+  for (const g of groups) {
+    invested += g.exact.invested;
+    count += g.records.length;
+    if (g.exact.value === null) continue;
+    pricedCount += g.records.length;
+    pricedInvested += g.exact.invested;
+    value += g.exact.value;
+  }
+  const priced = figuresFromExact(pricedInvested, value);
+  return {
+    investedMinor: toSafe(divRoundHalfAway(invested, AMOUNT_DIVISOR)),
+    pricedInvestedMinor: priced.investedMinor,
+    valueMinor: priced.valueMinor ?? 0,
+    profitMinor: priced.profitMinor ?? 0,
+    profitBps: priced.profitBps,
+    pricedCount,
+    unpricedCount: count - pricedCount,
+  };
+}
+
+/** Total realised gain or loss of the groups, rounded once. */
+export function realisedTotalMinor(groups: readonly InstrumentGroup[]): number {
+  return toSafe(divRoundHalfAway(groups.reduce((sum, g) => sum + g.exact.realised, 0n), AMOUNT_DIVISOR));
+}
+
+/** Realised gain or loss of selling units at a price from an average cost: (price − average) × units, rounded once. */
+export function saleGainMinor(unitsScaled: number, priceScaled: number, averageScaled: number): number {
+  return toSafe(divRoundHalfAway(BigInt(unitsScaled) * (BigInt(priceScaled) - BigInt(averageScaled)), AMOUNT_DIVISOR));
+}
+
+/** Money for units at a price, rounded half away from zero to paise (as the database does for a transfer). */
+export function tradeAmountMinor(unitsScaled: number, priceScaled: number): number {
+  return toSafe(divRoundHalfAway(BigInt(unitsScaled) * BigInt(priceScaled), AMOUNT_DIVISOR));
 }
 
 export interface PortfolioTotals {
@@ -212,6 +337,26 @@ export function investedMinorWithinLimit(unitsScaled: number, buyPriceScaled: nu
   const exact = BigInt(unitsScaled) * BigInt(buyPriceScaled);
   if (exact > BigInt(MAX_AMOUNT_MINOR) * AMOUNT_DIVISOR) return null;
   return toSafe(divRoundHalfAway(exact, AMOUNT_DIVISOR));
+}
+
+/**
+ * Units an amount buys at a price or NAV (14.8b, a mutual fund bought by amount): amount ÷ NAV
+ * at 4 decimals, rounded half away from zero. Null when the price is 0 or the result is out of range.
+ */
+export function unitsForAmount(amountMinor: number, priceScaled: number): number | null {
+  if (!Number.isSafeInteger(amountMinor) || amountMinor <= 0 || !Number.isSafeInteger(priceScaled) || priceScaled <= 0) return null;
+  const units = divRoundHalfAway(BigInt(amountMinor) * AMOUNT_DIVISOR, BigInt(priceScaled));
+  return units > 0n && units <= BigInt(MAX_UNITS_SCALED) ? Number(units) : null;
+}
+
+/**
+ * The price per unit when an amount bought these units (14.8b): amount ÷ units at 4 decimals,
+ * rounded half away from zero. Null when units are 0 or the result is out of range.
+ */
+export function priceForAmount(amountMinor: number, unitsScaled: number): number | null {
+  if (!Number.isSafeInteger(amountMinor) || amountMinor <= 0 || !Number.isSafeInteger(unitsScaled) || unitsScaled <= 0) return null;
+  const price = divRoundHalfAway(BigInt(amountMinor) * AMOUNT_DIVISOR, BigInt(unitsScaled));
+  return price <= BigInt(MAX_PRICE_SCALED) ? Number(price) : null;
 }
 
 /** After this many days the "Old price" badge reads "Stale, over 30 days". */
