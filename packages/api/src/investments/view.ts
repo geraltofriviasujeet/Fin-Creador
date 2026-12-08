@@ -15,6 +15,7 @@ import {
   priceAge,
   realisedTotalMinor,
   tradeAmountMinor,
+  unitsHeldFrom,
 } from "@fin-creador/domain"
 import type { PayingAccount } from "@fin-creador/schemas"
 import { type SipData, type SipItem, type SipStatusLabel, sipItems, sipStatusLabel } from "./sips"
@@ -190,6 +191,10 @@ export type SipView = SipItem & {
   label: SipStatusLabel
   /** Money put in through this SIP so far: its recorded purchases, archived ones left out. */
   investedMinor: number
+  /** Units still held from this SIP's instalments (a sale takes from them in proportion; archived left out). */
+  unitsHeldScaled: number
+  /** Those units at the fund's latest NAV; null without a price. */
+  valueMinor: number | null
   history: SipInstalment[]
 }
 
@@ -200,10 +205,8 @@ export type SipTotals = {
   monthlyMinor: number
   /** Every SIP's recorded purchases (archived left out). */
   investedMinor: number
-  /** The holdings of the funds with an SIP, at their last NAV (whole holdings, units bought outside an SIP included). */
+  /** Every SIP's own units still held, at the latest NAV (units bought outside an SIP left out). */
   valueMinor: number
-  /** How many funds that value covers. */
-  fundCount: number
 }
 
 /** Oldest buy first, then the order they were added. */
@@ -251,7 +254,14 @@ export function buildInvestmentsView(data: InvestmentsData): InvestmentsView {
       ...sipData.skips.filter((k) => k.sipId === s.id).map((k) => ({ kind: "skipped" as const, date: k.occurrenceDate, skipId: k.id, reason: k.reason })),
     ].sort((a, b) => b.date.localeCompare(a.date))
     const investedMinor = history.reduce((sum, h) => (h.kind === "recorded" && !h.archived ? sum + h.amountMinor : sum), 0)
-    return [{ ...s, instrument, label: sipStatusLabel(s), investedMinor, history }]
+    const unitsHeldScaled = unitsHeldFrom(
+      active.filter((h) => h.instrumentId === s.instrumentId),
+      sales.filter((x) => x.instrumentId === s.instrumentId),
+      (h) => h.sipId === s.id,
+    )
+    const price = priceOf(s.instrumentId)
+    const valueMinor = price ? tradeAmountMinor(unitsHeldScaled, price) : null
+    return [{ ...s, instrument, label: sipStatusLabel(s), investedMinor, unitsHeldScaled, valueMinor, history }]
   })
   const live = sips.filter((s) => s.status !== "ended")
   const groups: HoldingGroup[] = exactGroups.map((g) => {
@@ -305,20 +315,17 @@ export function buildInvestmentsView(data: InvestmentsData): InvestmentsView {
     defaultBuyAccountId: usable(latestBuy?.accountId),
     defaultSaleAccountId: usable(latestSale?.accountId) ?? usable(latestBuy?.accountId) ?? data.accounts[0]?.id ?? null,
     sips,
-    sipTotals: sipTotals(sips, exactGroups),
+    sipTotals: sipTotals(sips),
   }
 }
 
 /** The SIPs tab's summary (14.8c). */
-export function sipTotals(sips: readonly SipView[], groups: readonly { instrumentId: string; figures: { valueMinor: number | null } }[]): SipTotals {
+export function sipTotals(sips: readonly Pick<SipView, "status" | "amountMinor" | "investedMinor" | "valueMinor">[]): SipTotals {
   const running = sips.filter((s) => s.status === "running")
-  const funds = new Set(sips.map((s) => s.instrumentId))
-  const held = groups.filter((g) => funds.has(g.instrumentId))
   return {
     activeCount: running.length,
     monthlyMinor: running.reduce((sum, s) => sum + s.amountMinor, 0),
     investedMinor: sips.reduce((sum, s) => sum + s.investedMinor, 0),
-    valueMinor: held.reduce((sum, g) => sum + (g.figures.valueMinor ?? 0), 0),
-    fundCount: held.length,
+    valueMinor: sips.reduce((sum, s) => sum + (s.valueMinor ?? 0), 0),
   }
 }

@@ -17,6 +17,7 @@ import {
   portfolioTotals,
   realisedTotalMinor,
   tradeAmountMinor,
+  unitsHeldFrom,
   priceAge,
   scaledToDecimalString,
   type HoldingRecord,
@@ -369,4 +370,26 @@ describe("sales (14.8b): moving average cost and realised gain", () => {
   function groupTally(records: ReturnType<typeof buy>[], sales: ReturnType<typeof sale>[]) {
     return groupHoldings(records, price, sales);
   }
+});
+
+describe("unitsHeldFrom (14.8c): an SIP's own units after sales", () => {
+  const buy = (unitsScaled: number, buyDate: string, sip: boolean) => ({ instrumentId: "t", unitsScaled, buyPriceScaled: 1_000_000, buyDate, sip });
+  const sale = (unitsScaled: number, soldOn: string) => ({ instrumentId: "t", unitsScaled, priceScaled: 1_000_000, soldOn });
+  const bySip = (r: { sip: boolean }) => r.sip;
+
+  it("counts only the chosen purchases when nothing is sold", () => {
+    expect(unitsHeldFrom([buy(1_000_000, "2026-01-05", true), buy(3_000_000, "2026-01-10", false)], [], bySip)).toBe(1_000_000);
+  });
+
+  it("a sale takes from every unit held then alike; later buys are untouched", () => {
+    // 100 SIP + 300 other, sell 200 (half): 50 SIP units left; then 40 more by SIP.
+    const records = [buy(1_000_000, "2026-01-05", true), buy(3_000_000, "2026-01-10", false), buy(400_000, "2026-03-05", true)];
+    expect(unitsHeldFrom(records, [sale(2_000_000, "2026-02-01")], bySip)).toBe(900_000);
+  });
+
+  it("rounds half away at 4 decimals and never goes below 0 when everything is sold", () => {
+    // 1 SIP unit of 3 held, sell 1: 2/3 of 1 = 0.6667.
+    expect(unitsHeldFrom([buy(10_000, "2026-01-05", true), buy(20_000, "2026-01-06", false)], [sale(10_000, "2026-02-01")], bySip)).toBe(6_667);
+    expect(unitsHeldFrom([buy(10_000, "2026-01-05", true)], [sale(10_000, "2026-02-01")], bySip)).toBe(0);
+  });
 });

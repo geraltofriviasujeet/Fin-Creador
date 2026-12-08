@@ -1062,12 +1062,12 @@ function SipsTab({ view, onSetUp, onOpen }: { view: InvestmentsView; onSetUp: ()
             <dd className="font-heading text-lg font-bold tabular-nums md:text-xl">{money(t.investedMinor, "INR")}</dd>
           </div>
           <div className={stat}>
-            <dt className={label}>Current value of these funds</dt>
+            <dt className={label}>Current value</dt>
             <dd className="font-heading text-lg font-bold tabular-nums md:text-xl">{money(t.valueMinor, "INR")}</dd>
           </div>
         </dl>
         <p className="border-t border-line pt-2 text-xs text-muted-foreground">
-          Value is the whole holding of {t.fundCount === 1 ? "the fund" : `the ${t.fundCount} funds`} with an SIP, at the latest NAV, units bought outside an SIP included. {PRICES_NOTE}
+          Value counts only the units bought through your SIPs, at the latest NAV; a sale takes from them in proportion. {PRICES_NOTE}
         </p>
       </Card>
       <section aria-labelledby="sip-list-title" className="mt-5 grid gap-2">
@@ -1096,6 +1096,10 @@ function SipsTab({ view, onSetUp, onOpen }: { view: InvestmentsView; onSetUp: ()
                   <span className="grid shrink-0 justify-items-end gap-0.5 text-right">
                     <span className="text-xs text-muted-foreground">Invested</span>
                     <span className="text-sm font-semibold tabular-nums">{money(sip.investedMinor, "INR")}</span>
+                  </span>
+                  <span className="grid shrink-0 justify-items-end gap-0.5 text-right">
+                    <span className="text-xs text-muted-foreground">Current value</span>
+                    <span className="text-sm font-semibold tabular-nums">{sip.valueMinor === null ? "No price" : money(sip.valueMinor, "INR")}</span>
                   </span>
                   <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
                 </button>

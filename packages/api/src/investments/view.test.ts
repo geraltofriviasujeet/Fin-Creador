@@ -258,7 +258,7 @@ describe("SIPs (14.8c)", () => {
     ])
   })
 
-  it("tab totals: active count and monthly from running SIPs, invested through SIPs, value of those funds", () => {
+  it("tab totals: active count and monthly from running SIPs, invested and current value of the SIPs' own units", () => {
     const v = build(
       [
         row("F9", 1_000_000, 500_000, { sipId: "s1", sipDate: "2026-09-05" }), // ₹5,000 by SIP
@@ -278,9 +278,13 @@ describe("SIPs (14.8c)", () => {
       activeCount: 1,
       monthlyMinor: 500_000,
       investedMinor: 1_050_000,
-      valueMinor: 2_400_000, // 400 units of F9 at ₹60 (F8 has no active purchase)
-      fundCount: 1,
+      valueMinor: 1_200_000, // s1's 200 units of F9 at ₹60; the 200 units bought outside the SIP and the archived F8 left out
     })
+    expect(v.sips.map((s) => [s.id, s.unitsHeldScaled, s.valueMinor])).toEqual([
+      ["s1", 2_000_000, 1_200_000],
+      ["s3", 0, 0],
+      ["s22", 0, 0],
+    ])
     // A stopped SIP stays on the SIPs tab but not under its holding.
     expect(v.groups.find((g) => g.instrument.id === "F9")!.sips.map((s) => s.id)).toEqual(["s1"])
   })

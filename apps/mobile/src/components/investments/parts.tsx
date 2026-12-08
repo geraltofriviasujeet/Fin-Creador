@@ -306,10 +306,10 @@ export function SipsTab({ view }: { view: InvestmentsView }) {
           <Fact label="Active SIPs" value={String(t.activeCount)} />
           <Fact label="Every month" value={money(t.monthlyMinor, "INR")} />
           <Fact label="Invested through SIPs" value={money(t.investedMinor, "INR")} />
-          <Fact label="Current value of these funds" value={money(t.valueMinor, "INR")} />
+          <Fact label="Current value" value={money(t.valueMinor, "INR")} />
         </View>
         <Text style={dsText.caption}>
-          {`Value is the whole holding of ${t.fundCount === 1 ? "the fund" : `the ${t.fundCount} funds`} with an SIP, at the latest NAV, units bought outside an SIP included.`}
+          Value counts only the units bought through your SIPs, at the latest NAV; a sale takes from them in proportion.
         </Text>
       </Card>
       <Card style={styles.list}>
@@ -321,7 +321,7 @@ export function SipsTab({ view }: { view: InvestmentsView }) {
             title={sip.instrument.name}
             subtitle={`${money(sip.amountMinor, "INR")} · ${sipDayText(sip.dayOfMonth)}${
               sip.due.length > 0 ? ` · due ${fullDate(sip.due[0]!)}` : sip.next ? ` · next ${fullDate(sip.next)}` : ""
-            } · invested ${money(sip.investedMinor, "INR")}`}
+            } · invested ${money(sip.investedMinor, "INR")} · current value ${sip.valueMinor === null ? "no price" : money(sip.valueMinor, "INR")}`}
             tag={sip.label}
             tagTone={SIP_TAG_TONE[sip.label]}
             onPress={() => router.push(sipSheet("details", { sipId: sip.id }))}

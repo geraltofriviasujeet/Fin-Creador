@@ -166,6 +166,34 @@ The `refresh-prices` Edge Function loads AMFI NAVs and BSE closes into `instrume
    function logs (Dashboard → Edge Functions → refresh-prices → Logs) and
    `cron.job_run_details`. `no_file` for BSE on weekends and exchange holidays is normal.
 
+### Redeploy and run once (after a change to the function, e.g. 14.8c SIP search)
+
+Needs no Docker; the secrets and Vault entries from the first set-up stay as they are.
+
+1. Apply the migrations first (`20261209130000_sip_search.sql` adds the columns the new code
+   writes; deploying before it makes the AMFI upsert fail).
+2. From the repo root on the PR branch (or `main` once merged), signed in with `supabase login`:
+   `supabase functions deploy refresh-prices --use-api --project-ref <dev-project-ref>`
+3. **Run it once now**, in the dev SQL editor (uses the Vault secret, so it never appears on a
+   command line or in shell history); it answers with a request id straight away:
+
+   ```sql
+   select net.http_post(
+     url := (select decrypted_secret from vault.decrypted_secrets where name = 'refresh_prices_url'),
+     headers := jsonb_build_object(
+       'Content-Type', 'application/json',
+       'x-refresh-secret', (select decrypted_secret from vault.decrypted_secrets where name = 'refresh_prices_secret')
+     ),
+     body := '{}'::jsonb,
+     timeout_milliseconds := 30000
+   );
+   ```
+
+4. After about 2 minutes, run the last-7-days query of step 6 above (a new `amfi` row with
+   `finished_at`), then check the SIP search has funds:
+   `select count(*) filter (where sip_eligible) as sip_funds, count(*) filter (where source = 'amfi' and sip_eligible is null) as unclassified from public.instruments;`
+   `sip_funds` should be in the thousands and `unclassified` 0 (or only schemes AMFI no longer lists).
+
 ## 4b. Price refresh on production (Sprint 7 rollout)
 
 After PR #32 is merged and the prod migrations are in (section 1.2, after a backup), from a
