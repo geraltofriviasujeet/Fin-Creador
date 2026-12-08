@@ -4,6 +4,7 @@ import {
   EMPTY_MEMORY,
   MAX_BILL_REMINDERS,
   REMINDER_TEXT,
+  billAndSipReminders,
   billReminders,
   dailyReminders,
   limitNotice,
@@ -151,5 +152,31 @@ describe("dailyReminders", () => {
 describe("wording", () => {
   it("has one setting per type", () => {
     expect(REMINDER_TEXT.types.map((t) => t.type)).toEqual(["bill", "short", "limit", "daily"]);
+  });
+});
+
+describe("SIP reminders (14.8c)", () => {
+  const now = new Date("2026-12-07T05:00:00Z"); // 10:30 AM on 7 Dec in India
+  const day = (date: string, fundName = "Example Flexi Cap Fund") => ({ id: `sip:s1:${date}`, fundName, date });
+
+  it("reminds at 9 AM on the SIP day, with the fund and no amount", () => {
+    const [r] = billAndSipReminders([], [day("2026-12-10")], now, IST);
+    expect(r).toEqual({ id: "sip:s1:2026-12-10", title: "SIP due today", body: "Your Example Flexi Cap Fund SIP is due today.", at: new Date("2026-12-10T03:30:00Z") });
+    expect(r!.body).not.toMatch(/₹|\d/);
+  });
+
+  it("gets no 'Bill due tomorrow' as well, and shares the cap with bills", () => {
+    const sipBill = { id: "sip:s1:2026-12-10", name: "Example Flexi Cap Fund SIP", dueDate: "2026-12-10" };
+    const out = billAndSipReminders([sipBill, bill("b1", "2026-12-09")], [day("2026-12-10")], now, IST);
+    expect(out.map((r) => [r.id, r.title])).toEqual([
+      ["b1", "Bill due tomorrow"],
+      ["sip:s1:2026-12-10", "SIP due today"],
+    ]);
+    const bills = Array.from({ length: 45 }, (_, i) => bill(`b${i}`, `2026-12-${String((i % 20) + 9).padStart(2, "0")}`));
+    expect(billAndSipReminders(bills, [day("2026-12-09")], now, IST)).toHaveLength(MAX_BILL_REMINDERS);
+  });
+
+  it("skips a SIP day whose 9 AM has passed", () => {
+    expect(billAndSipReminders([], [day("2026-12-07")], now, IST)).toEqual([]);
   });
 });

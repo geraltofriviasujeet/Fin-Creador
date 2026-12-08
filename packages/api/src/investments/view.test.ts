@@ -31,6 +31,8 @@ const row = (instrumentId: string, unitsScaled: number, buyPriceScaled: number, 
   archivedAt: null,
   createdAt: `2026-10-01T00:00:0${n % 10}Z`,
   accountId: null,
+  sipId: null,
+  sipDate: null,
   ...over,
 })
 

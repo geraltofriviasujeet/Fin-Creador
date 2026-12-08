@@ -1,6 +1,7 @@
 import { type UserClient, userToday } from "../income/client"
 import type { Database } from "../database.types"
 import { type FdCompounding, MONEY_ACCOUNT_KINDS } from "@fin-creador/domain"
+import { SIP_COLUMNS, toSipRow, toSipSkip } from "./sips"
 import type { Instrument, InstrumentKind, InvestmentsData } from "./view"
 
 // Loads what the Investments page and the Overview card need, as the signed-in user (RLS:
@@ -36,10 +37,10 @@ export function toInstrument(row: InstrumentRow): Instrument {
 export async function loadInvestmentsData(supabase: UserClient, { accounts: withAccounts = true }: { accounts?: boolean } = {}): Promise<InvestmentsDataLoad> {
   const day = await userToday(supabase)
   if (!day.ok) return day
-  const [{ data, error }, sales, deposits, accounts, balances] = await Promise.all([
+  const [{ data, error }, sales, deposits, accounts, balances, sips, skips] = await Promise.all([
     supabase
       .from("investments")
-      .select(`id, instrument_id, units_scaled, buy_price_scaled, buy_date, isin_at_entry, archived_at, created_at, account_id, instruments (${INSTRUMENT_COLUMNS})`),
+      .select(`id, instrument_id, units_scaled, buy_price_scaled, buy_date, isin_at_entry, archived_at, created_at, account_id, sip_id, sip_date, instruments (${INSTRUMENT_COLUMNS})`),
     supabase
       .from("investment_sales")
       .select(`id, instrument_id, units_scaled, price_scaled, sold_on, account_id, created_at, instruments (${INSTRUMENT_COLUMNS})`),
@@ -57,12 +58,15 @@ export async function loadInvestmentsData(supabase: UserClient, { accounts: with
           .order("created_at")
       : { data: [], error: null },
     withAccounts ? supabase.from("account_balances").select("account_id, inflow_minor, outflow_minor") : { data: [], error: null },
+    // SIPs (14.8c), with the fund's details for one whose purchases are all gone.
+    supabase.from("investment_sips").select(`${SIP_COLUMNS}, instruments (${INSTRUMENT_COLUMNS})`),
+    supabase.from("investment_sip_skips").select("id, sip_id, occurrence_date, reason"),
   ])
-  if (error || !data || sales.error || !sales.data || deposits.error || !deposits.data || accounts.error || balances.error) {
+  if (error || !data || sales.error || !sales.data || deposits.error || !deposits.data || accounts.error || balances.error || sips.error || !sips.data || skips.error || !skips.data) {
     return { ok: false, reason: "unavailable" }
   }
   const instruments = new Map<string, Instrument>()
-  for (const row of [...data, ...sales.data]) if (row.instruments) instruments.set(row.instrument_id, toInstrument(row.instruments))
+  for (const row of [...data, ...sales.data, ...sips.data]) if (row.instruments) instruments.set(row.instrument_id, toInstrument(row.instruments))
   const sums = new Map(balances.data.map((b) => [b.account_id, b]))
   return {
     ok: true,
@@ -91,6 +95,8 @@ export async function loadInvestmentsData(supabase: UserClient, { accounts: with
         archivedAt: h.archived_at,
         createdAt: h.created_at,
         accountId: h.account_id,
+        sipId: h.sip_id,
+        sipDate: h.sip_date,
       })),
       sales: sales.data.map((x) => ({
         id: x.id,
@@ -101,6 +107,11 @@ export async function loadInvestmentsData(supabase: UserClient, { accounts: with
         accountId: x.account_id,
         createdAt: x.created_at,
       })),
+      sipData: {
+        sips: sips.data.map(toSipRow),
+        skips: skips.data.map(toSipSkip),
+        recorded: data.flatMap((h) => (h.sip_id && h.sip_date ? [{ sipId: h.sip_id, sipDate: h.sip_date }] : [])),
+      },
       accounts: accounts.data.map((a) => ({
         id: a.id,
         name: a.name,

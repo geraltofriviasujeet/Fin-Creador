@@ -1,4 +1,4 @@
-import { type DepositItem, type HoldingGroup, type HoldingItem, type SaleItem, fullDate, money } from "@fin-creador/api";
+import { type DepositItem, type HoldingGroup, type HoldingItem, type SaleItem, type SipItem, type WriteResult, fullDate, money, setSipPaused, sipDayText, undoSipSkip } from "@fin-creador/api";
 import { type PortfolioTotals, formatPriceScaled, formatUnits } from "@fin-creador/domain";
 import { FD_COMPOUNDING_OPTIONS } from "@fin-creador/schemas";
 import { useRouter } from "expo-router";
@@ -7,7 +7,8 @@ import type { ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 import { Text } from "@/components/app-text";
 import { Button, Card, Tag } from "@/components/ds";
-import { depositSheet, holdingSheet, sellSheet } from "@/lib/investments-data";
+import { depositSheet, holdingSheet, recordSipSheet, sellSheet, sipSheet } from "@/lib/investments-data";
+import { getSupabase } from "@/lib/supabase";
 import {
   KIND_LABEL,
   daysLeftText,
@@ -89,7 +90,7 @@ export function Summary({
 }
 
 /** One fund or share: units, average buy price, the last price with its date, value, profit or loss, and its records. */
-export function GroupCard({ group, busy }: { group: HoldingGroup; busy: boolean }) {
+export function GroupCard({ group, today, busy, quick }: { group: HoldingGroup; today: string; busy: boolean; quick: (write: () => Promise<WriteResult>) => void }) {
   const router = useRouter();
   const { instrument } = group;
   const nav = instrument.source === "amfi";
@@ -146,7 +147,20 @@ export function GroupCard({ group, busy }: { group: HoldingGroup; busy: boolean 
         ) : (
           <Tag label="All sold" />
         )}
+        {instrument.kind === "fund" && group.sips.length === 0 ? (
+          <Button
+            label="Set up SIP"
+            variant="secondary"
+            size="small"
+            disabled={busy}
+            accessibilityLabel={`Set up SIP on ${instrument.name}`}
+            onPress={() => router.push(sipSheet("setup", { instrumentId: instrument.id }))}
+          />
+        ) : null}
       </View>
+      {group.sips.map((sip) => (
+        <SipBlock key={sip.id} sip={sip} fundName={instrument.name} today={today} busy={busy} quick={quick} />
+      ))}
       <Text style={dsText.caption}>{group.records.length === 1 ? "Purchase" : `Purchases (${group.records.length})`}</Text>
       <View accessibilityLabel={`Purchases of ${instrument.name}`} style={styles.records}>
         {group.records.map((r, i) => (
@@ -172,6 +186,92 @@ export function GroupCard({ group, busy }: { group: HoldingGroup; busy: boolean 
         </>
       ) : null}
     </Card>
+  );
+}
+
+/**
+ * An SIP (14.8c): amount, day and account; each due instalment with "Record this SIP" and Skip;
+ * Edit, Pause or Resume, Stop, and Undo for the latest skip.
+ */
+export function SipBlock({
+  sip,
+  fundName,
+  today,
+  busy,
+  quick,
+  showFund = false,
+}: {
+  sip: SipItem;
+  fundName: string;
+  today: string;
+  busy: boolean;
+  quick: (write: () => Promise<WriteResult>) => void;
+  showFund?: boolean;
+}) {
+  const router = useRouter();
+  const paused = sip.status === "paused";
+  const details = [
+    sipDayText(sip.dayOfMonth),
+    sip.accountId ? "paid from an account" : "not taken from an account",
+    sip.endDate ? `until ${fullDate(sip.endDate)}` : "",
+    sip.next ? `next ${fullDate(sip.next)}` : "",
+  ].filter(Boolean);
+  return (
+    <View style={styles.records}>
+      <View style={styles.record}>
+        <View style={styles.titleRow}>
+          <Text style={[dsText.bodyStrong, styles.shrink]}>{`${showFund ? `${fundName}: ` : ""}SIP ${money(sip.amountMinor, "INR")} a month`}</Text>
+          {paused ? <Tag label="Paused" /> : null}
+        </View>
+        <Text style={dsText.caption}>{details.join(" · ")}</Text>
+        {paused ? <Text style={dsText.caption}>Nothing is due while paused. Resuming skips the instalments that fell while it was paused.</Text> : null}
+        <View style={styles.actions}>
+          <Button label="Edit" variant="secondary" size="small" disabled={busy} accessibilityLabel={`Edit SIP on ${fundName}`} onPress={() => router.push(sipSheet("edit", { sipId: sip.id }))} />
+          <Button
+            label={paused ? "Resume" : "Pause"}
+            variant="secondary"
+            size="small"
+            disabled={busy}
+            accessibilityLabel={`${paused ? "Resume" : "Pause"} SIP on ${fundName}`}
+            onPress={() => quick(() => setSipPaused(getSupabase(), { sipId: sip.id, paused: !paused }))}
+          />
+          <Button label="Stop" variant="secondary" size="small" disabled={busy} accessibilityLabel={`Stop SIP on ${fundName}`} onPress={() => router.push(sipSheet("stop", { sipId: sip.id }))} />
+        </View>
+      </View>
+      {sip.due.map((date) => (
+        <View key={date} style={[styles.record, styles.divider]}>
+          <View style={styles.titleRow}>
+            <Text style={dsText.body}>{`SIP due ${fullDate(date)}`}</Text>
+            {date < today ? <Tag label="Overdue" tone="warning" /> : null}
+          </View>
+          <View style={styles.actions}>
+            <Button
+              label="Record this SIP"
+              size="small"
+              disabled={busy}
+              accessibilityLabel={`Record SIP of ${fullDate(date)} on ${fundName}`}
+              onPress={() => router.push(recordSipSheet(sip.id, date))}
+            />
+            <Button label="Skip" variant="secondary" size="small" disabled={busy} accessibilityLabel={`Skip SIP of ${fullDate(date)} on ${fundName}`} onPress={() => router.push(sipSheet("skip", { sipId: sip.id, date }))} />
+          </View>
+        </View>
+      ))}
+      {sip.lastSkip ? (
+        <View style={[styles.record, styles.divider]}>
+          <Text style={dsText.caption}>{`Skipped ${fullDate(sip.lastSkip.occurrenceDate)}${sip.lastSkip.reason ? ` (${sip.lastSkip.reason})` : ""}`}</Text>
+          <View style={styles.actions}>
+            <Button
+              label="Undo skip"
+              variant="secondary"
+              size="small"
+              disabled={busy}
+              accessibilityLabel={`Undo skip of ${fullDate(sip.lastSkip.occurrenceDate)} on ${fundName}`}
+              onPress={() => quick(() => undoSipSkip(getSupabase(), { skipId: sip.lastSkip!.id }))}
+            />
+          </View>
+        </View>
+      ) : null}
+    </View>
   );
 }
 
@@ -213,6 +313,7 @@ function RecordRow({
       <Text style={dsText.body}>{name}</Text>
       <Text style={dsText.caption}>
         at {formatPriceScaled(item.buyPriceScaled)} · invested {money(item.figures.investedMinor, "INR")}
+        {item.sipDate ? ` · SIP of ${fullDate(item.sipDate)}` : ""}
         {item.accountId ? " · paid from an account" : " · bought earlier"}
       </Text>
       {item.identifierChanged ? <Tag label="Identifier changed, check your units" tone="danger" /> : null}

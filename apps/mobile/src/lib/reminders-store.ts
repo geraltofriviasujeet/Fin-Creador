@@ -3,7 +3,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as Notifications from "expo-notifications";
 import { AndroidImportance, IosAuthorizationStatus } from "expo-notifications";
 import { Linking, Platform } from "react-native";
-import { DAILY_TEXT, type Notice, EMPTY_MEMORY, type ReminderMemory, billReminders, dailyReminders, limitNotice, parseMemory, remindersKey, serializeMemory, shortfallNotice } from "./reminders";
+import { DAILY_TEXT, type Notice, EMPTY_MEMORY, type ReminderMemory, billAndSipReminders, dailyReminders, limitNotice, parseMemory, remindersKey, serializeMemory, shortfallNotice } from "./reminders";
 import { getSupabase } from "./supabase";
 
 // Reminders (14.7): local notifications only (expo-notifications; no push server, no FCM/APNs
@@ -99,7 +99,8 @@ async function sync(userId: string, home: HomeData, now: Date): Promise<void> {
   const { settings } = memory;
 
   if (settings.bill) {
-    for (const r of billReminders(home.safe.bills, now, home.timeZone)) {
+    // Bills the day before; SIPs (14.8c) on the SIP day.
+    for (const r of billAndSipReminders(home.safe.bills, home.sipDays, now, home.timeZone)) {
       await Notifications.scheduleNotificationAsync({
         content: { title: r.title, body: r.body },
         trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: r.at, channelId: CHANNEL },

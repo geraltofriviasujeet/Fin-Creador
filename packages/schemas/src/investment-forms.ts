@@ -79,12 +79,17 @@ export function holdingFormSchema({ today }: { today: string }) {
       entry: text.pipe(z.enum(["", "units", "amount"])),
       amount: text,
       accountId: accountChoice("Choose the account you paid from"),
+      // 14.8c: the SIP instalment this new purchase records (both or neither).
+      sipId: uuidOrEmpty("SIP not found"),
+      sipDate: text,
     })
     .transform((v, ctx) => {
       const fail = (path: string, message: string) => {
         ctx.addIssue({ code: "custom", path: [path], message });
         return z.NEVER;
       };
+      if (!v.holdingId && (v.sipId !== "") !== (v.sipDate !== "")) return fail("sipId", "Please reopen the form and try again");
+      if (v.sipDate !== "" && !isIsoDate(v.sipDate)) return fail("sipId", "Please reopen the form and try again");
       if (!v.holdingId) {
         if (!v.instrumentId) return fail("instrumentId", "Choose a fund or share from the search");
         if (!v.idempotencyKey) return fail("idempotencyKey", "Please reopen the form and try again");
@@ -132,6 +137,8 @@ export function holdingFormSchema({ today }: { today: string }) {
         buyDate: v.buyDate,
         idempotencyKey: v.holdingId ? null : v.idempotencyKey,
         accountId: v.accountId,
+        sipId: v.holdingId || !v.sipId ? null : v.sipId,
+        sipDate: v.holdingId || !v.sipId ? null : v.sipDate,
       };
     });
 }
@@ -210,3 +217,65 @@ export function saleFormSchema({ today, heldUnitsScaled }: { today: string; held
 }
 
 export type SaleFormOutput = z.output<ReturnType<typeof saleFormSchema>>;
+
+/** "Paid from" on an SIP (14.8c): none means the instalments move no money. */
+export const SIP_NO_ACCOUNT_LABEL = "Don't take from any account";
+
+/**
+ * Set up an SIP on a mutual fund (no `sipId`: fund, day, start date and request key required) or
+ * edit one (`sipId`: only the amount, end date and account change; the day and start date stay).
+ * The amount is in INR. The first instalment can't be before `today` (the person's local date);
+ * earlier purchases are added with "Add more". Mirrors investment_sips' checks (FC083, FC084).
+ */
+export function sipFormSchema({ today }: { today: string }) {
+  return z
+    .object({
+      sipId: uuidOrEmpty("SIP not found"),
+      instrumentId: uuidOrEmpty("Choose a mutual fund"),
+      amount: text,
+      dayOfMonth: text,
+      startDate: text,
+      endDate: text,
+      accountId: accountChoice("Choose the account it is paid from"),
+      idempotencyKey: uuidOrEmpty("Please reopen the form and try again"),
+    })
+    .transform((v, ctx) => {
+      const fail = (path: string, message: string) => {
+        ctx.addIssue({ code: "custom", path: [path], message });
+        return z.NEVER;
+      };
+      if (!v.sipId) {
+        if (!v.instrumentId) return fail("instrumentId", "Choose a mutual fund");
+        if (!v.idempotencyKey) return fail("idempotencyKey", "Please reopen the form and try again");
+      }
+      const amount = parseAmount(v.amount, "INR");
+      if (!amount.ok) return fail("amount", amount.error === "empty" ? "Enter the SIP amount" : "Enter an amount, e.g. 5,000");
+      if (amount.minor <= 0) return fail("amount", "The amount must be more than zero");
+      if (amount.minor > 10_000_000_000_000) return fail("amount", "That amount is too large");
+      let dayOfMonth = 0;
+      let startDate = "";
+      if (!v.sipId) {
+        dayOfMonth = /^\d{1,2}$/.test(v.dayOfMonth) ? Number(v.dayOfMonth) : 0;
+        if (dayOfMonth < 1 || dayOfMonth > 31) return fail("dayOfMonth", "Enter a day from 1 to 31");
+        if (!isIsoDate(v.startDate)) return fail("startDate", "Enter a valid date");
+        if (v.startDate < today) return fail("startDate", "The first instalment can't be before today");
+        startDate = v.startDate;
+      }
+      if (v.endDate !== "") {
+        if (!isIsoDate(v.endDate)) return fail("endDate", "Enter a valid date");
+        if (!v.sipId && v.endDate < startDate) return fail("endDate", "The end date can't be before the start");
+      }
+      return {
+        sipId: v.sipId || null,
+        instrumentId: v.sipId ? null : v.instrumentId,
+        amountMinor: amount.minor,
+        dayOfMonth: v.sipId ? null : dayOfMonth,
+        startDate: v.sipId ? null : startDate,
+        endDate: v.endDate === "" ? null : v.endDate,
+        accountId: v.accountId,
+        idempotencyKey: v.sipId ? null : v.idempotencyKey,
+      };
+    });
+}
+
+export type SipFormOutput = z.output<ReturnType<typeof sipFormSchema>>;

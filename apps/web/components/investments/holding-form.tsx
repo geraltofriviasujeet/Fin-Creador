@@ -3,8 +3,8 @@
 import { useEffect, useMemo, useRef, useState } from "react"
 import { Search } from "lucide-react"
 import { type HoldingItem, type Instrument, type InstrumentKind, type WriteResult, SEARCH_MIN_LENGTH, newRequestKey } from "@fin-creador/api"
-import { formatPriceScaled, holdingFigures, scaledToInputString } from "@fin-creador/domain"
-import { NO_ACCOUNT, type PayingAccount, holdingFormSchema } from "@fin-creador/schemas"
+import { formatPriceScaled, holdingFigures, minorToInputString, scaledToInputString } from "@fin-creador/domain"
+import { NO_ACCOUNT, type PayingAccount, SIP_NO_ACCOUNT_LABEL, holdingFormSchema } from "@fin-creador/schemas"
 import { saveHoldingAction, searchInstrumentsAction } from "@/app/(app)/investments/actions"
 import { fullDate, money } from "@/components/transactions/display"
 import { Button } from "@/components/ui/button"
@@ -20,7 +20,8 @@ import { KindChip, ProfitText, priceLabel } from "./display"
 // one (the instrument stays). "Add more" (14.8b) opens it on a holding's instrument (`preset`),
 // with no search. A fund can be entered by the amount paid, with the units or the NAV; with
 // neither, the NAV we hold is used when it is the buy date's. The preview uses the same shared
-// schema and domain maths the server uses to save it.
+// schema and domain maths the server uses to save it. "Record this SIP" (14.8c, `sip`) opens it on
+// the fund by amount, with the SIP's amount, date and account filled in.
 
 const NETWORK = "We couldn't reach the server. Your details are kept; try again."
 const PREVIEW_KEY = "00000000-0000-4000-8000-000000000000"
@@ -47,6 +48,7 @@ export function HoldingForm({
   kind,
   accounts,
   defaultAccountId,
+  sip,
   onDone,
 }: {
   today: string
@@ -58,6 +60,8 @@ export function HoldingForm({
   accounts: readonly PayingAccount[]
   /** A new buy starts on the last-used account; none means "Already own this". */
   defaultAccountId: string | null
+  /** Record this SIP instalment (with `preset`, the SIP's fund). */
+  sip?: { sipId: string; date: string; amountMinor: number; accountId: string | null }
   onDone: () => void
 }) {
   const [instrument, setInstrument] = useState<Instrument | null>(item?.instrument ?? preset ?? null)
@@ -69,9 +73,13 @@ export function HoldingForm({
   const [values, setValues] = useState<Values>(() =>
     item
       ? { units: scaledToInputString(item.unitsScaled), buyPrice: scaledToInputString(item.buyPriceScaled), buyDate: item.buyDate, amount: "" }
-      : { units: "", buyPrice: "", buyDate: today, amount: "" },
+      : sip
+        ? { units: "", buyPrice: "", buyDate: sip.date, amount: minorToInputString(sip.amountMinor, "INR") }
+        : { units: "", buyPrice: "", buyDate: today, amount: "" },
   )
-  const [accountId, setAccountId] = useState<string>(() => (item ? (item.accountId ?? NO_ACCOUNT) : (defaultAccountId ?? NO_ACCOUNT)))
+  const [accountId, setAccountId] = useState<string>(() =>
+    item ? (item.accountId ?? NO_ACCOUNT) : sip ? (sip.accountId ?? NO_ACCOUNT) : (defaultAccountId ?? NO_ACCOUNT),
+  )
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [formError, setFormError] = useState<string | null>(null)
   const [pending, save] = useSaveTransition()
@@ -102,6 +110,8 @@ export function HoldingForm({
           holdingId: item?.id ?? "",
           instrumentId: item ? "" : instrument.id,
           idempotencyKey: item ? "" : requestKey,
+          sipId: sip?.sipId ?? "",
+          sipDate: sip?.date ?? "",
         })
       } catch {
         result = { status: "error", message: NETWORK }
@@ -193,7 +203,7 @@ export function HoldingForm({
           value={accountId}
           error={errors.accountId}
           onChange={setAccountId}
-          noneLabel="Already own this (bought earlier)"
+          noneLabel={sip ? SIP_NO_ACCOUNT_LABEL : "Already own this (bought earlier)"}
           noneHint="Your bank balance won't change."
           accountHint="It moves to Investments: not counted as spending."
         />
@@ -221,7 +231,7 @@ export function HoldingForm({
         <div className="flex shrink-0 gap-2">
           <DialogClose render={<Button type="button" variant="secondary" />}>Cancel</DialogClose>
           <Button type="submit" size="lg" disabled={pending} aria-busy={pending}>
-            {pending ? "Saving…" : item ? "Save changes" : preset ? "Add purchase" : "Add holding"}
+            {pending ? "Saving…" : item ? "Save changes" : sip ? "Record SIP" : preset ? "Add purchase" : "Add holding"}
           </Button>
         </div>
       </div>

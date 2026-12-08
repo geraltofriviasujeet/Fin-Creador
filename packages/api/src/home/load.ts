@@ -3,6 +3,7 @@ import { allPages } from "../all-pages"
 import { buildGoalsView, loadGoalsData } from "../goals"
 import type { UserClient } from "../income/client"
 import { buildLoansView, loadLoansData } from "../loans"
+import { loadSipData } from "../investments/sips"
 import { loadRecurringData } from "../recurring"
 import { type SpendLimit, loadSpendLimit } from "../spend-limit/load"
 import { loadTransactionsContext } from "../transactions/load"
@@ -94,15 +95,16 @@ export async function loadHomeData(supabase: UserClient, now: Date = new Date())
   if (!context.ok) return context
   const { today } = context.data
 
-  const [recurring, loans, goals, profile, todayRows, spendLimit] = await Promise.all([
+  const [recurring, loans, goals, profile, todayRows, spendLimit, sips] = await Promise.all([
     loadRecurringData(supabase),
     loadLoansData(supabase),
     loadGoalsData(supabase),
     supabase.from("profiles").select("display_name").maybeSingle(),
     loadTodayEntries(supabase, today),
     loadSpendLimitInputs(supabase, today),
+    loadSipData(supabase),
   ])
-  if (!recurring.ok || !loans.ok || !goals.ok || profile.error || !todayRows || !spendLimit) {
+  if (!recurring.ok || !loans.ok || !goals.ok || profile.error || !todayRows || !spendLimit || !sips) {
     const signedOut = [loans, goals].some((r) => !r.ok && r.reason === "unauthenticated")
     return { ok: false, reason: signedOut ? "unauthenticated" : "unavailable" }
   }
@@ -119,6 +121,7 @@ export async function loadHomeData(supabase: UserClient, now: Date = new Date())
       spending: goals.data.spending,
       todayEntries: todayRows,
       ...spendLimit,
+      sips,
     }),
   }
 }

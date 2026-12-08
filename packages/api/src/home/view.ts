@@ -18,12 +18,15 @@ import {
   limitExceedsMoneyAfterBills,
   nextIncomeDate,
   occurrencesBetween,
+  sipDueDates,
+  sipUpcomingDates,
   postedActivity,
   safeToSpend,
   spendLimitToday,
   summarizeHoldings,
 } from "@fin-creador/domain"
 import type { GoalsView } from "../goals/view"
+import { type HomeSipData, sipState } from "../investments/sips"
 import { type BellReminder, bellReminders } from "../loans/load"
 import type { LoansView } from "../loans/view"
 import { type DueBack, dueBack } from "../lending/view"
@@ -56,7 +59,7 @@ export type TodayEntry = {
   paymentId: string | null
 }
 
-export type HomeBillKind = "bill" | "emi" | "card" | "borrowing" | "statutory"
+export type HomeBillKind = "bill" | "emi" | "card" | "borrowing" | "statutory" | "sip"
 
 /** A bill, EMI, card due, repayment or statutory due still to pay. */
 export type HomeBill = SafeToSpendBill & {
@@ -67,6 +70,8 @@ export type HomeBill = SafeToSpendBill & {
   accountName: string | null
   /** Recurring bills: the category's icon key (for the row's icon). */
   icon: string | null
+  /** An SIP instalment (14.8c): what "Record this SIP" opens. */
+  sip?: { sipId: string; instrumentId: string; date: IsoDate; fundName: string }
 }
 
 export type HomeAccount = { id: string; label: string; kind: "bank" | "cash" | "other"; currency: string; balanceMinor: number; inTotal: boolean }
@@ -116,6 +121,11 @@ export type HomeData = {
   money: { totalMinor: number; accounts: HomeAccount[] }
   /** The bell: the same list as the web's (loadBellReminders). */
   reminders: BellReminder[]
+  /**
+   * SIP instalments from today to UPCOMING_DAYS ahead (14.8c), for the phone's SIP-day reminder
+   * (bill reminders leave them out). Paused SIPs have none.
+   */
+  sipDays: { id: string; fundName: string; date: IsoDate }[]
 }
 
 export type HomeInput = {
@@ -132,6 +142,8 @@ export type HomeInput = {
   spendLimit: SpendLimit | null
   /** Expense and refund entries from the limit's period start to yesterday ([] without a limit; loadSpendLimitInputs). */
   earlierEntries: readonly TodayEntry[]
+  /** SIPs (14.8c; loadSipData); omitted = none. */
+  sips?: HomeSipData
 }
 
 const toSchedule = (r: { frequency: Schedule["frequency"]; startDate: IsoDate; endDate: IsoDate | null }): Schedule => ({
@@ -217,12 +229,14 @@ export function homeBills({
   context,
   today,
   until,
+  sips,
 }: {
   recurring: RecurringData
   loans: LoansView
   context: TransactionsContext
   today: IsoDate
   until: IsoDate
+  sips?: HomeSipData
 }): HomeBill[] {
   const accounts = new Map(context.accounts.map((a) => [a.id, a]))
   const categories = new Map<string, LedgerCategory>(context.categories.map((c) => [c.id, c]))
@@ -328,6 +342,27 @@ export function homeBills({
     })
   }
 
+  // SIP instalments (14.8c): every missed one stays due (overdue) until recorded or skipped.
+  for (const sip of sips?.sips ?? []) {
+    const state = sipState(sip, sips!)
+    const fundName = sips!.fundNames.get(sip.id) ?? "Mutual fund"
+    for (const date of [...sipDueDates(state, today), ...sipUpcomingDates(state, today, until)]) {
+      bills.push({
+        id: `sip:${sip.id}:${date}`,
+        kind: "sip",
+        overdue: date < today,
+        name: `${fundName} SIP`,
+        dueDate: date,
+        amountMinor: sip.amountMinor,
+        currency: "INR",
+        accountId: sip.accountId,
+        accountName: nameOf(sip.accountId),
+        icon: null,
+        sip: { sipId: sip.id, instrumentId: sip.instrumentId, date, fundName },
+      })
+    }
+  }
+
   return bills.sort((a, b) => a.dueDate.localeCompare(b.dueDate) || a.id.localeCompare(b.id))
 }
 
@@ -381,7 +416,7 @@ export function buildHome(input: HomeInput): HomeData {
   const upcomingEnd = addDays(today, UPCOMING_DAYS)
   const candidates = [upcomingEnd, monthRange(today).end, next ? addDays(next, -1) : today].sort()
   const until = candidates.at(-1) ?? upcomingEnd
-  const bills = homeBills({ recurring, loans, context, today, until })
+  const bills = homeBills({ recurring, loans, context, today, until, sips: input.sips })
 
   const lendings = loans.lent?.lendings ?? []
   // "Won't get it back" is an expense on a lent account: spending in the month's figures, but
@@ -395,7 +430,8 @@ export function buildHome(input: HomeInput): HomeData {
     currency,
     accounts: homeAccounts(context.accounts, todayEntries, currency, lentIds),
     incomes,
-    bills,
+    // An SIP with no "Paid from" takes nothing from an account here (14.8c): Coming up only.
+    bills: bills.filter((b) => b.kind !== "sip" || b.accountId !== null),
     goals: homeGoals(goals),
     spentTodayMinor,
     lentTodayMinor: lentTodayMinor(context, lendings, todayEntries, today),
@@ -449,5 +485,6 @@ export function buildHome(input: HomeInput): HomeData {
     where: { spentMinor: addMinor(...categories.map((c) => c.spentMinor)), categories: categories.slice(0, HOME_CATEGORY_LIMIT) },
     money: { totalMinor: holdings.totalAvailableMinor, accounts },
     reminders: bellReminders(loans),
+    sipDays: bills.flatMap((b) => (b.sip && b.dueDate >= today && b.dueDate <= upcomingEnd ? [{ id: b.id, fundName: b.sip.fundName, date: b.dueDate }] : [])),
   }
 }

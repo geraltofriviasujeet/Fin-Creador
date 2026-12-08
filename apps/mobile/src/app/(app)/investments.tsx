@@ -5,7 +5,7 @@ import { useCallback, useState } from "react";
 import { RefreshControl, StyleSheet, View } from "react-native";
 import { Text } from "@/components/app-text";
 import { Button, Card, SegmentedControl } from "@/components/ds";
-import { ArchivedDepositRow, ArchivedHoldingRow, DepositCard, GroupCard, Summary } from "@/components/investments/parts";
+import { ArchivedDepositRow, ArchivedHoldingRow, DepositCard, GroupCard, SipBlock, Summary } from "@/components/investments/parts";
 import { PageHeader } from "@/components/page-header";
 import { SectionProblem, SectionSkeleton, SectionUnavailable } from "@/components/plan/section-state";
 import { Screen } from "@/components/screen";
@@ -73,6 +73,8 @@ function Investments({ view, refresh }: { view: InvestmentsView; refresh: () => 
   const archivedCount = archived.holdings.length + archived.deposits.length;
   const category = tab === "all" ? null : view.categories.find((c) => c.category === tab)!;
   const empty = sections.length === 0 && deposits.length === 0;
+  // SIPs (14.8c) whose fund has no purchase left: still due, listed on their own.
+  const orphanSips = view.sips.filter((s) => !view.groups.some((g) => g.instrument.id === s.instrumentId));
 
   async function restore(write: () => Promise<Parameters<typeof explainFailure>[0]>) {
     if (busy) return;
@@ -119,10 +121,22 @@ function Investments({ view, refresh }: { view: InvestmentsView; refresh: () => 
             {`${CATEGORY_LABEL[s.category]} (${s.groups.length})`}
           </Text>
           {s.groups.map((g) => (
-            <GroupCard key={g.instrument.id} group={g} busy={busy} />
+            <GroupCard key={g.instrument.id} group={g} today={view.today} busy={busy} quick={(write) => void restore(write)} />
           ))}
         </View>
       ))}
+      {(tab === "all" || tab === "funds") && orphanSips.length > 0 ? (
+        <View style={styles.section}>
+          <Text accessibilityRole="header" style={dsText.cardTitle}>
+            Other SIPs
+          </Text>
+          <Card>
+            {orphanSips.map((sip) => (
+              <SipBlock key={sip.id} sip={sip} fundName={sip.instrument.name} today={view.today} busy={busy} quick={(write) => void restore(write)} showFund />
+            ))}
+          </Card>
+        </View>
+      ) : null}
       {deposits.length > 0 ? (
         <View style={styles.section}>
           <Text accessibilityRole="header" style={dsText.cardTitle}>

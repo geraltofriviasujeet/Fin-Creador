@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { NO_ACCOUNT, UNITS_OR_NAV, holdingFormSchema, saleFormSchema } from "./investment-forms";
+import { NO_ACCOUNT, UNITS_OR_NAV, holdingFormSchema, saleFormSchema, sipFormSchema } from "./investment-forms";
 
 const KEY = "6f1c2a8e-3b4d-4e5f-8a9b-0c1d2e3f4a5b";
 const INSTRUMENT = "0b9c8d7e-6f5a-4b3c-9d2e-1f0a9b8c7d6e";
@@ -22,6 +22,8 @@ describe("holdingFormSchema", () => {
       buyDate: today,
       idempotencyKey: KEY,
       accountId: null,
+      sipId: null,
+      sipDate: null,
     });
   });
 
@@ -34,6 +36,8 @@ describe("holdingFormSchema", () => {
       buyDate: "2024-02-29",
       idempotencyKey: null,
       accountId: null,
+      sipId: null,
+      sipDate: null,
     });
   });
 
@@ -150,3 +154,56 @@ describe("paid from / received in and the sale form (14.8b)", () => {
     expect(ok.safeParse({ ...sale, price: "0" }).error?.issues[0]).toMatchObject({ path: ["price"], message: "The price must be more than zero" })
   })
 })
+
+describe("SIPs (14.8c)", () => {
+  const SIP = "2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e";
+  const ACCOUNT = "3c4d5e6f-7a8b-4c9d-8e0f-1a2b3c4d5e6f";
+  const sips = sipFormSchema({ today });
+  const sipErrors = (result: ReturnType<typeof sips.safeParse>) =>
+    result.success ? {} : Object.fromEntries(result.error.issues.map((i) => [String(i.path[0]), i.message]));
+  const setUp = { instrumentId: INSTRUMENT, amount: "5,000", dayOfMonth: "5", startDate: "2026-11-05", endDate: "", accountId: ACCOUNT, idempotencyKey: KEY };
+
+  it("sets up an SIP: amount in paise, day, start, account", () => {
+    expect(sips.parse(setUp)).toEqual({
+      sipId: null,
+      instrumentId: INSTRUMENT,
+      amountMinor: 500_000,
+      dayOfMonth: 5,
+      startDate: "2026-11-05",
+      endDate: null,
+      accountId: ACCOUNT,
+      idempotencyKey: KEY,
+    });
+    expect(sips.parse({ ...setUp, accountId: NO_ACCOUNT }).accountId).toBeNull();
+  });
+
+  it("refuses a start before today, a bad day, an end before the start and no amount", () => {
+    expect(sipErrors(sips.safeParse({ ...setUp, startDate: "2026-10-25" }))).toEqual({ startDate: "The first instalment can't be before today" });
+    expect(sipErrors(sips.safeParse({ ...setUp, dayOfMonth: "32" }))).toEqual({ dayOfMonth: "Enter a day from 1 to 31" });
+    expect(sipErrors(sips.safeParse({ ...setUp, dayOfMonth: "1.5" }))).toEqual({ dayOfMonth: "Enter a day from 1 to 31" });
+    expect(sipErrors(sips.safeParse({ ...setUp, endDate: "2026-11-04" }))).toEqual({ endDate: "The end date can't be before the start" });
+    expect(sipErrors(sips.safeParse({ ...setUp, amount: "" }))).toEqual({ amount: "Enter the SIP amount" });
+    expect(sipErrors(sips.safeParse({ ...setUp, amount: "0" }))).toHaveProperty("amount");
+  });
+
+  it("an edit changes only the amount, end date and account", () => {
+    expect(sips.parse({ sipId: SIP, amount: "6000", dayOfMonth: "", startDate: "", endDate: "2027-03-05", accountId: "" })).toEqual({
+      sipId: SIP,
+      instrumentId: null,
+      amountMinor: 600_000,
+      dayOfMonth: null,
+      startDate: null,
+      endDate: "2027-03-05",
+      accountId: null,
+      idempotencyKey: null,
+    });
+  });
+
+  it("a purchase records an instalment with both the SIP and its date", () => {
+    const byAmount = { ...add, entry: "amount", amount: "5000", units: "", buyPrice: "50", sipId: SIP, sipDate: "2026-10-05" };
+    expect(schema.parse(byAmount)).toMatchObject({ unitsScaled: 1_000_000, sipId: SIP, sipDate: "2026-10-05" });
+    expect(errors(schema.safeParse({ ...byAmount, sipDate: "" }))).toEqual({ sipId: "Please reopen the form and try again" });
+    // An edit never changes the link.
+    expect(schema.parse({ ...byAmount, holdingId: HOLDING })).toMatchObject({ sipId: null, sipDate: null });
+  });
+});

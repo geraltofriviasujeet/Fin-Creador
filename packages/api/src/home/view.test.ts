@@ -6,6 +6,7 @@ import type { SpendLimit } from "../spend-limit/load"
 import type { LedgerAccount, LedgerCategory, TransactionsContext } from "../transactions/types"
 import { lending } from "../lending/test-lending"
 import { heroText, lentTodayLine, shortWarnings } from "./text"
+import type { HomeSipData } from "../investments/sips"
 import { HOME_COMING_UP_LIMIT, type HomeInput, type TodayEntry, buildHome, homeAccounts } from "./view"
 
 // Worked examples from docs/sprint-plan.md, "Safe to spend rule (approved 2026-11-23)",
@@ -606,5 +607,58 @@ describe("buildHome: loggedToday (the phone's 10 PM reminder, 14.7)", () => {
   it("leaves out voided entries and transfers", () => {
     expect(logged([entry("void", { amountMinor: R(100), voided: true })])).toBe(false)
     expect(logged([entry("atm", { type: "transfer", amountMinor: R(100), counterAccountId: "cash" })])).toBe(false)
+  })
+})
+
+describe("buildHome: SIP instalments (14.8c)", () => {
+  const accounts = [account("savings", { label: "HDFC Savings", openingBalanceMinor: R(20_000) })]
+  const sipRow = (id: string, over: Partial<HomeSipData["sips"][number]> = {}): HomeSipData["sips"][number] => ({
+    id,
+    instrumentId: "fund-1",
+    amountMinor: R(5_000),
+    dayOfMonth: 5,
+    startDate: "2026-09-05",
+    endDate: null,
+    accountId: "savings",
+    pausedOn: null,
+    createdAt: "2026-09-01T00:00:00Z",
+    ...over,
+  })
+  const withSips = (sips: HomeSipData["sips"], handled: string[] = []) => ({
+    ...input({ accounts, rules: [] }),
+    sips: {
+      sips,
+      skips: [],
+      recorded: handled.map((d) => ({ sipId: "sip-1", sipDate: d })),
+      fundNames: new Map(sips.map((s) => [s.id, "Example Flexi Cap Fund"])),
+    },
+  })
+
+  it("lists every missed instalment as overdue and the next one as coming up", () => {
+    const home = buildHome(withSips([sipRow("sip-1")], ["2026-09-05"]))
+    const sips = home.comingUp.filter((b) => b.kind === "sip")
+    expect(sips.map((b) => [b.dueDate, b.overdue])).toEqual([
+      ["2026-10-05", true],
+      ["2026-11-05", true],
+      ["2026-12-05", false],
+    ])
+    expect(sips[0]).toMatchObject({ name: "Example Flexi Cap Fund SIP", accountName: "HDFC Savings", amountMinor: R(5_000), sip: { sipId: "sip-1", date: "2026-10-05" } })
+  })
+
+  it("counts in Safe to spend only when paid from an account", () => {
+    const paid = buildHome(withSips([sipRow("sip-1")], ["2026-09-05", "2026-10-05"]))
+    const none = buildHome(withSips([sipRow("sip-1", { accountId: null })], ["2026-09-05", "2026-10-05"]))
+    expect(paid.safe.bills.map((b) => b.id)).toContain("sip:sip-1:2026-11-05")
+    expect(none.safe.bills.some((b) => b.id.startsWith("sip:"))).toBe(false)
+    expect(none.comingUp.some((b) => b.kind === "sip")).toBe(true)
+    expect(paid.safe.billsMinor - none.safe.billsMinor).toBe(R(5_000) * paid.safe.bills.filter((b) => b.id.startsWith("sip:")).length)
+  })
+
+  it("has nothing due from the pause on, and SIP days only ahead (for the phone's reminder)", () => {
+    const paused = buildHome(withSips([sipRow("sip-1", { pausedOn: "2026-11-01" })], ["2026-09-05", "2026-10-05"]))
+    expect(paused.comingUp.some((b) => b.kind === "sip")).toBe(false)
+    expect(paused.sipDays).toEqual([])
+    const running = buildHome(withSips([sipRow("sip-1")], ["2026-09-05", "2026-10-05", "2026-11-05"]))
+    expect(running.sipDays).toEqual([{ id: "sip:sip-1:2026-12-05", fundName: "Example Flexi Cap Fund", date: "2026-12-05" }])
   })
 })

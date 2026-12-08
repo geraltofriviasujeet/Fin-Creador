@@ -17,6 +17,7 @@ import {
   tradeAmountMinor,
 } from "@fin-creador/domain"
 import type { PayingAccount } from "@fin-creador/schemas"
+import { type SipData, type SipItem, sipItems } from "./sips"
 
 // The Investments page and the Overview card (Sprint 7), built from the loaded rows with the
 // shared domain rules. Pure, so web and mobile show the same figures. Since 14.8b a buy may be
@@ -48,6 +49,9 @@ export type HoldingRow = {
   createdAt: string
   /** Paid from (14.8b); null = bought earlier, no money moved. */
   accountId: string | null
+  /** The SIP instalment this purchase records (14.8c), or null. */
+  sipId: string | null
+  sipDate: IsoDate | null
 }
 
 /** A sale (14.8b). */
@@ -86,7 +90,9 @@ export type InvestmentsData = {
   /** Active bank, cash and other accounts in INR: "Paid from" and "Received in". */
   accounts: PayingAccount[]
   deposits: DepositRow[]
-  /** The instruments the holdings refer to, by id. */
+  /** SIPs (14.8c), their skips and the instalments recorded; absent = none. */
+  sipData?: SipData
+  /** The instruments the holdings and SIPs refer to, by id. */
   instruments: ReadonlyMap<string, Instrument>
 }
 
@@ -108,6 +114,8 @@ export type HoldingGroup = {
   sales: SaleItem[]
   /** Realised gain or loss on the sales (14.8b); 0 with none. */
   realisedMinor: number
+  /** This fund's SIPs that are not ended (14.8c). */
+  sips: SipItem[]
   /** "Old price" after 7 days, "Stale, over 30 days" after 30; always valued at the last price. */
   priceAge: PriceAge
   identifierChanged: boolean
@@ -149,6 +157,8 @@ export type InvestmentsView = {
   defaultBuyAccountId: string | null
   /** "Received in" for a new sale: the latest sale's account, else the latest buy's, else the first account. */
   defaultSaleAccountId: string | null
+  /** Every SIP not ended (14.8c), with its fund: also those whose purchases are all gone. */
+  sips: (SipItem & { instrument: Instrument })[]
 }
 
 /** Oldest buy first, then the order they were added. */
@@ -177,6 +187,10 @@ export function buildInvestmentsView(data: InvestmentsData): InvestmentsView {
 
   const sales = data.sales.filter((x) => instruments.has(x.instrumentId)).sort(bySaleDate)
   const exactGroups = groupHoldings(active, priceOf, sales)
+  const sips = sipItems(data.sipData ?? { sips: [], skips: [], recorded: [] }, today).flatMap((s) => {
+    const instrument = instruments.get(s.instrumentId)
+    return instrument ? [{ ...s, instrument }] : []
+  })
   const groups: HoldingGroup[] = exactGroups.map((g) => {
     const instrument = instruments.get(g.instrumentId)!
     const records = g.records.map((r) => item(r, instrument))
@@ -188,6 +202,7 @@ export function buildInvestmentsView(data: InvestmentsData): InvestmentsView {
       figures: g.figures,
       sales: sales.filter((x) => x.instrumentId === g.instrumentId).map((x) => ({ ...x, amountMinor: tradeAmountMinor(x.unitsScaled, x.priceScaled) })),
       realisedMinor: g.realisedMinor,
+      sips: sips.filter((s) => s.instrumentId === g.instrumentId),
       priceAge: priceAge(instrument.priceDate, today),
       identifierChanged: records.some((r) => r.identifierChanged),
     }
@@ -226,5 +241,6 @@ export function buildInvestmentsView(data: InvestmentsData): InvestmentsView {
     accounts: data.accounts,
     defaultBuyAccountId: usable(latestBuy?.accountId),
     defaultSaleAccountId: usable(latestSale?.accountId) ?? usable(latestBuy?.accountId) ?? data.accounts[0]?.id ?? null,
+    sips,
   }
 }

@@ -17,10 +17,10 @@ export function useInvestmentsView() {
   return useLoaded<InvestmentsView>(load, INVESTMENTS_ERROR);
 }
 
-/** "more": buy again (14.8b), another purchase of a holding's fund or share (`instrumentId`). */
-export type HoldingAction = "add" | "more" | "edit" | "archive" | "delete";
+/** "more": buy again (14.8b), another purchase of a holding's fund or share (`instrumentId`). "sip": record an SIP instalment (14.8c). */
+export type HoldingAction = "add" | "more" | "edit" | "archive" | "delete" | "sip";
 export type HoldingKind = "share" | "fund" | "etf";
-export type DepositAction = Exclude<HoldingAction, "more">;
+export type DepositAction = Exclude<HoldingAction, "more" | "sip">;
 
 /** The holding sheet: add (optionally one kind, from that tab), edit, archive or delete a record. */
 export function holdingSheet(action: HoldingAction, opts: { id?: string; kind?: HoldingKind; instrumentId?: string } = {}): Href {
@@ -44,4 +44,20 @@ export function sellSheet(action: SaleAction, opts: { instrumentId?: string; sal
 /** The fixed deposit sheet: add, edit, archive or delete. */
 export function depositSheet(action: DepositAction, depositId?: string): Href {
   return { pathname: "/sheets/deposit", params: depositId ? { action, id: depositId } : { action } };
+}
+
+/** "Record this SIP" (14.8c): the holding sheet on the SIP's fund, for the instalment of `date`. */
+export function recordSipSheet(sipId: string, date: string): Href {
+  return { pathname: "/sheets/holding", params: { action: "sip", sip: sipId, on: date } };
+}
+
+/** SIPs (14.8c): set one up on a fund (`instrumentId`), or edit, stop or skip one (`sipId`; skip needs `date`). */
+export type SipAction = "setup" | "edit" | "stop" | "skip";
+
+export function sipSheet(action: SipAction, opts: { instrumentId?: string; sipId?: string; date?: string }): Href {
+  const params: Record<string, string> = { action };
+  if (opts.instrumentId) params.instrument = opts.instrumentId;
+  if (opts.sipId) params.id = opts.sipId;
+  if (opts.date) params.on = opts.date;
+  return { pathname: "/sheets/sip", params };
 }

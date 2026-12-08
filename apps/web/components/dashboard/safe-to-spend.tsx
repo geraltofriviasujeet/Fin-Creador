@@ -1,5 +1,5 @@
 import Link from "next/link"
-import { ArrowDownLeft, CalendarClock, ChevronRight, CircleAlert, CreditCard, FileText, HandCoins, Info, Landmark, type LucideIcon } from "lucide-react"
+import { ArrowDownLeft, CalendarClock, ChevronRight, CircleAlert, CreditCard, FileText, HandCoins, Info, Landmark, type LucideIcon, TrendingUp } from "lucide-react"
 import { type HomeBill, type HomeData, type SpendLimit, UPCOMING_DAYS, billDisplayMinor, heroText, shortWarnings } from "@fin-creador/api"
 import { formatDayMonth, formatMoneyWhole, formatPercentFromBasisPoints } from "@fin-creador/domain"
 import { Badge } from "@/components/ui/badge"
@@ -118,7 +118,11 @@ export function SafeToSpendUnavailable() {
   )
 }
 
-const BILL_ICONS: Record<HomeBill["kind"], LucideIcon> = { bill: CalendarClock, emi: Landmark, card: CreditCard, borrowing: HandCoins, statutory: FileText }
+const BILL_ICONS: Record<HomeBill["kind"], LucideIcon> = { bill: CalendarClock, emi: Landmark, card: CreditCard, borrowing: HandCoins, statutory: FileText, sip: TrendingUp }
+
+/** "Record this SIP" (14.8c): the fund's record dialog on Investments. */
+const recordSipHref = (sip: NonNullable<HomeBill["sip"]>) =>
+  `/investments?tab=funds&sip=${encodeURIComponent(sip.sipId)}&on=${encodeURIComponent(sip.date)}`
 
 /** The bills Safe to spend counts: overdue first (labelled), then the next 30 days, as on the phone. */
 export function ComingUpCard({ home }: { home: HomeData }) {
@@ -169,8 +173,17 @@ export function ComingUpCard({ home }: { home: HomeData }) {
                     {b.overdue && <Badge tone="negative">Overdue</Badge>}
                   </p>
                   <p className="truncate text-xs text-muted-foreground">
-                    {formatDayMonth(b.dueDate)} · {b.accountName ?? "No account set"}
+                    {formatDayMonth(b.dueDate)} · {b.sip && !b.accountId ? "Not taken from an account" : (b.accountName ?? "No account set")}
                   </p>
+                  {b.sip && b.dueDate <= home.today && (
+                    <Link
+                      href={recordSipHref(b.sip)}
+                      className="mt-0.5 inline-block text-xs font-semibold text-ink underline underline-offset-4 outline-none focus-visible:outline-2 focus-visible:outline-ring"
+                      aria-label={`Record this SIP: ${b.name}, ${formatDayMonth(b.dueDate)}`}
+                    >
+                      Record this SIP
+                    </Link>
+                  )}
                 </div>
                 <p className="shrink-0 text-right text-sm font-semibold tabular-nums">
                   <span className="sr-only">Money out, </span>

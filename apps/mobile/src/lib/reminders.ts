@@ -4,6 +4,8 @@ import { type AccountShortfall, type IsoDate, type SafeToSpendBill, addDays, for
 // Pure (no React Native imports) so Vitest can test it; lib/reminders-store.ts schedules them.
 //   - Bill due: 9 AM (profile time zone) the day before each upcoming bill, EMI, card due,
 //     repayment or statutory due in the next BILL_REMINDER_DAYS days, at most MAX_BILL_REMINDERS.
+//   - SIP due (14.8c, with the bill setting): 9 AM on each SIP day, "Your <fund> SIP is due
+//     today" (no amount). SIPs share the MAX_BILL_REMINDERS cap with bills.
 //   - Money may run short: once when Home's runs-short warning appears (again only if it went
 //     away and came back).
 //   - Daily spend limit: once a day, when today's spending passes it.
@@ -51,7 +53,7 @@ export const REMINDER_TEXT = {
   openSettings: "Open phone settings",
   failed: "We couldn’t save that. Please try again.",
   types: [
-    { type: "bill", title: "Bill due", subtitle: "9 AM the day before a bill, EMI or card due" },
+    { type: "bill", title: "Bill and SIP due", subtitle: "9 AM the day before a bill, EMI or card due; on the day for an SIP" },
     { type: "short", title: "Money may run short", subtitle: "When a bill would leave an account short" },
     { type: "limit", title: "Daily spend limit", subtitle: "Once a day, when you pass your limit" },
     { type: "daily", title: "Daily reminder", subtitle: "10 PM, if you haven’t added anything that day" },
@@ -171,4 +173,35 @@ export function dailyReminders(now: Date, timeZone: string, loggedToday: boolean
     if (at.getTime() > now.getTime()) out.push(at);
   }
   return out;
+}
+
+/**
+ * SIP days (14.8c): one reminder at 9 AM on each SIP day still ahead of `now`, within
+ * BILL_REMINDER_DAYS of today, "Your <fund> SIP is due today" (never the amount). Soonest first.
+ */
+export function sipReminders(days: readonly { id: string; fundName: string; date: IsoDate }[], now: Date, timeZone: string): BillReminder[] {
+  const last = addDays(localDateTime(now, timeZone).date, BILL_REMINDER_DAYS);
+  const seen = new Set<string>();
+  const out: BillReminder[] = [];
+  for (const d of days) {
+    if (seen.has(d.id) || !parseIsoDate(d.date) || d.date > last) continue;
+    seen.add(d.id);
+    const at = wallClockInstant(d.date, BILL_REMINDER_HOUR, timeZone);
+    if (at.getTime() <= now.getTime()) continue;
+    out.push({ id: d.id, title: "SIP due today", body: `Your ${cleanName(d.fundName)} SIP is due today.`, at });
+  }
+  return out.sort((a, b) => a.at.getTime() - b.at.getTime() || a.id.localeCompare(b.id));
+}
+
+/** Bill and SIP reminders together, soonest first, within the shared cap. SIP instalments get only the SIP-day one. */
+export function billAndSipReminders(
+  bills: readonly Pick<SafeToSpendBill, "id" | "name" | "dueDate">[],
+  sipDays: readonly { id: string; fundName: string; date: IsoDate }[],
+  now: Date,
+  timeZone: string,
+): BillReminder[] {
+  const sipIds = new Set(sipDays.map((d) => d.id));
+  return [...billReminders(bills.filter((b) => !sipIds.has(b.id) && !b.id.startsWith("sip:")), now, timeZone), ...sipReminders(sipDays, now, timeZone)]
+    .sort((a, b) => a.at.getTime() - b.at.getTime() || a.id.localeCompare(b.id))
+    .slice(0, MAX_BILL_REMINDERS);
 }
