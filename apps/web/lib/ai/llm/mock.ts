@@ -11,9 +11,12 @@ export function mockProvider(script: MockScript = defaultScript): LlmProvider {
   return {
     name: "mock",
     model: "mock",
-    async complete(request: LlmRequest, signal: AbortSignal): Promise<LlmResponse> {
+    async complete(request: LlmRequest, signal: AbortSignal, onText?: (delta: string) => void): Promise<LlmResponse> {
       signal.throwIfAborted()
-      return script(request, round++)
+      const response = await script(request, round++)
+      // Streamed a few characters at a time, as a real stream arrives (14.8a).
+      if (onText) for (let i = 0; i < response.text.length; i += 7) onText(response.text.slice(i, i + 7))
+      return response
     },
   }
 }

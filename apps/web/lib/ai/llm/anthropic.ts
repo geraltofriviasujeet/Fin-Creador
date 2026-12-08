@@ -11,7 +11,12 @@ import { LlmError, type LlmMessage, type LlmProvider, type LlmRequest, type LlmR
 // "disabled" on Haiku 5.5 and Opus 5 at this effort, "between_tools" on Sonnet 5.5; Opus 5.5 and
 // Fable 5.1 can't turn it off, so it stays adaptive at low effort there.
 
-const CALL_TIMEOUT_MS = 20_000
+// From 14.8a a call can stream its text (onText), and the stable prefix (the tools and Roma's
+// system prompt, the first system block) is cached: the block carries a cache breakpoint, so a
+// question's second round, and the next question within 5 minutes, read it from the cache.
+// Per-request facts come after it and are never cached.
+
+const CALL_TIMEOUT_MS = 15_000
 
 type Options = {
   apiKey: string
@@ -26,30 +31,34 @@ export function anthropicProvider({ apiKey, model, fetch }: Options): LlmProvide
   return {
     name: "anthropic",
     model,
-    async complete(request: LlmRequest, signal: AbortSignal): Promise<LlmResponse> {
+    async complete(request: LlmRequest, signal: AbortSignal, onText?: (delta: string) => void): Promise<LlmResponse> {
       let message: Anthropic.Message
       try {
-        message = await client.messages.create(
-          {
-            model,
-            max_tokens: request.maxOutputTokens,
-            system: request.system.map((text) => ({ type: "text" as const, text })),
-            messages: request.messages.map(toMessageParam),
-            // Small talk (10.6c) is offered no tools: the field is left out.
-            ...(request.tools.length > 0
-              ? {
-                  tools: request.tools.map((t) => ({
-                    name: t.name,
-                    description: t.description,
-                    input_schema: t.inputSchema as Anthropic.Tool.InputSchema,
-                  })),
-                }
-              : {}),
-            output_config: { effort: "low" },
-            ...(request.thinking === "off" ? thinkingOff(model) : {}),
-          },
-          { signal },
-        )
+        const params: Anthropic.MessageCreateParamsNonStreaming = {
+          model,
+          max_tokens: request.maxOutputTokens,
+          system: request.system.map((text, i) => ({ type: "text" as const, text, ...(i === 0 ? { cache_control: { type: "ephemeral" as const } } : {}) })),
+          messages: request.messages.map(toMessageParam),
+          // Small talk (10.6c) is offered no tools: the field is left out.
+          ...(request.tools.length > 0
+            ? {
+                tools: request.tools.map((t) => ({
+                  name: t.name,
+                  description: t.description,
+                  input_schema: t.inputSchema as Anthropic.Tool.InputSchema,
+                })),
+              }
+            : {}),
+          output_config: { effort: "low" },
+          ...(request.thinking === "off" ? thinkingOff(model) : {}),
+        }
+        if (onText) {
+          const stream = client.messages.stream(params, { signal })
+          stream.on("text", (delta) => onText(delta))
+          message = await stream.finalMessage()
+        } else {
+          message = await client.messages.create(params, { signal })
+        }
       } catch (error) {
         throw toLlmError(error)
       }

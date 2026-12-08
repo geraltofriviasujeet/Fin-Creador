@@ -1,7 +1,8 @@
 import { type NextRequest, NextResponse } from "next/server"
 import { type Json, userToday } from "@fin-creador/api"
 import { readKnowledgeConfig, readLlmConfig, readSearchConfig } from "@/lib/ai/config"
-import { type BeginOutcome, CHAT_MESSAGES, type RomaDb, type RomaHistory, handleChat } from "@/lib/ai/handle"
+import type { ChatTiming } from "@/lib/ai/chat"
+import { type BeginOutcome, CHAT_MESSAGES, type ChatDeps, type RomaDb, type RomaHistory, handleChat } from "@/lib/ai/handle"
 import { type StoredTurn, fromDateRangeLiteral, toDateRangeLiteral } from "@/lib/ai/history"
 import { functionEmbedder, mockEmbedder } from "@/lib/ai/knowledge/embedder"
 import type { KnowledgeDb } from "@/lib/ai/knowledge/session"
@@ -28,8 +29,15 @@ import { getPublicEnv } from "@/lib/env"
 // cookie (lib/ai/chat-auth.ts); it then runs as that user exactly as above, under RLS. Its
 // request timeout sits just above maxDuration.
 //
-// maxDuration is the hard stop; the chat loop's own 45 s deadline (lib/ai/chat.ts) ends a
-// slow answer first with a clear message. Vercel Hobby allows up to 300 s.
+// maxDuration is the hard stop; the chat loop's own deadline (lib/ai/chat.ts) ends a slow
+// answer first with a clear message. Vercel Hobby allows up to 300 s.
+//
+// From 14.8a a client that sends `Accept: application/x-ndjson` gets the answer as it is
+// written: one JSON object a line, {"type":"text","text":…} for each checked sentence,
+// {"type":"reset"} when what was streamed is to be cleared, and last {"type":"done","status":…,
+// "body":…} with the same body as the JSON response, which replaces the streamed text. Any other
+// client (phone builds already installed) gets the JSON response as before. Each question logs
+// its timings only (roma_timing: milliseconds and counts, never the question or the answer).
 
 export const maxDuration = 60
 
@@ -166,7 +174,26 @@ export async function POST(request: NextRequest) {
         : ((await supabase.auth.getSession()).data.session?.access_token ?? "")
   const searchConfig = readSearchConfig(process.env)
   const config = readLlmConfig(process.env)
-  const result = await handleChat(await request.json().catch(() => null), {
+  const body: unknown = await request.json().catch(() => null)
+  const started = performance.now()
+  const timings: ChatTiming[] = []
+  let firstTextMs: number | null = null
+  const logTimings = (status: number) => {
+    const sum = (f: (t: ChatTiming) => boolean) => timings.filter(f).reduce((n, t) => n + t.ms, 0)
+    console.warn(
+      JSON.stringify({
+        event: "roma_timing",
+        status,
+        total_ms: Math.round(performance.now() - started),
+        first_text_ms: firstTextMs,
+        model_ms: sum((t) => t.step === "model"),
+        model_calls: timings.filter((t) => t.step === "model").length,
+        records_ms: sum((t) => t.step === "tool" && !t.web),
+        web_ms: sum((t) => t.step === "tool" && t.web),
+      }),
+    )
+  }
+  const deps: ChatDeps = {
     signedIn: Boolean(auth.user),
     config,
     db,
@@ -220,6 +247,37 @@ export async function POST(request: NextRequest) {
       if (!today.ok || profile.error || !profile.data) return null
       return { supabase, today: today.today, currency: profile.data.currency, descriptionsOk: profile.data.roma_descriptions_ok_at !== null }
     },
+    onTiming: (t) => timings.push(t),
+  }
+
+  if (!(request.headers.get("accept") ?? "").includes("application/x-ndjson")) {
+    const result = await handleChat(body, deps)
+    logTimings(result.status)
+    return NextResponse.json(result.body, { status: result.status, headers: NO_STORE })
+  }
+
+  const encoder = new TextEncoder()
+  const stream = new ReadableStream<Uint8Array>({
+    async start(controller) {
+      const send = (line: object) => controller.enqueue(encoder.encode(`${JSON.stringify(line)}\n`))
+      let status = 502
+      try {
+        const result = await handleChat(body, {
+          ...deps,
+          onText: (text) => {
+            firstTextMs ??= Math.round(performance.now() - started)
+            send({ type: "text", text })
+          },
+          onReset: () => send({ type: "reset" }),
+        })
+        status = result.status
+        send({ type: "done", status: result.status, body: result.body })
+      } catch {
+        send({ type: "done", status, body: { status: "error", code: "unavailable", message: CHAT_MESSAGES.unavailable } })
+      }
+      logTimings(status)
+      controller.close()
+    },
   })
-  return NextResponse.json(result.body, { status: result.status, headers: NO_STORE })
+  return new Response(stream, { status: 200, headers: { ...NO_STORE, "Content-Type": "application/x-ndjson; charset=utf-8" } })
 }

@@ -1,5 +1,5 @@
 import { z } from "zod"
-import { type ChatRun, MAX_OUTPUT_TOKENS, MAX_ROUNDS, runChat } from "./chat"
+import { type ChatRun, type ChatTiming, MAX_OUTPUT_TOKENS, MAX_ROUNDS, runChat } from "./chat"
 import type { LlmConfig } from "./config"
 import { type AnswerBasis, MAX_TURNS, type StoredTurn, answerBasis, buildHistory } from "./history"
 import type { Citation } from "./knowledge/citations"
@@ -14,6 +14,7 @@ import { type SearchDb, WebSession } from "./search/session"
 import type { SearchProvider } from "./search/types"
 import { accountBalancesTool, netWorthTool } from "./tools/balances"
 import { incomeVsExpensesTool, savingsRateTool } from "./tools/cash-flow"
+import { calculateTool, spendingRunwayTool } from "./tools/calculate"
 import { categoryBreakdownTool } from "./tools/categories"
 import { goalWhatIfTool } from "./tools/goal-what-if"
 import { goalProjectionTool } from "./tools/goals"
@@ -54,6 +55,8 @@ export const ROMA_TOOLS: readonly FinanceTool[] = [
   goalProjectionTool,
   goalWhatIfTool,
   tripCheckTool,
+  spendingRunwayTool,
+  calculateTool,
 ] as FinanceTool[]
 
 /** Offered only when web lookups are on for this question (10.8). */
@@ -76,6 +79,15 @@ const questionSchema = z.object({
   /** A detailed plan (10.9), from the intake: answered by runPlan, not the chat loop. */
   plan: planRequest.optional(),
 })
+
+/**
+ * Words that say a question may need prices from outside the records (14.8a): buying, prices,
+ * costs or travel. Without them the web tools aren't offered and no lookup terms are read.
+ */
+const WEB_HINT =
+  /\b(?:trips?|travel\w*|holidays?|vacations?|tours?|flights?|hotels?|stays?|visas?|abroad|goals?|prices?|pricing|costs?|costing|fares?|tickets?|buy\w*|purchas\w*|cars?|bikes?|scooters?|vehicles?|phones?|laptops?|web|online|internet|look(?:ing)? up|lookups?|afford\w*)\b/i
+
+export const mayNeedWeb = (text: string) => WEB_HINT.test(text)
 
 /** A call whose usage is unknown (it failed after it may have been sent) is charged at this. */
 export const UNKNOWN_CALL_INPUT_TOKENS = 16_000
@@ -130,6 +142,12 @@ export type ChatDeps = {
     /** The person's own words a query must never carry, and their country code; null when they can't be read. */
     loadTerms: () => Promise<{ terms: PrivateTerms; countryCode: string | null } | null>
   }
+  /** The answer as it is written, checked a sentence at a time (14.8a, chat.ts); the body's answer replaces it. */
+  onText?: (chunk: string) => void
+  /** What was streamed so far is not the answer: clear it. */
+  onReset?: () => void
+  /** Each model call's and tool's time (14.8a), for the server's timing log. */
+  onTiming?: (t: ChatTiming) => void
   /** The knowledge base (10.6c); absent when KNOWLEDGE_ENABLED is off (every question is then routed to the records). */
   knowledge?: {
     db: KnowledgeDb
@@ -213,7 +231,7 @@ export const CHAT_MESSAGES: Record<ChatErrorCode, string> = {
   unverified:
     "Roma's answer had a number she couldn't match to a figure from your records, so it isn't shown. Ask about one thing at a time and name the period, account, goal or trip details you mean.",
   tone: "Roma's answer didn't follow her rules, so it isn't shown. Try asking again.",
-  timeout: "Roma took too long. Try a narrower question.",
+  timeout: "Roma is taking longer than usual, so she stopped. Try again, or ask about one thing at a time.",
   refusal: "Roma can't help with that question.",
   unavailable: "Roma couldn't answer just now. Try again in a moment.",
 }
@@ -263,11 +281,22 @@ export async function handleChat(body: unknown, deps: ChatDeps): Promise<{ statu
   if (begun.outcome !== "ok" || !begun.requestId) return error(begun.outcome === "disabled" || begun.outcome === "ok" ? "off" : begun.outcome)
   const requestId = begun.requestId
 
-  // Nothing has reached the provider until runChat starts: a failure here releases.
+  // Web lookups only when the question could need outside prices (14.8a): a plan (unless made
+  // from the records only), or words about buying, prices or travel in it or the turn before.
+  // A plan made from the records only (chosen at the intake when lookups are used up) sends none.
+  const search = deps.search
+  const wantWeb =
+    search !== undefined &&
+    !parsed.data.plan?.recordsOnly &&
+    (parsed.data.plan !== undefined || mayNeedWeb([parsed.data.question, turns.at(-1)?.question ?? ""].join("\n")))
+
+  // Nothing has reached the provider until runChat starts: a failure here releases. The
+  // person's context and the words a lookup must never carry are read together (14.8a).
   let context: ToolContext | null = null
   let provider: LlmProvider | null = null
+  let terms: Awaited<ReturnType<NonNullable<ChatDeps["search"]>["loadTerms"]>> = null
   try {
-    context = await deps.loadContext()
+    ;[context, terms] = await Promise.all([deps.loadContext(), wantWeb ? search.loadTerms().catch(() => null) : null])
     provider = deps.makeProvider()
   } catch {
     provider = null
@@ -279,11 +308,9 @@ export async function handleChat(body: unknown, deps: ChatDeps): Promise<{ statu
 
   // Without a provider or the person's words to keep out, the question goes on without the web.
   let web: WebSession | null = null
-  // A plan made from the records only (chosen at the intake when lookups are used up) sends none.
-  if (deps.search && !parsed.data.plan?.recordsOnly) {
+  if (wantWeb && terms) {
     try {
-      const loaded = await deps.search.loadTerms()
-      if (loaded) web = new WebSession({ provider: deps.search.makeProvider(), db: deps.search.db, requestId, ...loaded, plan: parsed.data.plan !== undefined })
+      web = new WebSession({ provider: search.makeProvider(), db: search.db, requestId, ...terms, plan: parsed.data.plan !== undefined })
     } catch {
       web = null
     }
@@ -308,6 +335,9 @@ export async function handleChat(body: unknown, deps: ChatDeps): Promise<{ statu
       question: parsed.data.question,
       history: buildHistory(turns, context.descriptionsOk),
       route,
+      ...(deps.onText ? { onText: deps.onText } : {}),
+      ...(deps.onReset ? { onReset: deps.onReset } : {}),
+      ...(deps.onTiming ? { onTiming: deps.onTiming } : {}),
     })
   } catch {
     await finishWeb(web)

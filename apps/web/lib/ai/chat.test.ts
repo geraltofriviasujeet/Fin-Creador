@@ -214,3 +214,43 @@ describe("Roma's chat loop", () => {
     })
   })
 })
+
+describe("streaming the answer (14.8a)", () => {
+  const streamed = async (script: MockScript, extra: Partial<Parameters<typeof runChat>[0]> = {}) => {
+    const chunks: string[] = []
+    let resets = 0
+    const run = await ask(script, { onText: (c) => chunks.push(c), onReset: () => resets++, ...extra })
+    return { run, chunks, resets }
+  }
+  const tool = () => mockToolCall("spending_for_period", { period: "last_month" })
+
+  it("shows each checked sentence as it is written, with its amounts filled in", async () => {
+    const { run, chunks } = await streamed((_r, round) =>
+      round === 0 ? tool() : mockText("You spent {fig:spent} last month. That was across {fig:expenses} expenses. Nothing else to add."),
+    )
+    expect(chunks).toEqual(["You spent ₹12,346 last month. ", "That was across 17 expenses. "])
+    // The last sentence comes with the whole answer, which replaces what was streamed.
+    expect(run.result).toMatchObject({ kind: "answer", text: "You spent ₹12,346 last month. That was across 17 expenses. Nothing else to add." })
+  })
+
+  it("never shows a sentence with an unchecked number, and stops there", async () => {
+    const { run, chunks } = await streamed((_r, round) =>
+      round === 0 ? tool() : mockText("You spent {fig:spent} last month. That is about ₹398 a day. Your rent was the biggest part. "),
+    )
+    expect(chunks).toEqual(["You spent ₹12,346 last month. "])
+    expect(run.result).toEqual({ kind: "unverified", unmatched: ["398"] })
+  })
+
+  it("clears text written before a tool call", async () => {
+    const { chunks, resets } = await streamed((_r, round) =>
+      round === 0 ? { ...tool(), text: "Let me check your spending. " } : mockText("You spent {fig:spent} last month. "),
+    )
+    expect(resets).toBe(1)
+    expect(chunks).toEqual(["Let me check your spending. ", "You spent ₹12,346 last month. "])
+  })
+
+  it("doesn't stream a general answer: citations are added in code afterwards", async () => {
+    const { chunks } = await streamed(() => mockText("Hello. Ask me about your money. "), { route: "knowledge", tools: [] })
+    expect(chunks).toEqual([])
+  })
+})

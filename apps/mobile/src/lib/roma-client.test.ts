@@ -105,3 +105,37 @@ describe("readRomaStatus", () => {
     expect(await readRomaStatus(deps([json(500, { status: "error" })]).deps)).toEqual({ kind: "server" });
   });
 });
+
+describe("askRoma, streamed (14.8a)", () => {
+  const ndjson = (lines: unknown[]) =>
+    new Response(lines.map((l) => JSON.stringify(l)).join("\n"), { status: 200, headers: { "content-type": "application/x-ndjson; charset=utf-8" } });
+
+  it("asks for the stream with streamFetch, shows the checked text so far, then the final answer", async () => {
+    const plain = deps([]);
+    const streamed = deps([ndjson([{ type: "text", text: "You spent ₹1,635. " }, { type: "text", text: "Across 2 expenses. " }, { type: "done", status: 200, body: answer }])]);
+    const seen: string[] = [];
+    const outcome = await askRoma({ question: "What did I spend?" }, { ...plain.deps, streamFetch: streamed.deps.fetch }, (t) => seen.push(t));
+    expect(outcome).toEqual({ kind: "answer", answer });
+    expect(seen).toEqual(["You spent ₹1,635. ", "You spent ₹1,635. Across 2 expenses. "]);
+    expect((streamed.calls[0]?.init.headers as Record<string, string>).Accept).toBe("application/x-ndjson, application/json");
+    expect(plain.calls).toHaveLength(0);
+  });
+
+  it("takes a refusal from the done line, and a JSON reply (signed out) as before", async () => {
+    const refused = deps([ndjson([{ type: "done", status: 422, body: { status: "error", code: "unverified", message: "Not shown." } }])]);
+    expect(await askRoma({ question: "q" }, { ...refused.deps, streamFetch: refused.deps.fetch }, () => undefined)).toEqual({ kind: "refused", code: "unverified", message: "Not shown." });
+    const json401 = deps([json(401, { status: "error", code: "signed_out", message: "Sign in to ask Roma." }), json(200, answer)]);
+    expect((await askRoma({ question: "q" }, { ...json401.deps, streamFetch: json401.deps.fetch }, () => undefined)).kind).toBe("answer");
+  });
+
+  it("is a server problem when the stream ends without its last line", async () => {
+    const cut = deps([ndjson([{ type: "text", text: "You spent" }])]);
+    expect(await askRoma({ question: "q" }, { ...cut.deps, streamFetch: cut.deps.fetch }, () => undefined)).toEqual({ kind: "server" });
+  });
+
+  it("without onText, asks for plain JSON even when it could stream", async () => {
+    const t = deps([json(200, answer)]);
+    await askRoma({ question: "q" }, { ...t.deps, streamFetch: t.deps.fetch });
+    expect((t.calls[0]?.init.headers as Record<string, string>).Accept).toBe("application/json");
+  });
+});
