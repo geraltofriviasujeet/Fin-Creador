@@ -17,7 +17,8 @@ import { formatMoney, formatMoneyWhole, formatUnits } from "@fin-creador/domain"
 // out. No Intl (Hermes): percentages are written with integer arithmetic. A price is never
 // called live: it always shows its date.
 
-export type InvestmentTab = "all" | InvestmentCategory;
+/** The type tabs, and "sips" (14.8c): every SIP, set up from there on any fund. */
+export type InvestmentTab = "all" | InvestmentCategory | "sips";
 
 /** The switch: short labels on the phone. */
 export const INVESTMENT_TABS: readonly { value: InvestmentTab; label: string }[] = [
@@ -26,6 +27,7 @@ export const INVESTMENT_TABS: readonly { value: InvestmentTab; label: string }[]
   { value: "funds", label: "MFs" },
   { value: "etfs", label: "ETFs" },
   { value: "fds", label: "FDs" },
+  { value: "sips", label: "SIPs" },
 ];
 
 /** Section titles and the Plan card's lines (the web's names). */
@@ -47,6 +49,11 @@ export const TAB_TEXT: Record<InvestmentTab, { add: string; empty: string; hint:
   funds: { kind: "fund", add: "Add mutual fund", empty: "No mutual funds yet", hint: "Search a fund by scheme name, AMFI scheme code or ISIN, then enter your units and buy price." },
   etfs: { kind: "etf", add: "Add ETF", empty: "No ETFs yet", hint: "Search an ETF by name, ticker, BSE scrip code or ISIN, then enter your units and buy price." },
   fds: { add: "Add fixed deposit", empty: "No fixed deposits yet", hint: "Enter the bank, principal, rate and dates to see the maturity value and what it is worth today." },
+  sips: {
+    add: "Set up SIP",
+    empty: "No SIPs yet",
+    hint: "Search any mutual fund that takes SIPs, then choose the amount, day and account. You don't need to hold the fund yet: it appears in your holdings when you record the first instalment.",
+  },
 };
 
 /** 1429 → "14.29%", -50 → "-0.5%", signed +; a figure under 0.01% has no sign (as the web). No Intl. */
@@ -94,7 +101,7 @@ export const depositName = (d: Pick<DepositItem, "label" | "bank" | "principalMi
 
 /** The holdings a tab shows, grouped by type (All: shares, mutual funds, ETFs, in that order). */
 export function holdingSections(view: Pick<InvestmentsView, "groups">, tab: InvestmentTab): { category: InvestmentCategory; groups: HoldingGroup[] }[] {
-  const categories: InvestmentCategory[] = tab === "all" ? ["shares", "funds", "etfs"] : tab === "fds" ? [] : [tab];
+  const categories: InvestmentCategory[] = tab === "all" ? ["shares", "funds", "etfs"] : tab === "fds" || tab === "sips" ? [] : [tab];
   return categories
     .map((category) => ({ category, groups: view.groups.filter((g) => CATEGORY_OF_KIND[g.instrument.kind] === category) }))
     .filter((s) => s.groups.length > 0);
@@ -103,7 +110,7 @@ export function holdingSections(view: Pick<InvestmentsView, "groups">, tab: Inve
 /** The archived records a tab shows (deposits on All and FDs; holdings of the tab's kind). */
 export function archivedFor(view: Pick<InvestmentsView, "archived" | "archivedDeposits">, tab: InvestmentTab) {
   return {
-    holdings: tab === "fds" ? [] : view.archived.filter((h) => tab === "all" || CATEGORY_OF_KIND[h.instrument.kind] === tab),
+    holdings: tab === "fds" || tab === "sips" ? [] : view.archived.filter((h) => tab === "all" || CATEGORY_OF_KIND[h.instrument.kind] === tab),
     deposits: tab === "all" || tab === "fds" ? view.archivedDeposits : [],
   };
 }

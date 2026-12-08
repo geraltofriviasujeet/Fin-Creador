@@ -247,6 +247,41 @@ export function realisedTotalMinor(groups: readonly InstrumentGroup[]): number {
   return toSafe(divRoundHalfAway(groups.reduce((sum, g) => sum + g.exact.realised, 0n), AMOUNT_DIVISOR));
 }
 
+/**
+ * Units still held from some of one instrument's purchases (14.8c: an SIP's own instalments),
+ * after that instrument's sales. Purchases and sales are taken in groupHoldings' order; at a
+ * moving average cost a sale takes from every unit held then alike, so the chosen purchases
+ * keep (held − sold) / held of their units, rounded half away to 4 decimals at each sale.
+ */
+export function unitsHeldFrom<R extends HoldingRecord & { buyDate?: IsoDate }>(
+  records: readonly R[],
+  sales: readonly SaleRecord[],
+  chosen: (record: R) => boolean,
+): number {
+  const buys = [...records].sort(byDate((r) => r.buyDate ?? ""));
+  const sells = [...sales].sort(byDate((s) => s.soldOn));
+  let units = 0n;
+  let mine = 0n;
+  let b = 0;
+  const buyUpTo = (date: string | null) => {
+    for (; b < buys.length && (date === null || (buys[b]!.buyDate ?? "") <= date); b++) {
+      const u = BigInt(buys[b]!.unitsScaled);
+      units += u;
+      if (chosen(buys[b]!)) mine += u;
+    }
+  };
+  for (const sale of sells) {
+    buyUpTo(sale.soldOn);
+    if (units === 0n) continue;
+    const out = BigInt(sale.unitsScaled);
+    const left = out < units ? units - out : 0n;
+    mine = left === 0n ? 0n : divRoundHalfAway(mine * left, units);
+    units = left;
+  }
+  buyUpTo(null);
+  return toSafe(mine);
+}
+
 /** Realised gain or loss of selling units at a price from an average cost: (price − average) × units, rounded once. */
 export function saleGainMinor(unitsScaled: number, priceScaled: number, averageScaled: number): number {
   return toSafe(divRoundHalfAway(BigInt(unitsScaled) * (BigInt(priceScaled) - BigInt(averageScaled)), AMOUNT_DIVISOR));

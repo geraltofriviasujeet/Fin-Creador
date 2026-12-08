@@ -12,8 +12,8 @@ import {
   searchInstruments,
   setHoldingArchived,
 } from "@fin-creador/api";
-import { formatPriceScaled, formatUnits, holdingFigures, scaledToInputString } from "@fin-creador/domain";
-import { NO_ACCOUNT, holdingFormSchema } from "@fin-creador/schemas";
+import { formatPriceScaled, formatUnits, holdingFigures, minorToInputString, scaledToInputString } from "@fin-creador/domain";
+import { NO_ACCOUNT, SIP_NO_ACCOUNT_LABEL, holdingFormSchema } from "@fin-creador/schemas";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { RotateCw } from "lucide-react-native";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -42,7 +42,9 @@ import { colors, dsText, fontFamily, fontSize, radius, spacing, text } from "@/t
 // and a fund can be entered by the amount paid with the units or the NAV (the NAV we hold is used
 // when it is the buy date's); "Paid from" names the account (or "Already own this"). The web's wording (apps/web/components/investments/holding-form.tsx); the
 // preview uses the shared schema and domain maths the writer uses, and the shared writers check
-// everything again. A failed save, offline included, keeps what was typed.
+// everything again. A failed save, offline included, keeps what was typed. "Record this SIP"
+// (14.8c, action "sip" with `sip` and `on`) opens it on the SIP's fund by amount, with the SIP's
+// amount, date and account filled in.
 
 const PREVIEW_KEY = "00000000-0000-4000-8000-000000000000";
 const SEARCH_DELAY_MS = 300;
@@ -59,9 +61,11 @@ const codeLine = (i: Instrument) => [i.source === "bse" ? `BSE ${i.sourceCode}` 
 const isKind = (k: string): k is InstrumentKind => k === "share" || k === "fund" || k === "etf";
 
 export default function HoldingSheet() {
-  const params = useLocalSearchParams<{ action?: string; id?: string; kind?: string; instrument?: string }>();
+  const params = useLocalSearchParams<{ action?: string; id?: string; kind?: string; instrument?: string; sip?: string; on?: string }>();
   const raw = param(params.action);
-  const action: HoldingAction = raw === "more" || raw === "edit" || raw === "archive" || raw === "delete" ? raw : "add";
+  const action: HoldingAction = raw === "more" || raw === "edit" || raw === "archive" || raw === "delete" || raw === "sip" ? raw : "add";
+  const sipId = param(params.sip);
+  const sipDate = param(params.on) ?? "";
   const instrumentId = param(params.instrument);
   const id = param(params.id);
   const rawKind = param(params.kind) ?? "";
@@ -75,8 +79,12 @@ export default function HoldingSheet() {
   const view = state.status === "ready" ? state.data : null;
   const item = view && id ? [...view.groups.flatMap((g) => g.records), ...view.archived].find((h) => h.id === id) : undefined;
   const preset = view && action === "more" ? view.groups.find((g) => g.instrument.id === instrumentId)?.instrument : undefined;
+  // Only an instalment still due can be recorded (it may have been recorded on another device).
+  const sip = view && action === "sip" ? view.sips.find((x) => x.id === sipId && x.due.includes(sipDate)) : undefined;
   const title =
-    action === "add"
+    action === "sip"
+      ? `Record SIP: ${sip?.instrument.name ?? "fund"}`
+      : action === "add"
       ? SEARCH_TEXT[kind ?? "any"].title
       : action === "more"
         ? `Add more: ${preset?.name ?? "holding"}`
@@ -99,6 +107,16 @@ export default function HoldingSheet() {
           />
           <Button label="Try again" variant="secondary" icon={RotateCw} onPress={() => void refresh()} />
         </View>
+      ) : action === "sip" ? (
+        sip ? (
+          <HoldingForm
+            view={view}
+            preset={sip.instrument}
+            sip={{ sipId: sip.id, date: sipDate, amountMinor: sip.amountMinor, accountId: sip.accountId }}
+          />
+        ) : (
+          <FormMessage tone="error" message="This SIP instalment isn't due any more. Go back and pull to refresh." />
+        )
       ) : action === "more" ? (
         preset ? <HoldingForm view={view} preset={preset} /> : <FormMessage tone="error" message="We couldn't find that holding. Go back and pull to refresh." />
       ) : action !== "add" && !item ? (
@@ -121,7 +139,9 @@ const ENTRY_OPTIONS = [
   { value: "units", label: "By units" },
 ] as const;
 
-function HoldingForm({ view, item, preset, kind }: { view: InvestmentsView; item?: HoldingItem; preset?: Instrument; kind?: InstrumentKind }) {
+type SipInstalment = { sipId: string; date: string; amountMinor: number; accountId: string | null };
+
+function HoldingForm({ view, item, preset, kind, sip }: { view: InvestmentsView; item?: HoldingItem; preset?: Instrument; kind?: InstrumentKind; sip?: SipInstalment }) {
   const router = useRouter();
   const [instrument, setInstrument] = useState<Instrument | null>(item?.instrument ?? preset ?? null);
   // A fund bought again (Add more) starts by amount; a new holding by units, as before.
@@ -132,10 +152,14 @@ function HoldingForm({ view, item, preset, kind }: { view: InvestmentsView; item
   const [values, setValues] = useState<Values>(() =>
     item
       ? { units: scaledToInputString(item.unitsScaled), buyPrice: scaledToInputString(item.buyPriceScaled), buyDate: item.buyDate, amount: "" }
-      : { units: "", buyPrice: "", buyDate: view.today, amount: "" },
+      : sip
+        ? { units: "", buyPrice: "", buyDate: sip.date, amount: minorToInputString(sip.amountMinor, "INR") }
+        : { units: "", buyPrice: "", buyDate: view.today, amount: "" },
   );
-  // "Paid from" (14.8b): a new buy starts on the last-used account; none = "Already own this".
-  const [accountId, setAccountId] = useState<string>(() => (item ? (item.accountId ?? NO_ACCOUNT) : (view.defaultBuyAccountId ?? NO_ACCOUNT)));
+  // "Paid from" (14.8b): a new buy starts on the last-used account (an SIP's on its own); none = "Already own this".
+  const [accountId, setAccountId] = useState<string>(() =>
+    item ? (item.accountId ?? NO_ACCOUNT) : sip ? (sip.accountId ?? NO_ACCOUNT) : (view.defaultBuyAccountId ?? NO_ACCOUNT),
+  );
   const { save, busy, fieldErrors: errors, formError } = useSave();
   const set = (name: keyof Values) => (value: string) => setValues((v) => ({ ...v, [name]: value }));
 
@@ -163,6 +187,8 @@ function HoldingForm({ view, item, preset, kind }: { view: InvestmentsView; item
         holdingId: item?.id ?? "",
         instrumentId: item ? "" : instrument.id,
         idempotencyKey: item ? "" : requestKey,
+        sipId: sip?.sipId ?? "",
+        sipDate: sip?.date ?? "",
       }).catch(() => ({
         status: "error" as const,
         message: NETWORK_ERROR,
@@ -211,7 +237,7 @@ function HoldingForm({ view, item, preset, kind }: { view: InvestmentsView; item
         value={accountId}
         error={errors.accountId}
         onChange={setAccountId}
-        noneLabel="Already own this (bought earlier)"
+        noneLabel={sip ? SIP_NO_ACCOUNT_LABEL : "Already own this (bought earlier)"}
         noneHint="Your bank balance won't change."
         accountHint="It moves to Investments: not counted as spending."
       />
@@ -233,7 +259,7 @@ function HoldingForm({ view, item, preset, kind }: { view: InvestmentsView; item
         )}
       </View>
 
-      <Button label={busy ? "Saving…" : item ? "Save changes" : preset ? "Add purchase" : "Add holding"} fullWidth loading={busy} onPress={submit} />
+      <Button label={busy ? "Saving…" : item ? "Save changes" : sip ? "Record SIP" : preset ? "Add purchase" : "Add holding"} fullWidth loading={busy} onPress={submit} />
       <Button label="Cancel" variant="secondary" fullWidth disabled={busy} onPress={() => router.back()} />
     </View>
   );

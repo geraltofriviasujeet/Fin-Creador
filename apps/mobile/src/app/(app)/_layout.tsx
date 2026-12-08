@@ -166,6 +166,7 @@ export default function AppLayout() {
       <Stack.Screen name="sheets/holding" options={SHEET} />
       <Stack.Screen name="sheets/sell" options={SHEET} />
       <Stack.Screen name="sheets/deposit" options={SHEET} />
+      <Stack.Screen name="sheets/sip" options={SHEET} />
       <Stack.Screen name="tutorial" options={ADD} />
     </Stack>
     <FirstTimeScreens />

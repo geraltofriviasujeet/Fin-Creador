@@ -4,6 +4,7 @@ import { TODAY_UNAVAILABLE, type UserClient, userToday } from "../income/client"
 import type { WriteResult } from "../income/types"
 import type { FormInput } from "../income/writers"
 import { ledgerErrorMessage } from "../ledger-errors"
+import { sipDbError } from "./sips"
 
 // Writes for purchases and sales, shared by web and mobile. They run as the signed-in user (RLS,
 // column grants and the triggers of migrations 20261027120000 and 20261208120000 apply). Since
@@ -32,6 +33,7 @@ function dbError(error: { code?: string; message?: string; details?: string }, d
     const message = Number.isSafeInteger(held) && held >= 0 ? sellTooMany(formatUnits(held)) : "You can't sell more units than you hold on that date."
     return { status: "error", message: FIX_FIELDS, fieldErrors: { units: message } }
   }
+  if (error.code === "FC085" || error.code === "FC086" || (error.code === "FC008" && (error.message ?? "").includes("SIP"))) return sipDbError(error)
   if (error.code === "FC003") return { status: "error", message: FIX_FIELDS, fieldErrors: { [dateField]: "The date can't be in the future." } }
   const own = error.code ? INVESTMENT_ERRORS[error.code] : undefined
   const m = own ?? ledgerErrorMessage(error)
@@ -66,16 +68,17 @@ export async function saveHolding(supabase: UserClient, input: FormInput): Promi
   const { data, error } = await supabase
     .from("investments")
     // No isin_at_entry: the database copies it from the instrument.
-    .insert({ ...fields, instrument_id: h.instrumentId!, idempotency_key: h.idempotencyKey! })
+    .insert({ ...fields, instrument_id: h.instrumentId!, idempotency_key: h.idempotencyKey!, ...(h.sipId ? { sip_id: h.sipId, sip_date: h.sipDate } : {}) })
     .select("id")
     .single()
   if (error && isDuplicateKey(error)) {
     // The first submit already added it: answer with that record instead of an error.
     const { data: first } = await supabase.from("investments").select("id").eq("idempotency_key", h.idempotencyKey!).maybeSingle()
-    if (first) return { status: "success", message: "Holding added.", holdingId: first.id }
+    if (first) return { status: "success", message: h.sipId ? "SIP instalment recorded." : "Holding added.", holdingId: first.id }
   }
+  if (error && h.sipId && error.code === "23505" && (error.message ?? "").includes("investments_sip_once")) return sipDbError({ code: "FC086" })
   if (error || !data) return dbError(error ?? {})
-  return { status: "success", message: "Holding added.", holdingId: data.id }
+  return { status: "success", message: h.sipId ? "SIP instalment recorded." : "Holding added.", holdingId: data.id }
 }
 
 /**

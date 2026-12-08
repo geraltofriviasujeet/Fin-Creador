@@ -158,6 +158,48 @@ export function parseAmfiNavAll(text: string): AmfiParseResult {
   return { schemes, issues };
 }
 
+export type AmfiSchemeType = "open" | "close" | "interval";
+
+export interface AmfiSchemeFacts {
+  /** From the heading: "Open Ended Schemes(...)", "Close Ended Schemes(...)", "Interval Fund Schemes(...)". */
+  schemeType: AmfiSchemeType | null;
+  /** The heading's bracket, e.g. "Equity Scheme - Large Cap Fund". */
+  category: string | null;
+  fundHouse: string | null;
+  plan: "direct" | "regular" | null;
+  payout: "growth" | "idcw" | null;
+  /**
+   * Can be bought by SIP (14.8c): open-ended, and not an ETF or a fixed maturity plan (FMP).
+   * Closed-ended and interval schemes are left out.
+   */
+  sipEligible: boolean;
+}
+
+const ETF = /\betfs?\b|exchange traded/i;
+const FMP = /\bfmp\b|fixed maturity|fixed term|fixed horizon/i;
+
+/** What the AMFI file says about a scheme, for the SIP fund search (14.8c). */
+export function amfiSchemeFacts(s: Pick<AmfiScheme, "name" | "plan" | "option" | "category" | "amc">): AmfiSchemeFacts {
+  const heading = (s.category ?? "").trim();
+  const schemeType: AmfiSchemeType | null = /^open ended/i.test(heading)
+    ? "open"
+    : /^close(d)? ended/i.test(heading)
+      ? "close"
+      : /^interval/i.test(heading)
+        ? "interval"
+        : null;
+  const bracket = /\((.*)\)\s*$/.exec(heading)?.[1]?.replace(/\s+/g, " ").trim() || null;
+  // Plan and option from their columns, else from the name's " - " parts (last first), so a
+  // "Dividend Yield Fund - Growth" is Growth.
+  const parts = s.name.split(" - ").slice(1).reverse();
+  const planText = s.plan ?? parts.find((p) => /direct|regular/i.test(p)) ?? "";
+  const plan = /direct/i.test(planText) ? "direct" : /regular/i.test(planText) ? "regular" : null;
+  const optionText = s.option ?? parts.find((p) => /growth|idcw|dividend|income distribution/i.test(p)) ?? "";
+  const payout = /idcw|dividend|income distribution/i.test(optionText) ? "idcw" : /growth/i.test(optionText) ? "growth" : null;
+  const sipEligible = schemeType === "open" && !ETF.test(s.name) && !ETF.test(bracket ?? "") && !FMP.test(s.name);
+  return { schemeType, category: bracket, fundHouse: s.amc?.trim() || null, plan, payout, sipEligible };
+}
+
 // ---------------------------------------------------------------------------
 // BSE equity bhavcopy
 // ---------------------------------------------------------------------------

@@ -14,11 +14,13 @@ import {
   HandCoins,
   Info,
   Landmark,
+  TrendingUp,
   type LucideIcon,
   ScanLine,
   Sparkles,
   Wallet,
 } from "lucide-react-native";
+import { recordSipSheet } from "@/lib/investments-data";
 import { useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Text } from "@/components/app-text";
@@ -206,7 +208,7 @@ export function QuickActions() {
   );
 }
 
-const BILL_ICONS: Record<HomeBill["kind"], LucideIcon> = { bill: CalendarClock, emi: Landmark, card: CreditCard, borrowing: HandCoins, statutory: FileText };
+const BILL_ICONS: Record<HomeBill["kind"], LucideIcon> = { bill: CalendarClock, emi: Landmark, card: CreditCard, borrowing: HandCoins, statutory: FileText, sip: TrendingUp };
 
 export function ComingUp({ home }: { home: HomeData }) {
   const router = useRouter();
@@ -227,10 +229,16 @@ export function ComingUp({ home }: { home: HomeData }) {
               icon={b.kind === "bill" ? categoryIcon(b.icon) : BILL_ICONS[b.kind]}
               tint="peach"
               title={b.name}
-              subtitle={`${formatDayMonth(b.dueDate)} · ${b.accountName ?? "No account set"}`}
-              tag={b.overdue ? "Overdue" : undefined}
+              subtitle={
+                b.sip && b.dueDate <= home.today
+                  ? `Record this SIP · ${formatDayMonth(b.dueDate)}`
+                  : `${formatDayMonth(b.dueDate)} · ${b.sip && !b.accountId ? "Not taken from an account" : (b.accountName ?? "No account set")}`
+              }
+              tag={b.overdue ? "Overdue" : b.sip && b.dueDate === home.today ? "Due today" : undefined}
               tagTone="warning"
               amount={{ minor: billDisplayMinor(b), direction: "out", currency: b.currency }}
+              // "Record this SIP" (14.8c): one tap opens the record sheet once it is due.
+              onPress={b.sip && b.dueDate <= home.today ? () => router.push(recordSipSheet(b.sip!.sipId, b.sip!.date)) : undefined}
             />
           ))
         )}

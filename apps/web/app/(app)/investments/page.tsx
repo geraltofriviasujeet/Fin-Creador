@@ -24,7 +24,11 @@ export default function InvestmentsPage({ searchParams }: { searchParams: Search
 }
 
 async function InvestmentsContent({ searchParams }: { searchParams: SearchParams }) {
-  const tab: InvestmentTab = readInvestmentTab((await searchParams).tab)
+  const params = await searchParams
+  const tab: InvestmentTab = readInvestmentTab(params.tab)
+  // "Record this SIP" from Overview's Coming up (14.8c): ?sip=<id>&on=<date>.
+  const sipId = typeof params.sip === "string" ? params.sip : null
+  const on = typeof params.on === "string" ? params.on : null
   const supabase = await createClient()
   const data = await loadInvestmentsData(supabase)
   if (!data.ok && data.reason === "unauthenticated") redirect(`/sign-in?next=${encodeURIComponent(tab === "all" ? "/investments" : `/investments?tab=${tab}`)}`)
@@ -41,5 +45,5 @@ async function InvestmentsContent({ searchParams }: { searchParams: SearchParams
       </>
     )
   }
-  return <InvestmentsPageView view={buildInvestmentsView(data.data)} tab={tab} />
+  return <InvestmentsPageView view={buildInvestmentsView(data.data)} tab={tab} recordSip={sipId && on ? { sipId, date: on } : undefined} />
 }

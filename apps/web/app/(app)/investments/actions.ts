@@ -13,8 +13,14 @@ import {
   saveHolding,
   saveSale,
   searchInstruments,
+  searchSipFunds,
   setFixedDepositArchived,
   setHoldingArchived,
+  saveSip,
+  setSipPaused,
+  skipSipInstalment,
+  stopSip,
+  undoSipSkip,
 } from "@fin-creador/api"
 import { z } from "zod"
 import { createClient } from "@/lib/supabase/server"
@@ -44,7 +50,7 @@ function refreshed<R extends { status: "success" | "error" }>(result: R): R {
   return result
 }
 
-const HOLDING_FIELDS = ["holdingId", "instrumentId", "units", "buyPrice", "buyDate", "idempotencyKey", "entry", "amount", "accountId"] as const
+const HOLDING_FIELDS = ["holdingId", "instrumentId", "units", "buyPrice", "buyDate", "idempotencyKey", "entry", "amount", "accountId", "sipId", "sipDate"] as const
 
 export async function saveHoldingAction(input: unknown): Promise<WriteResult> {
   return refreshed(await saveHolding(await client(), fields(input, HOLDING_FIELDS)))
@@ -111,4 +117,51 @@ export async function deleteFixedDepositAction(input: unknown): Promise<WriteRes
   const r = depositId.safeParse(input)
   if (!r.success) return { status: "error", message: "We couldn't find that fixed deposit." }
   return refreshed(await deleteFixedDeposit(await client(), r.data))
+}
+
+// ---- SIPs (14.8c) ------------------------------------------------------------------------
+
+const SIP_FIELDS = ["sipId", "instrumentId", "amount", "dayOfMonth", "startDate", "endDate", "accountId", "idempotencyKey"] as const
+
+/** Set up or edit an SIP. Recording an instalment is saveHoldingAction with sipId and sipDate. */
+export async function saveSipAction(input: unknown): Promise<WriteResult> {
+  return refreshed(await saveSip(await client(), fields(input, SIP_FIELDS)))
+}
+
+const SIP_GONE = "We couldn't find that SIP."
+const sipPause = z.object({ sipId: z.uuid(), paused: z.boolean() })
+
+export async function setSipPausedAction(input: unknown): Promise<WriteResult> {
+  const r = sipPause.safeParse(input)
+  if (!r.success) return { status: "error", message: SIP_GONE }
+  return refreshed(await setSipPaused(await client(), r.data))
+}
+
+const sipRef = z.object({ sipId: z.uuid() })
+
+export async function stopSipAction(input: unknown): Promise<WriteResult> {
+  const r = sipRef.safeParse(input)
+  if (!r.success) return { status: "error", message: SIP_GONE }
+  return refreshed(await stopSip(await client(), r.data))
+}
+
+const sipSkip = z.object({ sipId: z.uuid(), date: z.iso.date(), idempotencyKey: z.uuid() })
+
+export async function skipSipAction(input: unknown): Promise<WriteResult> {
+  const r = sipSkip.safeParse(input)
+  if (!r.success) return { status: "error", message: SIP_GONE }
+  return refreshed(await skipSipInstalment(await client(), r.data))
+}
+
+const skipRef = z.object({ skipId: z.uuid() })
+
+export async function undoSipSkipAction(input: unknown): Promise<WriteResult> {
+  const r = skipRef.safeParse(input)
+  if (!r.success) return { status: "error", message: "We couldn't find that skip." }
+  return refreshed(await undoSipSkip(await client(), r.data))
+}
+
+/** The SIP fund search (14.8c): open-ended schemes that take SIPs (read-only; shared instruments). */
+export async function searchSipFundsAction(query: unknown): Promise<InstrumentSearch> {
+  return searchSipFunds(await client(), typeof query === "string" ? query : "")
 }

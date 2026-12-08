@@ -1052,12 +1052,18 @@ export type Database = {
       instruments: {
         Row: {
           created_at: string
+          fund_house: string | null
           id: string
           isin: string | null
           kind: string
           last_price_scaled: number
           name: string
+          payout: string | null
+          plan: string | null
           price_date: string
+          scheme_category: string | null
+          scheme_type: string | null
+          sip_eligible: boolean | null
           source: string
           source_code: string
           symbol: string | null
@@ -1065,12 +1071,18 @@ export type Database = {
         }
         Insert: {
           created_at?: string
+          fund_house?: string | null
           id?: string
           isin?: string | null
           kind: string
           last_price_scaled: number
           name: string
+          payout?: string | null
+          plan?: string | null
           price_date: string
+          scheme_category?: string | null
+          scheme_type?: string | null
+          sip_eligible?: boolean | null
           source: string
           source_code: string
           symbol?: string | null
@@ -1078,12 +1090,18 @@ export type Database = {
         }
         Update: {
           created_at?: string
+          fund_house?: string | null
           id?: string
           isin?: string | null
           kind?: string
           last_price_scaled?: number
           name?: string
+          payout?: string | null
+          plan?: string | null
           price_date?: string
+          scheme_category?: string | null
+          scheme_type?: string | null
+          sip_eligible?: boolean | null
           source?: string
           source_code?: string
           symbol?: string | null
@@ -1141,6 +1159,89 @@ export type Database = {
           },
         ]
       }
+      investment_sip_skips: {
+        Row: {
+          created_at: string
+          id: string
+          idempotency_key: string
+          occurrence_date: string
+          reason: string | null
+          sip_id: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          idempotency_key: string
+          occurrence_date: string
+          reason?: string | null
+          sip_id: string
+          user_id?: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          idempotency_key?: string
+          occurrence_date?: string
+          reason?: string | null
+          sip_id?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      investment_sips: {
+        Row: {
+          account_id: string | null
+          amount_minor: number
+          created_at: string
+          day_of_month: number
+          end_date: string | null
+          id: string
+          idempotency_key: string
+          instrument_id: string
+          paused_on: string | null
+          start_date: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          account_id?: string | null
+          amount_minor: number
+          created_at?: string
+          day_of_month: number
+          end_date?: string | null
+          id?: string
+          idempotency_key: string
+          instrument_id: string
+          paused_on?: string | null
+          start_date: string
+          updated_at?: string
+          user_id?: string
+        }
+        Update: {
+          account_id?: string | null
+          amount_minor?: number
+          created_at?: string
+          day_of_month?: number
+          end_date?: string | null
+          id?: string
+          idempotency_key?: string
+          instrument_id?: string
+          paused_on?: string | null
+          start_date?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "investment_sips_instrument_id_fkey"
+            columns: ["instrument_id"]
+            isOneToOne: false
+            referencedRelation: "instruments"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       investments: {
         Row: {
           account_id: string | null
@@ -1152,6 +1253,8 @@ export type Database = {
           idempotency_key: string
           instrument_id: string
           isin_at_entry: string | null
+          sip_date: string | null
+          sip_id: string | null
           transaction_id: string | null
           units_scaled: number
           updated_at: string
@@ -1167,6 +1270,8 @@ export type Database = {
           idempotency_key: string
           instrument_id: string
           isin_at_entry?: string | null
+          sip_date?: string | null
+          sip_id?: string | null
           transaction_id?: string | null
           units_scaled: number
           updated_at?: string
@@ -1182,6 +1287,8 @@ export type Database = {
           idempotency_key?: string
           instrument_id?: string
           isin_at_entry?: string | null
+          sip_date?: string | null
+          sip_id?: string | null
           transaction_id?: string | null
           units_scaled?: number
           updated_at?: string
@@ -3855,12 +3962,46 @@ export type Database = {
         Args: { p_limit?: number; p_query: string }
         Returns: {
           created_at: string
+          fund_house: string | null
           id: string
           isin: string | null
           kind: string
           last_price_scaled: number
           name: string
+          payout: string | null
+          plan: string | null
           price_date: string
+          scheme_category: string | null
+          scheme_type: string | null
+          sip_eligible: boolean | null
+          source: string
+          source_code: string
+          symbol: string | null
+          updated_at: string
+        }[]
+        SetofOptions: {
+          from: "*"
+          to: "instruments"
+          isOneToOne: false
+          isSetofReturn: true
+        }
+      }
+      search_sip_funds: {
+        Args: { p_limit?: number; p_query: string }
+        Returns: {
+          created_at: string
+          fund_house: string | null
+          id: string
+          isin: string | null
+          kind: string
+          last_price_scaled: number
+          name: string
+          payout: string | null
+          plan: string | null
+          price_date: string
+          scheme_category: string | null
+          scheme_type: string | null
+          sip_eligible: boolean | null
           source: string
           source_code: string
           symbol: string | null
@@ -4165,6 +4306,7 @@ export type Database = {
         Args: { p_statutory_due_id: string }
         Returns: undefined
       }
+      stop_investment_sip: { Args: { p_id: string }; Returns: string }
       system_category_id: {
         Args: { p_key: string; p_user_id: string }
         Returns: string
