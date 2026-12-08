@@ -15,7 +15,7 @@ import { SelectField } from "@/components/select-field";
 import { TextField } from "@/components/text-field";
 import { param } from "@/lib/income-format";
 import { NETWORK_ERROR } from "@/lib/income-store";
-import { type HoldingAction, useInvestmentsView } from "@/lib/investments-data";
+import { type DepositAction, useInvestmentsView } from "@/lib/investments-data";
 import { FD_NOTE, depositName } from "@/lib/investments-text";
 import { bpsToInput } from "@/lib/loans-text";
 import { getSupabase } from "@/lib/supabase";
@@ -30,7 +30,7 @@ import { colors, dsText, fontFamily, fontSize, radius, spacing, text } from "@/t
 const PREVIEW_KEY = "00000000-0000-4000-8000-000000000000";
 type Values = { bank: string; label: string; principal: string; rate: string; compounding: string; startDate: string; maturityDate: string };
 
-const TITLES: Record<HoldingAction, (name: string) => string> = {
+const TITLES: Record<DepositAction, (name: string) => string> = {
   add: () => "Add fixed deposit",
   edit: (name) => `Edit ${name}`,
   archive: () => "Archive this fixed deposit?",
@@ -40,7 +40,7 @@ const TITLES: Record<HoldingAction, (name: string) => string> = {
 export default function DepositSheet() {
   const params = useLocalSearchParams<{ action?: string; id?: string }>();
   const raw = param(params.action);
-  const action: HoldingAction = raw === "edit" || raw === "archive" || raw === "delete" ? raw : "add";
+  const action: DepositAction = raw === "edit" || raw === "archive" || raw === "delete" ? raw : "add";
   const id = param(params.id);
   const { state, refresh } = useInvestmentsView();
   useEffect(() => {

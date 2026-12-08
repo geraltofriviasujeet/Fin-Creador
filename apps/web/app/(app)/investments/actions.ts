@@ -42,7 +42,7 @@ function refreshed<R extends { status: "success" | "error" }>(result: R): R {
   return result
 }
 
-const HOLDING_FIELDS = ["holdingId", "instrumentId", "units", "buyPrice", "buyDate", "idempotencyKey"] as const
+const HOLDING_FIELDS = ["holdingId", "instrumentId", "units", "buyPrice", "buyDate", "idempotencyKey", "entry", "amount"] as const
 
 export async function saveHoldingAction(input: unknown): Promise<WriteResult> {
   return refreshed(await saveHolding(await client(), fields(input, HOLDING_FIELDS)))

@@ -23,7 +23,7 @@ const groupToggle = (page: Page, name: string) => holdings(page).getByRole("butt
 const group = (page: Page, name: string) => holdings(page).getByRole("listitem").filter({ has: page.getByRole("button", { name: starts(name) }) }).first()
 const summary = (page: Page) => page.getByRole("region", { name: "Summary" })
 
-/** Opens a group's records (a no-op when they are already open). */
+/** Opens a group's purchases (a no-op when they are already open). */
 async function expand(page: Page, name: string) {
   const toggle = groupToggle(page, name)
   if ((await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click()
@@ -136,7 +136,7 @@ test("add (double submit adds once), edit, archive, restore and delete a holding
   await expect(toast(page, "Holding added.")).toHaveCount(1)
   await expect(d).toBeHidden()
   await page.reload()
-  await expect(group(page, LOTUS)).toContainText("1 record")
+  await expect(group(page, LOTUS)).toContainText("1 purchase")
   await expect(group(page, LOTUS)).toContainText("₹12,505")
 
   // Edit in place.
@@ -149,16 +149,16 @@ test("add (double submit adds once), edit, archive, restore and delete a holding
   const editedOnClose = await textWhenDialogCloses(page, edit)
   await edit.getByRole("button", { name: "Save changes" }).click()
   expect(await editedOnClose()).toContain("₹15,006") // the new total, never the old ₹12,505
-  await expect(toast(page, "Holding saved.")).toBeVisible()
+  await expect(toast(page, "Purchase saved.")).toBeVisible()
   await expect(group(page, LOTUS)).toContainText("₹15,006") // 12 × 1,250.50
   await expect(group(page, LOTUS)).toContainText("+₹3,006")
 
-  // Archive, restore, archive again, then delete permanently (archived records only).
+  // Archive, restore, archive again, then delete permanently (any purchase can be deleted, 14.8b).
   const recordButton = (verb: string) => page.getByRole("button", { name: starts(`${verb} ${LOTUS}`) })
   await expand(page, LOTUS)
-  await expect(recordButton("Delete")).toHaveCount(0)
+  await expect(recordButton("Delete")).toHaveCount(1)
   await recordButton("Archive").click()
-  await dialog(page, "Archive this holding?").getByRole("button", { name: "Archive" }).click()
+  await dialog(page, "Archive this purchase?").getByRole("button", { name: "Archive" }).click()
   await expect(toast(page, "Holding archived.")).toBeVisible()
   await expect(page.getByText("Track your first investment")).toBeVisible()
   await page.getByRole("button", { name: "Show archived (1)" }).click()
@@ -168,13 +168,13 @@ test("add (double submit adds once), edit, archive, restore and delete a holding
 
   await expand(page, LOTUS)
   await recordButton("Archive").click()
-  await dialog(page, "Archive this holding?").getByRole("button", { name: "Archive" }).click()
+  await dialog(page, "Archive this purchase?").getByRole("button", { name: "Archive" }).click()
   await expect(toast(page, "Holding archived.")).toBeVisible()
   await recordButton("Delete").click()
-  const confirm = dialog(page, "Delete this holding permanently?")
+  const confirm = dialog(page, "Delete this purchase permanently?")
   await expect(confirm).toContainText("This can't be undone.")
   await confirm.getByRole("button", { name: "Delete permanently" }).click()
-  await expect(toast(page, "Holding deleted.")).toBeVisible()
+  await expect(toast(page, "Purchase deleted.")).toBeVisible()
   await expect(page.getByText(LOTUS)).toHaveCount(0)
   await expect(page.getByRole("button", { name: /Show archived/ })).toHaveCount(0)
 })
@@ -190,7 +190,7 @@ test("gain, loss, old price and a holding without a current price; summary and O
 
   // Lotus: 15 units, average ₹1,033.3333, value ₹18,757.50, +₹3,257.50 (+21.02%).
   const lotus = group(page, LOTUS)
-  await expect(lotus).toContainText("2 records")
+  await expect(lotus).toContainText("2 purchases")
   await expect(lotus).toContainText("₹1,033.3333")
   await expect(lotus).toContainText("₹18,757.50")
   await expect(lotus).toContainText("+₹3,257.50")
@@ -257,7 +257,7 @@ test("gain, loss, old price and a holding without a current price; summary and O
   await expect(tabs.getByRole("link", { name: "All" })).toHaveAttribute("aria-current", "page")
 
   await expand(page, LOTUS)
-  const records = page.getByRole("list", { name: `Records of ${LOTUS}` })
+  const records = page.getByRole("list", { name: `Purchases of ${LOTUS}` })
   await expect(records.getByRole("listitem")).toHaveCount(2)
   await expect(records).toContainText("10 units at ₹1,000.00")
   await expect(records).toContainText("5 units at ₹1,100.00")
@@ -280,7 +280,7 @@ test("gain, loss, old price and a holding without a current price; summary and O
   await page.goto("/investments")
   await expand(page, HARBOR)
   await page.getByRole("button", { name: starts(`Archive ${HARBOR}`) }).click()
-  await dialog(page, "Archive this holding?").getByRole("button", { name: "Archive" }).click()
+  await dialog(page, "Archive this purchase?").getByRole("button", { name: "Archive" }).click()
   await expect(toast(page, "Holding archived.")).toBeVisible()
   await expect(summary(page)).toContainText("₹19,000")
   await page.getByRole("button", { name: "Show archived (1)" }).click()
@@ -311,4 +311,45 @@ test("another user sees none of my holdings and can't change them; phone layout"
   const { data: changed } = await supabase.from("investments").update({ units_scaled: 1 }).neq("id", mine![0]!.id).select("id")
   expect(changed).toEqual([])
   await second.close()
+})
+
+test("Add more: buy a share again, a fund by amount and NAV, and delete a purchase (14.8b)", async ({ page }) => {
+  await newUser(page, "inv-more")
+  await addHolding(page, { query: "lotus", name: LOTUS, units: "10", price: "1,000", date: "2026-01-15" })
+
+  // Lotus bought again: 5 more at ₹1,100. 15 units, average ₹1,033.3333, profit at that average.
+  await page.getByRole("button", { name: `Add more ${LOTUS}` }).click()
+  const more = dialog(page, `Add more: ${LOTUS}`)
+  await expect(more.getByRole("button", { name: "Change" })).toHaveCount(0) // the holding's share, fixed
+  await more.getByLabel("Units").fill("5")
+  await more.getByLabel("Buy price per unit (₹)").fill("1,100")
+  await more.getByLabel("Buy date").fill("2026-03-02")
+  await more.getByRole("button", { name: "Add purchase" }).click()
+  await expect(toast(page, "Holding added.").first()).toBeVisible()
+  const lotus = group(page, LOTUS)
+  await expect(lotus).toContainText("2 purchases")
+  await expect(lotus).toContainText("₹1,033.3333")
+  await expect(lotus).toContainText("+₹3,257.50")
+
+  // Delete the second purchase (active): back to 10 units at ₹1,000.
+  await expand(page, LOTUS)
+  await page.getByRole("button", { name: starts(`Delete ${LOTUS}, 5 units`) }).click()
+  await dialog(page, "Delete this purchase permanently?").getByRole("button", { name: "Delete permanently" }).click()
+  await expect(toast(page, "Purchase deleted.")).toBeVisible()
+  await expect(lotus).toContainText("1 purchase")
+  await expect(lotus).toContainText("₹12,505") // 10 × ₹1,250.50
+
+  // A fund bought again by amount: ₹3,000 at a NAV of 30 is 100 units (the NAV we hold is 10 days old).
+  await addHolding(page, { query: "gilt fund", name: GILT, units: "100", price: "30" })
+  await page.getByRole("button", { name: `Add more ${GILT}` }).click()
+  const fund = dialog(page, `Add more: ${GILT}`)
+  await expect(fund.getByRole("radio", { name: "By amount" })).toHaveAttribute("aria-checked", "true")
+  await fund.getByLabel("Amount paid (₹)").fill("3,000")
+  await fund.getByRole("button", { name: "Add purchase" }).click()
+  await expect(fund.getByText("Enter the units from your statement, or the NAV")).toBeVisible()
+  await fund.getByLabel("NAV (optional)").fill("30")
+  await expect(fund).toContainText("₹3,000")
+  await fund.getByRole("button", { name: "Add purchase" }).click()
+  await expect(group(page, GILT)).toContainText("2 purchases")
+  await expect(group(page, GILT)).toContainText("200")
 })

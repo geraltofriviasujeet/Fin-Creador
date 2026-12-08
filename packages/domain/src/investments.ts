@@ -214,6 +214,26 @@ export function investedMinorWithinLimit(unitsScaled: number, buyPriceScaled: nu
   return toSafe(divRoundHalfAway(exact, AMOUNT_DIVISOR));
 }
 
+/**
+ * Units an amount buys at a price or NAV (14.8b, a mutual fund bought by amount): amount ÷ NAV
+ * at 4 decimals, rounded half away from zero. Null when the price is 0 or the result is out of range.
+ */
+export function unitsForAmount(amountMinor: number, priceScaled: number): number | null {
+  if (!Number.isSafeInteger(amountMinor) || amountMinor <= 0 || !Number.isSafeInteger(priceScaled) || priceScaled <= 0) return null;
+  const units = divRoundHalfAway(BigInt(amountMinor) * AMOUNT_DIVISOR, BigInt(priceScaled));
+  return units > 0n && units <= BigInt(MAX_UNITS_SCALED) ? Number(units) : null;
+}
+
+/**
+ * The price per unit when an amount bought these units (14.8b): amount ÷ units at 4 decimals,
+ * rounded half away from zero. Null when units are 0 or the result is out of range.
+ */
+export function priceForAmount(amountMinor: number, unitsScaled: number): number | null {
+  if (!Number.isSafeInteger(amountMinor) || amountMinor <= 0 || !Number.isSafeInteger(unitsScaled) || unitsScaled <= 0) return null;
+  const price = divRoundHalfAway(BigInt(amountMinor) * AMOUNT_DIVISOR, BigInt(unitsScaled));
+  return price <= BigInt(MAX_PRICE_SCALED) ? Number(price) : null;
+}
+
 /** After this many days the "Old price" badge reads "Stale, over 30 days". */
 export const STALE_PRICE_AFTER_DAYS = 30;
 

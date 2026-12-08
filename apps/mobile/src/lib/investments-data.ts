@@ -17,18 +17,21 @@ export function useInvestmentsView() {
   return useLoaded<InvestmentsView>(load, INVESTMENTS_ERROR);
 }
 
-export type HoldingAction = "add" | "edit" | "archive" | "delete";
+/** "more": buy again (14.8b), another purchase of a holding's fund or share (`instrumentId`). */
+export type HoldingAction = "add" | "more" | "edit" | "archive" | "delete";
 export type HoldingKind = "share" | "fund" | "etf";
+export type DepositAction = Exclude<HoldingAction, "more">;
 
 /** The holding sheet: add (optionally one kind, from that tab), edit, archive or delete a record. */
-export function holdingSheet(action: HoldingAction, opts: { id?: string; kind?: HoldingKind } = {}): Href {
+export function holdingSheet(action: HoldingAction, opts: { id?: string; kind?: HoldingKind; instrumentId?: string } = {}): Href {
   const params: Record<string, string> = { action };
   if (opts.id) params.id = opts.id;
+  if (opts.instrumentId) params.instrument = opts.instrumentId;
   if (opts.kind) params.kind = opts.kind;
   return { pathname: "/sheets/holding", params };
 }
 
 /** The fixed deposit sheet: add, edit, archive or delete. */
-export function depositSheet(action: HoldingAction, depositId?: string): Href {
+export function depositSheet(action: DepositAction, depositId?: string): Href {
   return { pathname: "/sheets/deposit", params: depositId ? { action, id: depositId } : { action } };
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { holdingFormSchema } from "./investment-forms";
+import { UNITS_OR_NAV, holdingFormSchema } from "./investment-forms";
 
 const KEY = "6f1c2a8e-3b4d-4e5f-8a9b-0c1d2e3f4a5b";
 const INSTRUMENT = "0b9c8d7e-6f5a-4b3c-9d2e-1f0a9b8c7d6e";
@@ -62,5 +62,44 @@ describe("holdingFormSchema", () => {
     expect(errors(schema.safeParse({ ...add, buyDate: "2026-10-27" }))).toEqual({ buyDate: "The buy date can't be in the future" });
     expect(errors(schema.safeParse({ ...add, buyDate: "2026-02-30" }))).toEqual({ buyDate: "Enter a valid date" });
     expect(errors(schema.safeParse({ ...add, buyDate: "" }))).toEqual({ buyDate: "Enter a valid date" });
+  });
+});
+
+describe("holdingFormSchema: a fund bought by amount (14.8b)", () => {
+  const schema = holdingFormSchema({ today: "2026-12-08" });
+  const base = {
+    holdingId: "",
+    instrumentId: "8c3a5f8e-2b1d-4a6e-9f0c-1d2e3f4a5b6c",
+    idempotencyKey: "0f1e2d3c-4b5a-4968-8778-695a4b3c2d1e",
+    buyDate: "2026-12-05",
+    entry: "amount",
+    amount: "5,000",
+  };
+
+  it("amount and NAV: the units are amount ÷ NAV", () => {
+    const r = schema.safeParse({ ...base, units: "", buyPrice: "52.3456" });
+    expect(r.success && r.data).toMatchObject({ unitsScaled: 955_190, buyPriceScaled: 523_456 });
+  });
+
+  it("amount and units: the price per unit is amount ÷ units", () => {
+    const r = schema.safeParse({ ...base, units: "95.519", buyPrice: "" });
+    expect(r.success && r.data).toMatchObject({ unitsScaled: 955_190, buyPriceScaled: 523_456 });
+  });
+
+  it("asks for the units or the NAV when only the amount is given", () => {
+    const r = schema.safeParse({ ...base, units: "", buyPrice: "" });
+    expect(r.success).toBe(false);
+    expect(!r.success && r.error.issues[0]).toMatchObject({ path: ["units"], message: UNITS_OR_NAV });
+  });
+
+  it("needs an amount above zero, and a NAV above zero", () => {
+    expect(schema.safeParse({ ...base, amount: "", units: "1", buyPrice: "" }).success).toBe(false);
+    expect(schema.safeParse({ ...base, amount: "0", units: "1", buyPrice: "" }).success).toBe(false);
+    expect(schema.safeParse({ ...base, units: "", buyPrice: "0" }).success).toBe(false);
+  });
+
+  it("without entry, units and price per unit as before", () => {
+    const r = schema.safeParse({ ...base, entry: undefined, amount: undefined, units: "10", buyPrice: "100" });
+    expect(r.success && r.data).toMatchObject({ unitsScaled: 100_000, buyPriceScaled: 1_000_000 });
   });
 });

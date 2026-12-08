@@ -72,7 +72,7 @@ describe("saveHolding", () => {
 
   it("edits in place without the instrument or request key", async () => {
     const { client, calls } = fakeClient(() => ({ data: [{ id: HOLDING }], error: null }))
-    expect(await saveHolding(client, { ...input, holdingId: HOLDING })).toEqual({ status: "success", message: "Holding saved.", holdingId: HOLDING })
+    expect(await saveHolding(client, { ...input, holdingId: HOLDING })).toEqual({ status: "success", message: "Purchase saved.", holdingId: HOLDING })
     const update = calls.find((c) => c.op === "update")
     expect(update?.values).toEqual({ units_scaled: 125_000, buy_price_scaled: 12_505_000, buy_date: "2026-10-01" })
     expect(update?.filters).toEqual([["id", HOLDING]])
@@ -124,15 +124,40 @@ describe("archive, restore and delete", () => {
     })
   })
 
-  it("deletes archived records only", async () => {
+  it("deletes a purchase, active or archived (14.8b)", async () => {
     const { client, calls } = fakeClient(() => ({ data: [{ id: HOLDING }], error: null }))
-    expect(await deleteHolding(client, { holdingId: HOLDING })).toEqual({ status: "success", message: "Holding deleted." })
-    expect(calls[0]).toMatchObject({ op: "delete", filters: [["id", HOLDING], ["not.archived_at.is", null]] })
+    expect(await deleteHolding(client, { holdingId: HOLDING })).toEqual({ status: "success", message: "Purchase deleted." })
+    expect(calls[0]).toMatchObject({ op: "delete", filters: [["id", HOLDING]] })
 
-    const active = fakeClient(() => ({ data: [], error: null }))
-    expect(await deleteHolding(active.client, { holdingId: HOLDING })).toEqual({
+    const gone = fakeClient(() => ({ data: [], error: null }))
+    expect(await deleteHolding(gone.client, { holdingId: HOLDING })).toEqual({
       status: "error",
-      message: "Only an archived holding can be deleted. Reload and try again.",
+      message: "We couldn't find that holding. Reload and try again.",
     })
+  })
+})
+
+describe("saveHolding: a fund bought by amount (14.8b)", () => {
+  const byAmount = { instrumentId: INSTRUMENT, entry: "amount", amount: "5,000", units: "", buyPrice: "", buyDate: "2026-10-20", idempotencyKey: KEY }
+  const nav = (priceDate: string) => (call: Call): Answer =>
+    call.table === "instruments" ? { data: { last_price_scaled: 523_456, price_date: priceDate }, error: null } : { data: { id: HOLDING }, error: null }
+
+  it("uses the NAV we hold when it is the buy date's", async () => {
+    const { client, calls } = fakeClient(nav("2026-10-20"))
+    expect(await saveHolding(client, byAmount)).toMatchObject({ status: "success" })
+    expect(calls.find((c) => c.op === "insert")?.values).toMatchObject({ units_scaled: 955_190, buy_price_scaled: 523_456 })
+  })
+
+  it("asks for the units or the NAV when the NAV we hold is from another day", async () => {
+    const { client, calls } = fakeClient(nav("2026-10-23"))
+    const out = await saveHolding(client, byAmount)
+    expect(out).toMatchObject({ status: "error", fieldErrors: { units: expect.stringContaining("Enter the units from your statement, or the NAV") } })
+    expect(calls.some((c) => c.op === "insert")).toBe(false)
+  })
+
+  it("takes the units or the NAV typed by the person without looking anything up", async () => {
+    const { client, calls } = fakeClient(nav("2026-10-23"))
+    expect(await saveHolding(client, { ...byAmount, buyPrice: "52.3456" })).toMatchObject({ status: "success" })
+    expect(calls.some((c) => c.table === "instruments")).toBe(false)
   })
 })

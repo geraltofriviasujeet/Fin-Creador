@@ -2,7 +2,7 @@ import { type DepositItem, type HoldingGroup, type HoldingItem, fullDate, money 
 import { type PortfolioTotals, formatPriceScaled, formatUnits } from "@fin-creador/domain";
 import { FD_COMPOUNDING_OPTIONS } from "@fin-creador/schemas";
 import { useRouter } from "expo-router";
-import { ArrowDownRight, ArrowUpRight } from "lucide-react-native";
+import { ArrowDownRight, ArrowUpRight, Plus } from "lucide-react-native";
 import type { ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 import { Text } from "@/components/app-text";
@@ -101,16 +101,48 @@ export function GroupCard({ group, busy }: { group: HoldingGroup; busy: boolean 
         <Fact label="Invested" value={money(group.figures.investedMinor, "INR")} />
         <Fact label={nav ? "Latest NAV" : "Last price"} value={`${formatPriceScaled(instrument.lastPriceScaled)}`} />
       </View>
-      <View accessibilityLabel={`Records of ${instrument.name}`} style={styles.records}>
+      <Button
+        label="Add more"
+        variant="secondary"
+        size="small"
+        icon={Plus}
+        disabled={busy}
+        accessibilityLabel={`Add more ${instrument.name}`}
+        onPress={() => router.push(holdingSheet("more", { instrumentId: instrument.id }))}
+      />
+      <Text style={dsText.caption}>{group.records.length === 1 ? "Purchase" : `Purchases (${group.records.length})`}</Text>
+      <View accessibilityLabel={`Purchases of ${instrument.name}`} style={styles.records}>
         {group.records.map((r, i) => (
-          <RecordRow key={r.id} item={r} first={i === 0} busy={busy} onEdit={() => router.push(holdingSheet("edit", { id: r.id }))} onArchive={() => router.push(holdingSheet("archive", { id: r.id }))} />
+          <RecordRow
+            key={r.id}
+            item={r}
+            first={i === 0}
+            busy={busy}
+            onEdit={() => router.push(holdingSheet("edit", { id: r.id }))}
+            onArchive={() => router.push(holdingSheet("archive", { id: r.id }))}
+            onDelete={() => router.push(holdingSheet("delete", { id: r.id }))}
+          />
         ))}
       </View>
     </Card>
   );
 }
 
-function RecordRow({ item, first, busy, onEdit, onArchive }: { item: HoldingItem; first: boolean; busy: boolean; onEdit: () => void; onArchive: () => void }) {
+function RecordRow({
+  item,
+  first,
+  busy,
+  onEdit,
+  onArchive,
+  onDelete,
+}: {
+  item: HoldingItem;
+  first: boolean;
+  busy: boolean;
+  onEdit: () => void;
+  onArchive: () => void;
+  onDelete: () => void;
+}) {
   const name = recordName(item);
   return (
     <View style={[styles.record, !first && styles.divider]}>
@@ -122,6 +154,7 @@ function RecordRow({ item, first, busy, onEdit, onArchive }: { item: HoldingItem
       <View style={styles.actions}>
         <Button label="Edit" variant="secondary" size="small" disabled={busy} accessibilityLabel={`Edit ${item.instrument.name}, ${name}`} onPress={onEdit} />
         <Button label="Archive" variant="secondary" size="small" disabled={busy} accessibilityLabel={`Archive ${item.instrument.name}, ${name}`} onPress={onArchive} />
+        <Button label="Delete" variant="secondary" size="small" disabled={busy} accessibilityLabel={`Delete ${item.instrument.name}, ${name}`} onPress={onDelete} />
       </View>
     </View>
   );

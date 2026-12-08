@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
+  groupHoldings as groupForAddMore,
+  priceForAmount,
+  unitsForAmount,
   MAX_PRICE_SCALED,
   MAX_UNITS_SCALED,
   formatPriceScaled,
@@ -282,5 +285,37 @@ describe("unit and price formatting matches the former Intl output", () => {
       expect(formatUnits(v)).toBe(intlUnits(v, "en-IN"));
       expect(formatPriceScaled(v)).toBe(intlPrice(v, "en-IN"));
     }
+  });
+});
+
+describe("buying again: amount and NAV (14.8b)", () => {
+  it("₹5,000 at a NAV of 52.3456 buys 95.5190 units", () => {
+    expect(unitsForAmount(500_000, 523_456)).toBe(955_190);
+  });
+
+  it("₹5,000 for 95.5190 units is 52.3456 a unit", () => {
+    expect(priceForAmount(500_000, 955_190)).toBe(523_456);
+  });
+
+  it("refuses a zero NAV, zero units or zero amount, and a result out of range", () => {
+    expect(unitsForAmount(500_000, 0)).toBeNull();
+    expect(unitsForAmount(0, 523_456)).toBeNull();
+    expect(priceForAmount(500_000, 0)).toBeNull();
+    expect(unitsForAmount(1, MAX_PRICE_SCALED)).toBeNull(); // rounds to 0 units
+    expect(priceForAmount(Number.MAX_SAFE_INTEGER, 1)).toBeNull();
+  });
+
+  it("a second purchase gives total units, the average cost and profit at that average", () => {
+    // 10 units at ₹100, then 30 units at ₹140; last price ₹150.
+    const [g] = groupForAddMore(
+      [
+        { instrumentId: "f", unitsScaled: 100_000, buyPriceScaled: 1_000_000 },
+        { instrumentId: "f", unitsScaled: 300_000, buyPriceScaled: 1_400_000 },
+      ],
+      () => 1_500_000,
+    );
+    expect(g).toMatchObject({ totalUnitsScaled: 400_000, averageBuyPriceScaled: 1_300_000 });
+    // Invested ₹5,200; value ₹6,000; profit ₹800 = 40 × (150 − 130).
+    expect(g?.figures).toEqual({ investedMinor: 520_000, valueMinor: 600_000, profitMinor: 80_000, profitBps: 1538 });
   });
 });

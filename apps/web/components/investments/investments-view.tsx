@@ -45,6 +45,8 @@ import { HoldingForm } from "./holding-form"
 
 type Open =
   | { kind: "add" }
+  /** Buy again (14.8b): another purchase of the same fund or share. */
+  | { kind: "more"; group: HoldingGroup }
   | { kind: "addDeposit" }
   | { kind: "edit" | "archive" | "delete"; item: HoldingItem }
   | { kind: "editDeposit" | "archiveDeposit" | "deleteDeposit"; deposit: DepositItem }
@@ -246,6 +248,7 @@ export function InvestmentsPageView({ view, tab }: { view: InvestmentsView; tab:
                       group={group}
                       labels={tab === "all" && group.instrument.kind === "fund" ? NAV_LABELS : labels}
                       onOpen={(kind, item) => setOpen({ kind, item })}
+                      onMore={() => setOpen({ kind: "more", group })}
                     />
                   ))}
                 </ul>
@@ -329,8 +332,22 @@ export function InvestmentsPageView({ view, tab }: { view: InvestmentsView; tab:
             <HoldingForm today={view.today} item={open.kind === "edit" ? open.item : undefined} kind={open.kind === "add" ? tabKind?.kind : undefined} onDone={close} />
           </DialogContent>
         )}
+        {open?.kind === "more" && (
+          <DialogContent
+            eyebrow="Investments"
+            title={`Add more: ${open.group.instrument.name}`}
+            description={
+              open.group.instrument.kind === "fund"
+                ? "Enter what you paid and when. It is added to this fund's purchases and the average NAV."
+                : "Enter the units, price and date. It is added to this holding's purchases and the average price."
+            }
+            className="flex max-h-dvh flex-col md:max-h-[calc(100dvh-2rem)] md:max-w-[600px]"
+          >
+            <HoldingForm today={view.today} preset={open.group.instrument} onDone={close} />
+          </DialogContent>
+        )}
         {open?.kind === "archive" && (
-          <DialogContent eyebrow="Investments" title={`Archive this holding?`} description={`${recordName(open.item)}. It moves to Archived and leaves the totals. You can restore it later.`}>
+          <DialogContent eyebrow="Investments" title="Archive this purchase?" description={`${recordName(open.item)}. It moves to Archived and leaves the totals. You can restore it later.`}>
             <ConfirmAction
               label="Archive"
               pendingLabel="Archiving…"
@@ -342,8 +359,8 @@ export function InvestmentsPageView({ view, tab }: { view: InvestmentsView; tab:
         {open?.kind === "delete" && (
           <DialogContent
             eyebrow="Investments"
-            title={`Delete this holding permanently?`}
-            description={`${recordName(open.item)}. The record is removed for good. This can't be undone. Your accounts and their history don't change.`}
+            title="Delete this purchase permanently?"
+            description={`${recordName(open.item)}. It is removed for good and the holding's units, average and profit are worked out again without it. This can't be undone. Your accounts and their history don't change.`}
           >
             <ConfirmAction label="Delete permanently" pendingLabel="Deleting…" destructive action={() => deleteHoldingAction({ holdingId: open.item.id })} onDone={close} />
           </DialogContent>
@@ -563,7 +580,17 @@ function CategoryTable({ view }: { view: InvestmentsView }) {
   )
 }
 
-function GroupRow({ group, labels, onOpen }: { group: HoldingGroup; labels: Labels; onOpen: (kind: "edit" | "archive", item: HoldingItem) => void }) {
+function GroupRow({
+  group,
+  labels,
+  onOpen,
+  onMore,
+}: {
+  group: HoldingGroup
+  labels: Labels
+  onOpen: (kind: "edit" | "archive" | "delete", item: HoldingItem) => void
+  onMore: () => void
+}) {
   const [expanded, setExpanded] = useState(false)
   const { instrument, figures } = group
   const id = `group-${instrument.id}`
@@ -585,13 +612,17 @@ function GroupRow({ group, labels, onOpen }: { group: HoldingGroup; labels: Labe
               <span className="block text-sm font-semibold">{instrument.name}</span>
               <span className="block text-xs text-muted-foreground">
                 {instrument.source === "bse" ? "BSE" : "AMFI"} {instrument.sourceCode}
-                {instrument.symbol ? ` · ${instrument.symbol}` : ""} · {group.records.length} {group.records.length === 1 ? "record" : "records"}
+                {instrument.symbol ? ` · ${instrument.symbol}` : ""} · {group.records.length} {group.records.length === 1 ? "purchase" : "purchases"}
               </span>
             </span>
           </button>
-          <div className="mt-1 flex flex-wrap gap-1 pl-5">
+          <div className="mt-1 flex flex-wrap items-center gap-1 pl-5">
             <KindChip kind={instrument.kind} />
             <GroupBadges group={group} />
+            <Button variant="secondary" size="sm" className="ml-1" aria-label={`Add more ${instrument.name}`} onClick={onMore}>
+              <Plus aria-hidden="true" />
+              Add more
+            </Button>
           </div>
         </div>
         <div className={cell}>
@@ -621,7 +652,9 @@ function GroupRow({ group, labels, onOpen }: { group: HoldingGroup; labels: Labe
       </div>
 
       {expanded && (
-        <ul id={id} aria-label={`Records of ${instrument.name}`} className="mx-4 mb-3 grid rounded-xl bg-canvas px-3 py-1 md:mx-5">
+        <div id={id} className="mx-4 mb-3 rounded-xl bg-canvas px-3 pt-2 pb-1 md:mx-5">
+        <p className="text-xs font-semibold text-muted-foreground">Purchases</p>
+        <ul aria-label={`Purchases of ${instrument.name}`} className="grid">
           {group.records.map((item) => (
             <li key={item.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-line py-2 last:border-b-0">
               <div className="grid min-w-0 flex-1 basis-56 gap-0.5 text-sm tabular-nums">
@@ -642,10 +675,14 @@ function GroupRow({ group, labels, onOpen }: { group: HoldingGroup; labels: Labe
                 <Button variant="ghost" size="sm" aria-label={`Archive ${recordName(item)}`} onClick={() => onOpen("archive", item)}>
                   Archive
                 </Button>
+                <Button variant="ghost" size="sm" className="text-danger" aria-label={`Delete ${recordName(item)}`} onClick={() => onOpen("delete", item)}>
+                  Delete
+                </Button>
               </div>
             </li>
           ))}
         </ul>
+        </div>
       )}
     </li>
   )
