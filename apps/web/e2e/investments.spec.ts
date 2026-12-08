@@ -1,6 +1,6 @@
 import { type Locator, type Page, expect, test } from "@playwright/test"
 import { createClient } from "@supabase/supabase-js"
-import { PASSWORD, dialog, signUpConfirmed, textWhenDialogCloses, toast, uniqueEmail } from "./helpers"
+import { PASSWORD, addBank, dialog, signUpConfirmed, textWhenDialogCloses, toast, uniqueEmail } from "./helpers"
 
 // Investments page end to end (Sprint 7), against the throwaway local Supabase with the
 // fictional instruments of e2e/fixtures/instruments.sql (loaded by CI). Expected figures are
@@ -352,4 +352,89 @@ test("Add more: buy a share again, a fund by amount and NAV, and delete a purcha
   await fund.getByRole("button", { name: "Add purchase" }).click()
   await expect(group(page, GILT)).toContainText("2 purchases")
   await expect(group(page, GILT)).toContainText("200")
+})
+
+test("buy paid from a bank and sell into it: transfers, not spending or income (14.8b)", async ({ page }) => {
+  const email = await newUser(page, "inv-trade")
+  await page.goto("/income")
+  await addBank(page, { bank: "HDFC Bank", last4: "4821", opening: "1,00,000" })
+  const api = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!, { auth: { persistSession: false } })
+  expect((await api.auth.signInWithPassword({ email, password: PASSWORD })).error).toBeNull()
+  const bank = async () => {
+    const { data: a } = await api.from("accounts").select("id, opening_balance_minor").eq("kind", "bank").single()
+    const { data: b } = await api.from("account_balances").select("inflow_minor, outflow_minor").eq("account_id", a!.id).maybeSingle()
+    return a!.opening_balance_minor + (b?.inflow_minor ?? 0) - (b?.outflow_minor ?? 0)
+  }
+  expect(await bank()).toBe(10_000_000)
+
+  // Buy 200 Harbor at ₹400 (₹80,000), paid from HDFC.
+  await page.goto("/investments")
+  const d = await openAdd(page)
+  await choose(d, "harbor", HARBOR)
+  await d.getByLabel("Units").fill("200")
+  await d.getByLabel("Buy price per unit (₹)").fill("400")
+  const paidFrom = d.getByLabel("Paid from")
+  await expect(paidFrom).toHaveValue("none") // nothing used before: "Already own this"
+  await expect(d).toContainText("Your bank balance won't change.")
+  await paidFrom.selectOption({ index: 0 })
+  await expect(d).toContainText("It moves to Investments: not counted as spending.")
+  await d.getByRole("button", { name: "Add holding" }).click()
+  await expect(toast(page, "Holding added.").first()).toBeVisible()
+  expect(await bank()).toBe(2_000_000)
+  // One transfer, no expense or income.
+  const { data: entries } = await api.from("transactions").select("type, amount_minor, note").is("voided_at", null)
+  expect(entries).toEqual([{ type: "transfer", amount_minor: 8_000_000, note: "Bought 200 HARBORTEST" }])
+
+  // Activity: "Bought 200 HARBORTEST", changed only from Investments.
+  await page.goto("/transactions")
+  await expect(page.getByRole("listitem").filter({ hasText: "Bought 200 HARBORTEST" })).toContainText("₹80,000")
+  await expect(page.getByRole("button", { name: "Edit Bought 200 HARBORTEST" })).toHaveCount(0)
+  await expect(page.getByRole("link", { name: "Change Bought 200 HARBORTEST in Investments" })).toHaveAttribute("href", "/investments")
+
+  // Sell 20 at ₹480 into HDFC (the last-used account): realised 20 × (480 − 400) = +₹1,600.
+  await page.goto("/investments")
+  await page.getByRole("button", { name: `Sell ${HARBOR}` }).click()
+  const sell = dialog(page, `Sell ${HARBOR}`)
+  await expect(sell).toContainText("You hold 200 units")
+  await expect(sell.getByLabel("Received in")).not.toHaveValue("none")
+  await sell.getByLabel("Units sold").fill("201")
+  await sell.getByLabel("Sale price per unit (₹)").fill("480")
+  await sell.getByRole("button", { name: "Sell", exact: true }).click()
+  await expect(sell).toContainText("You can't sell more than you hold (200 units)")
+  await sell.getByLabel("Units sold").fill("20")
+  await expect(sell).toContainText("₹9,600")
+  await expect(sell).toContainText("+₹1,600")
+  await shot(page, "investments-sell")
+  await sell.getByRole("button", { name: "Sell", exact: true }).click()
+  await expect(toast(page, "Sale saved.").first()).toBeVisible()
+  await expect(sell).toBeHidden()
+  const harbor = group(page, HARBOR)
+  await expect(harbor).toContainText("180")
+  await expect(harbor).toContainText("₹400.00") // the average stays
+  await expect(harbor).toContainText("Realised:")
+  await expect(harbor).toContainText("+₹1,600")
+  await expect(page.getByTestId("realised-total")).toContainText("+₹1,600")
+  expect(await bank()).toBe(2_960_000)
+
+  // Sell 10 more with "Don't add to any account": the bank doesn't change.
+  await page.getByRole("button", { name: `Sell ${HARBOR}` }).click()
+  const sell2 = dialog(page, `Sell ${HARBOR}`)
+  await sell2.getByLabel("Units sold").fill("10")
+  await sell2.getByLabel("Sale price per unit (₹)").fill("480")
+  await sell2.getByLabel("Received in").selectOption("none")
+  await expect(sell2).toContainText("Use this if the money went somewhere you don't track.")
+  await sell2.getByRole("button", { name: "Sell", exact: true }).click()
+  await expect(sell2).toBeHidden()
+  await expect(harbor).toContainText("170")
+  await expect(page.getByTestId("realised-total")).toContainText("+₹2,400")
+  expect(await bank()).toBe(2_960_000)
+  await shot(page, "investments-realised")
+
+  // Delete the sale into HDFC: its transfer goes and the units come back.
+  await expand(page, HARBOR)
+  await page.getByRole("button", { name: starts(`Delete ${HARBOR}, 20 units sold`) }).click()
+  await dialog(page, "Delete this sale?").getByRole("button", { name: "Delete sale" }).click()
+  await expect(toast(page, "Sale deleted.")).toBeVisible()
+  await expect(harbor).toContainText("190")
+  expect(await bank()).toBe(2_000_000)
 })

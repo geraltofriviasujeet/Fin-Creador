@@ -215,8 +215,8 @@ export function planInvestments(view: Pick<InvestmentsView, "groups" | "deposits
     totals: view.totals,
     categories: view.categories,
     pricesAsOf: view.pricesAsOf,
-    holdingCount: view.groups.length,
+    holdingCount: view.groups.filter((g) => g.totalUnitsScaled > 0).length,
     depositCount: view.deposits.length,
-    empty: view.groups.length === 0 && view.deposits.length === 0,
+    empty: !view.groups.some((g) => g.totalUnitsScaled > 0) && view.deposits.length === 0,
   }
 }

@@ -27,6 +27,12 @@ export function isLentEntry(entry: Pick<LedgerItem, "accountId" | "counterAccoun
   return lent(entry.accountId) || lent(entry.counterAccountId)
 }
 
+/** A buy or sell posted by Investments (14.8b): it changes only from Investments (FC082 elsewhere). */
+export function isInvestmentEntry(entry: Pick<LedgerItem, "accountId" | "counterAccountId">, lookup: Lookup): boolean {
+  const investment = (id: string | null) => Boolean(id && lookup.accounts.get(id)?.investment)
+  return investment(entry.accountId) || investment(entry.counterAccountId)
+}
+
 export const paymentModeLabel = (mode: PaymentModeValue | null) => PAYMENT_MODES.find((m) => m.value === mode)?.label ?? null
 
 /** "UPI · Savings ··1234", "Cash", or "Savings ··1234 → Cash". */

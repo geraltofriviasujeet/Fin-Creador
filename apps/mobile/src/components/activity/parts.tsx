@@ -1,4 +1,4 @@
-import { type LedgerItem, type Lookup, type TransactionTotals, accountChipText, dayHeading, entryKindLabel, entryTitle, isLentEntry } from "@fin-creador/api";
+import { type LedgerItem, type Lookup, type TransactionTotals, accountChipText, dayHeading, entryKindLabel, entryTitle, isInvestmentEntry, isLentEntry } from "@fin-creador/api";
 import { type IsoDate, formatMoney } from "@fin-creador/domain";
 import { ArrowLeftRight, ScanLine, Search, X } from "lucide-react-native";
 import { useState } from "react";
@@ -174,10 +174,10 @@ type RowProps = { entry: LedgerItem; lookup: Lookup; onPress: () => void; onEdit
 
 /**
  * Edit and Void (swipe and accessibility actions) for a live entry. Lending, money back and
- * "won't get it back" change only from Money lent (the database refuses others, FC068): their
- * details link there instead.
+ * "won't get it back" change only from Money lent (the database refuses others, FC068), buys and
+ * sells only from Investments (FC082, 14.8b): their details link there instead.
  */
-const canChange = (entry: LedgerItem, lookup: Lookup) => !entry.voided && !isLentEntry(entry, lookup);
+const canChange = (entry: LedgerItem, lookup: Lookup) => !entry.voided && !isLentEntry(entry, lookup) && !isInvestmentEntry(entry, lookup);
 
 function EntryRow({ entry, lookup, onPress, onEdit, onVoid }: RowProps) {
   const title = entryTitle(entry, lookup);

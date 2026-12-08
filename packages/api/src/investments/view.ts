@@ -9,15 +9,19 @@ import {
   fdFigures,
   fdPortfolioTotals,
   groupHoldings,
+  groupsTotals,
   holdingFigures,
   identifierChanged,
-  portfolioTotals,
   priceAge,
+  realisedTotalMinor,
+  tradeAmountMinor,
 } from "@fin-creador/domain"
+import type { PayingAccount } from "@fin-creador/schemas"
 
 // The Investments page and the Overview card (Sprint 7), built from the loaded rows with the
-// shared domain rules. Pure, so web and mobile show the same figures. A tracker, not a
-// ledger: nothing here touches accounts or Total available.
+// shared domain rules. Pure, so web and mobile show the same figures. Since 14.8b a buy may be
+// paid from an account and a sale received into one (the database posts the transfers); the
+// holdings themselves are never in Total available.
 
 export type InstrumentKind = "share" | "etf" | "fund"
 
@@ -42,7 +46,23 @@ export type HoldingRow = {
   isinAtEntry: string | null
   archivedAt: string | null
   createdAt: string
+  /** Paid from (14.8b); null = bought earlier, no money moved. */
+  accountId: string | null
 }
+
+/** A sale (14.8b). */
+export type SaleRow = {
+  id: string
+  instrumentId: string
+  unitsScaled: number
+  priceScaled: number
+  soldOn: IsoDate
+  /** Received in; null = "Don't add to any account". */
+  accountId: string | null
+  createdAt: string
+}
+
+export type SaleItem = SaleRow & { amountMinor: number }
 
 export type DepositRow = {
   id: string
@@ -62,6 +82,9 @@ export type DepositItem = DepositRow & { figures: FdFigures }
 export type InvestmentsData = {
   today: IsoDate
   holdings: HoldingRow[]
+  sales: SaleRow[]
+  /** Active bank, cash and other accounts in INR: "Paid from" and "Received in". */
+  accounts: PayingAccount[]
   deposits: DepositRow[]
   /** The instruments the holdings refer to, by id. */
   instruments: ReadonlyMap<string, Instrument>
@@ -79,7 +102,12 @@ export type HoldingGroup = {
   records: HoldingItem[]
   totalUnitsScaled: number
   averageBuyPriceScaled: number
+  /** Of the units held (after sales), at the average cost. */
   figures: HoldingFigures
+  /** Oldest first (14.8b). */
+  sales: SaleItem[]
+  /** Realised gain or loss on the sales (14.8b); 0 with none. */
+  realisedMinor: number
   /** "Old price" after 7 days, "Stale, over 30 days" after 30; always valued at the last price. */
   priceAge: PriceAge
   identifierChanged: boolean
@@ -96,6 +124,8 @@ export type CategoryTotals = {
   /** Instruments held (groups), or deposits, in this category. */
   count: number
   totals: PortfolioTotals
+  /** Realised gain or loss on this category's sales (14.8b). */
+  realisedMinor: number
 }
 
 export type InvestmentsView = {
@@ -110,11 +140,23 @@ export type InvestmentsView = {
   categories: CategoryTotals[]
   /** The newest price date among the active holdings; null when there are none (deposits have no price). */
   pricesAsOf: IsoDate | null
+  /** Realised gain or loss on all sales (14.8b). */
+  realisedMinor: number
+  /** Whether anything was ever sold: the realised total shows only then. */
+  hasSales: boolean
+  accounts: PayingAccount[]
+  /** "Paid from" for a new buy: the account of the latest linked buy, if still active; else none ("Already own this"). */
+  defaultBuyAccountId: string | null
+  /** "Received in" for a new sale: the latest sale's account, else the latest buy's, else the first account. */
+  defaultSaleAccountId: string | null
 }
 
 /** Oldest buy first, then the order they were added. */
 const byBuyDate = (a: HoldingRow, b: HoldingRow) =>
   a.buyDate === b.buyDate ? a.createdAt.localeCompare(b.createdAt) : a.buyDate < b.buyDate ? -1 : 1
+
+/** Oldest sale first, then the order they were added. */
+const bySaleDate = (a: SaleRow, b: SaleRow) => (a.soldOn === b.soldOn ? a.createdAt.localeCompare(b.createdAt) : a.soldOn < b.soldOn ? -1 : 1)
 
 export function buildInvestmentsView(data: InvestmentsData): InvestmentsView {
   const { today, instruments } = data
@@ -133,7 +175,9 @@ export function buildInvestmentsView(data: InvestmentsData): InvestmentsView {
   const active = known.filter((h) => !h.archivedAt)
   const archived = known.filter((h) => h.archivedAt).map((h) => item(h, instruments.get(h.instrumentId)!))
 
-  const groups: HoldingGroup[] = groupHoldings(active, priceOf).map((g) => {
+  const sales = data.sales.filter((x) => instruments.has(x.instrumentId)).sort(bySaleDate)
+  const exactGroups = groupHoldings(active, priceOf, sales)
+  const groups: HoldingGroup[] = exactGroups.map((g) => {
     const instrument = instruments.get(g.instrumentId)!
     const records = g.records.map((r) => item(r, instrument))
     return {
@@ -142,10 +186,13 @@ export function buildInvestmentsView(data: InvestmentsData): InvestmentsView {
       totalUnitsScaled: g.totalUnitsScaled,
       averageBuyPriceScaled: g.averageBuyPriceScaled,
       figures: g.figures,
+      sales: sales.filter((x) => x.instrumentId === g.instrumentId).map((x) => ({ ...x, amountMinor: tradeAmountMinor(x.unitsScaled, x.priceScaled) })),
+      realisedMinor: g.realisedMinor,
       priceAge: priceAge(instrument.priceDate, today),
       identifierChanged: records.some((r) => r.identifierChanged),
     }
   })
+  const inKind = (category: InvestmentCategory) => exactGroups.filter((g) => CATEGORY_OF_KIND[instruments.get(g.instrumentId)!.kind] === category)
   groups.sort((a, b) => a.instrument.name.localeCompare(b.instrument.name))
 
   // Deposits: valued today (capped at maturity) with the domain's exact maths.
@@ -156,19 +203,28 @@ export function buildInvestmentsView(data: InvestmentsData): InvestmentsView {
   const depositTotals = fdPortfolioTotals(deposits)
 
   const categories = INVESTMENT_CATEGORIES.map((category) => {
-    if (category === "fds") return { category, count: deposits.length, totals: depositTotals }
-    const inCategory = groups.filter((g) => CATEGORY_OF_KIND[g.instrument.kind] === category)
-    return { category, count: inCategory.length, totals: portfolioTotals(inCategory.flatMap((g) => g.records), priceOf) }
+    if (category === "fds") return { category, count: deposits.length, totals: depositTotals, realisedMinor: 0 }
+    const inCategory = inKind(category)
+    return { category, count: inCategory.filter((g) => g.totalUnitsScaled > 0).length, totals: groupsTotals(inCategory), realisedMinor: realisedTotalMinor(inCategory) }
   })
-  const dates = groups.map((g) => g.instrument.priceDate)
+  const dates = groups.filter((g) => g.totalUnitsScaled > 0).map((g) => g.instrument.priceDate)
+  const usable = (id: string | null | undefined) => (id && data.accounts.some((a) => a.id === id) ? id : null)
+  const newestFirst = <T extends { createdAt: string }>(rows: readonly T[]) => [...rows].sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+  const latestBuy = newestFirst(known).find((h) => h.accountId)
+  const latestSale = newestFirst(sales).find((x) => x.accountId)
   return {
     today,
     groups,
     archived,
     deposits,
     archivedDeposits: depositItems.filter((d) => d.archivedAt),
-    totals: addPortfolioTotals(portfolioTotals(active, priceOf), depositTotals),
+    totals: addPortfolioTotals(groupsTotals(exactGroups), depositTotals),
     categories,
     pricesAsOf: dates.length > 0 ? dates.reduce((a, b) => (a > b ? a : b)) : null,
+    realisedMinor: realisedTotalMinor(exactGroups),
+    hasSales: sales.length > 0,
+    accounts: data.accounts,
+    defaultBuyAccountId: usable(latestBuy?.accountId),
+    defaultSaleAccountId: usable(latestSale?.accountId) ?? usable(latestBuy?.accountId) ?? data.accounts[0]?.id ?? null,
   }
 }

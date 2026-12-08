@@ -10,13 +10,14 @@ import {
   type HoldingItem,
   type InstrumentKind,
   type InvestmentsView,
+  type SaleItem,
   type WriteResult,
   CATEGORY_OF_KIND,
 } from "@fin-creador/api"
 import { type PortfolioTotals, formatPercentFromBasisPoints, formatPriceScaled, formatUnits } from "@fin-creador/domain"
 import { FD_COMPOUNDING_OPTIONS } from "@fin-creador/schemas"
 import { cn } from "cn"
-import { deleteFixedDepositAction, deleteHoldingAction, setFixedDepositArchivedAction, setHoldingArchivedAction } from "@/app/(app)/investments/actions"
+import { deleteFixedDepositAction, deleteHoldingAction, deleteSaleAction, setFixedDepositArchivedAction, setHoldingArchivedAction } from "@/app/(app)/investments/actions"
 import { PageHeader } from "@/components/shell/app-shell"
 import { fullDate, money } from "@/components/transactions/display"
 import { Badge } from "@/components/ui/badge"
@@ -42,11 +43,15 @@ import {
 } from "./display"
 import { DepositForm } from "./deposit-form"
 import { HoldingForm } from "./holding-form"
+import { SellForm } from "./sell-form"
 
 type Open =
   | { kind: "add" }
   /** Buy again (14.8b): another purchase of the same fund or share. */
   | { kind: "more"; group: HoldingGroup }
+  /** Sell (14.8b), and change or delete a sale. */
+  | { kind: "sell"; group: HoldingGroup }
+  | { kind: "editSale" | "deleteSale"; group: HoldingGroup; sale: SaleItem }
   | { kind: "addDeposit" }
   | { kind: "edit" | "archive" | "delete"; item: HoldingItem }
   | { kind: "editDeposit" | "archiveDeposit" | "deleteDeposit"; deposit: DepositItem }
@@ -70,6 +75,9 @@ async function run(save: () => Promise<WriteResult>): Promise<WriteResult> {
     return { status: "error", message: NETWORK }
   }
 }
+
+/** "Tata Steel, 20 units sold 15 Jan 2026": names a sale in button labels and dialog titles. */
+const saleName = (group: HoldingGroup, sale: SaleItem) => `${group.instrument.name}, ${formatUnits(sale.unitsScaled)} units sold ${fullDate(sale.soldOn)}`
 
 /** "10 units bought 15 Jan 2026": names a record in button labels and dialog titles. */
 const recordName = (item: HoldingItem) => `${item.instrument.name}, ${formatUnits(item.unitsScaled)} units bought ${fullDate(item.buyDate)}`
@@ -97,7 +105,7 @@ const DIALOG_DESCRIPTION: Record<InstrumentKind | "any", string> = {
 
 const newest = (dates: string[]) => (dates.length > 0 ? dates.reduce((a, b) => (a > b ? a : b)) : null)
 
-/** The Investments page (Sprint 7): a holdings tracker, not linked to accounts. */
+/** The Investments page (Sprint 7; buys and sells linked to accounts since 14.8b). */
 export function InvestmentsPageView({ view, tab }: { view: InvestmentsView; tab: InvestmentTab }) {
   const [open, setOpen] = useState<Open>(null)
   const [showArchived, setShowArchived] = useState(false)
@@ -109,7 +117,10 @@ export function InvestmentsPageView({ view, tab }: { view: InvestmentsView; tab:
   const hasAny = view.groups.length > 0 || view.deposits.length > 0
   const archivedCount = view.archived.length + view.archivedDeposits.length
   const groups = tab === "all" ? view.groups : view.groups.filter((g) => CATEGORY_OF_KIND[g.instrument.kind] === tab)
-  const totals = tab === "all" ? view.totals : view.categories.find((c) => c.category === tab)!.totals
+  const category = view.categories.find((c) => c.category === tab)
+  const totals = tab === "all" ? view.totals : category!.totals
+  const realisedMinor = tab === "all" ? view.realisedMinor : (category?.realisedMinor ?? 0)
+  const accountName = (id: string | null) => (id ? (view.accounts.find((a) => a.id === id)?.name ?? null) : null)
   const labels = tab === "funds" ? NAV_LABELS : PRICE_LABELS
 
   const restoreWith = (action: () => Promise<WriteResult>) =>
@@ -219,6 +230,7 @@ export function InvestmentsPageView({ view, tab }: { view: InvestmentsView; tab:
         <>
           <Summary
             totals={totals}
+            realisedMinor={view.hasSales && groups.some((g) => g.sales.length > 0) ? realisedMinor : null}
             note={
               <>
                 <span className="font-semibold text-ink">{pricesAsOfText(newest(groups.map((g) => g.instrument.priceDate)))}</span> · {PRICES_NOTE}
@@ -249,6 +261,9 @@ export function InvestmentsPageView({ view, tab }: { view: InvestmentsView; tab:
                       labels={tab === "all" && group.instrument.kind === "fund" ? NAV_LABELS : labels}
                       onOpen={(kind, item) => setOpen({ kind, item })}
                       onMore={() => setOpen({ kind: "more", group })}
+                      onSell={() => setOpen({ kind: "sell", group })}
+                      onSale={(kind, sale) => setOpen({ kind, group, sale })}
+                      accountName={accountName}
                     />
                   ))}
                 </ul>
@@ -329,7 +344,14 @@ export function InvestmentsPageView({ view, tab }: { view: InvestmentsView; tab:
             description={open.kind === "add" ? DIALOG_DESCRIPTION[tabKind?.kind ?? "any"] : "The fund or share stays the same; change the units, price or date."}
             className="flex max-h-dvh flex-col md:max-h-[calc(100dvh-2rem)] md:max-w-[600px]"
           >
-            <HoldingForm today={view.today} item={open.kind === "edit" ? open.item : undefined} kind={open.kind === "add" ? tabKind?.kind : undefined} onDone={close} />
+            <HoldingForm
+              today={view.today}
+              item={open.kind === "edit" ? open.item : undefined}
+              kind={open.kind === "add" ? tabKind?.kind : undefined}
+              accounts={view.accounts}
+              defaultAccountId={view.defaultBuyAccountId}
+              onDone={close}
+            />
           </DialogContent>
         )}
         {open?.kind === "more" && (
@@ -343,7 +365,37 @@ export function InvestmentsPageView({ view, tab }: { view: InvestmentsView; tab:
             }
             className="flex max-h-dvh flex-col md:max-h-[calc(100dvh-2rem)] md:max-w-[600px]"
           >
-            <HoldingForm today={view.today} preset={open.group.instrument} onDone={close} />
+            <HoldingForm today={view.today} preset={open.group.instrument} accounts={view.accounts} defaultAccountId={view.defaultBuyAccountId} onDone={close} />
+          </DialogContent>
+        )}
+        {(open?.kind === "sell" || open?.kind === "editSale") && (
+          <DialogContent
+            eyebrow="Investments"
+            title={open.kind === "sell" ? `Sell ${open.group.instrument.name}` : `Edit sale: ${open.group.instrument.name}`}
+            description={
+              open.group.instrument.kind === "fund"
+                ? "Enter the units redeemed (or the amount) and the NAV. The units left keep their average NAV."
+                : "Enter the units sold, the price and the date. The units left keep their average price."
+            }
+            className="flex max-h-dvh flex-col md:max-h-[calc(100dvh-2rem)] md:max-w-[600px]"
+          >
+            <SellForm
+              today={view.today}
+              group={open.group}
+              sale={open.kind === "editSale" ? open.sale : undefined}
+              accounts={view.accounts}
+              defaultAccountId={view.defaultSaleAccountId}
+              onDone={close}
+            />
+          </DialogContent>
+        )}
+        {open?.kind === "deleteSale" && (
+          <DialogContent
+            eyebrow="Investments"
+            title="Delete this sale?"
+            description={`${saleName(open.group, open.sale)}. The units come back to the holding${open.sale.accountId ? " and the money received is taken out of the account again" : ""}. This can't be undone.`}
+          >
+            <ConfirmAction label="Delete sale" pendingLabel="Deleting…" destructive action={() => deleteSaleAction({ saleId: open.sale.id })} onDone={close} />
           </DialogContent>
         )}
         {open?.kind === "archive" && (
@@ -360,7 +412,7 @@ export function InvestmentsPageView({ view, tab }: { view: InvestmentsView; tab:
           <DialogContent
             eyebrow="Investments"
             title="Delete this purchase permanently?"
-            description={`${recordName(open.item)}. It is removed for good and the holding's units, average and profit are worked out again without it. This can't be undone. Your accounts and their history don't change.`}
+            description={`${recordName(open.item)}. It is removed for good and the holding's units, average and profit are worked out again without it. This can't be undone. ${open.item.accountId ? "Its payment is removed too, so the account it was paid from gets the money back." : "Your accounts don't change."}`}
           >
             <ConfirmAction label="Delete permanently" pendingLabel="Deleting…" destructive action={() => deleteHoldingAction({ holdingId: open.item.id })} onDone={close} />
           </DialogContent>
@@ -428,11 +480,14 @@ function Summary({
   note,
   valueLabel = "Current value",
   profitLabel = "Profit or loss",
+  realisedMinor = null,
 }: {
   totals: PortfolioTotals
   note: React.ReactNode
   valueLabel?: string
   profitLabel?: string
+  /** Realised gain or loss on sales (14.8b); shown once something was sold. */
+  realisedMinor?: number | null
 }) {
   const stat = "grid content-start gap-0.5"
   const label = "text-xs font-semibold text-muted-foreground"
@@ -447,12 +502,20 @@ function Summary({
           <dt className={label}>{valueLabel}</dt>
           <dd className="font-heading text-lg font-bold tabular-nums md:text-xl">{money(totals.valueMinor, "INR")}</dd>
         </div>
-        <div className={cn(stat, "col-span-2")}>
+        <div className={cn(stat, realisedMinor === null && "col-span-2")}>
           <dt className={label}>{profitLabel}</dt>
           <dd>
             <ProfitText minor={totals.profitMinor} bps={totals.profitBps} size="lg" />
           </dd>
         </div>
+        {realisedMinor !== null && (
+          <div className={stat}>
+            <dt className={label}>Realised on sales</dt>
+            <dd data-testid="realised-total">
+              <ProfitText minor={realisedMinor} bps={null} size="lg" />
+            </dd>
+          </div>
+        )}
       </dl>
       <p className="border-t border-line pt-2 text-xs text-muted-foreground">{note}</p>
     </Card>
@@ -585,11 +648,17 @@ function GroupRow({
   labels,
   onOpen,
   onMore,
+  onSell,
+  onSale,
+  accountName,
 }: {
   group: HoldingGroup
   labels: Labels
   onOpen: (kind: "edit" | "archive" | "delete", item: HoldingItem) => void
   onMore: () => void
+  onSell: () => void
+  onSale: (kind: "editSale" | "deleteSale", sale: SaleItem) => void
+  accountName: (id: string | null) => string | null
 }) {
   const [expanded, setExpanded] = useState(false)
   const { instrument, figures } = group
@@ -623,6 +692,13 @@ function GroupRow({
               <Plus aria-hidden="true" />
               Add more
             </Button>
+            {group.totalUnitsScaled > 0 ? (
+              <Button variant="secondary" size="sm" aria-label={`Sell ${instrument.name}`} onClick={onSell}>
+                Sell
+              </Button>
+            ) : (
+              <Badge tone="neutral">All sold</Badge>
+            )}
           </div>
         </div>
         <div className={cell}>
@@ -647,7 +723,12 @@ function GroupRow({
         </div>
         <div className={cell}>
           <span className={cellLabel}>Profit or loss</span>
-          {figures.profitMinor !== null && <ProfitText minor={figures.profitMinor} bps={figures.profitBps} />}
+          {figures.profitMinor !== null && group.totalUnitsScaled > 0 && <ProfitText minor={figures.profitMinor} bps={figures.profitBps} />}
+          {group.sales.length > 0 && (
+            <span className="flex items-center gap-1 text-xs text-muted-foreground md:justify-end">
+              Realised: <ProfitText minor={group.realisedMinor} bps={null} className="text-xs" />
+            </span>
+          )}
         </div>
       </div>
 
@@ -664,6 +745,7 @@ function GroupRow({
                 </p>
                 <p className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
                   Invested {money(item.figures.investedMinor, "INR")}
+                  {item.accountId ? ` · paid from ${accountName(item.accountId) ?? "an archived account"}` : " · bought earlier"}
                   {item.figures.profitMinor !== null && <ProfitText minor={item.figures.profitMinor} bps={item.figures.profitBps} className="text-xs" />}
                   {item.identifierChanged && <Badge tone="negative">Identifier changed, check your units</Badge>}
                 </p>
@@ -682,6 +764,34 @@ function GroupRow({
             </li>
           ))}
         </ul>
+        {group.sales.length > 0 && (
+          <>
+            <p className="mt-2 text-xs font-semibold text-muted-foreground">Sales</p>
+            <ul aria-label={`Sales of ${instrument.name}`} className="grid">
+              {group.sales.map((sale) => (
+                <li key={sale.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-line py-2 last:border-b-0">
+                  <div className="grid min-w-0 flex-1 basis-56 gap-0.5 text-sm tabular-nums">
+                    <p>
+                      <span className="font-semibold">{formatUnits(sale.unitsScaled)} units</span> at {formatPriceScaled(sale.priceScaled)}
+                      <span className="text-muted-foreground"> · sold {fullDate(sale.soldOn)}</span>
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      {money(sale.amountMinor, "INR")} · {sale.accountId ? `into ${accountName(sale.accountId) ?? "an archived account"}` : "not added to an account"}
+                    </p>
+                  </div>
+                  <div className="-mr-2 flex shrink-0 gap-0.5">
+                    <Button variant="ghost" size="sm" aria-label={`Edit ${saleName(group, sale)}`} onClick={() => onSale("editSale", sale)}>
+                      Edit
+                    </Button>
+                    <Button variant="ghost" size="sm" className="text-danger" aria-label={`Delete ${saleName(group, sale)}`} onClick={() => onSale("deleteSale", sale)}>
+                      Delete
+                    </Button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
         </div>
       )}
     </li>

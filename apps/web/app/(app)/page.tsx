@@ -79,7 +79,7 @@ async function OverviewContent({ searchParams }: { searchParams: SearchParams })
     loadRecurringData(supabase),
     supabase.from("profiles").select("display_name").maybeSingle(),
     loadGoalsData(supabase),
-    loadInvestmentsData(supabase),
+    loadInvestmentsData(supabase, { accounts: false }),
     loadLoansData(supabase),
     loadTodayEntries(supabase, today),
     loadSpendLimitInputs(supabase, today),

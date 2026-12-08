@@ -31,6 +31,16 @@ export function holdingSheet(action: HoldingAction, opts: { id?: string; kind?: 
   return { pathname: "/sheets/holding", params };
 }
 
+/** Sell (14.8b): "sell" a holding (`instrumentId`), or "edit" / "delete" a sale (`saleId`). */
+export type SaleAction = "sell" | "edit" | "delete";
+
+export function sellSheet(action: SaleAction, opts: { instrumentId?: string; saleId?: string }): Href {
+  const params: Record<string, string> = { action };
+  if (opts.instrumentId) params.instrument = opts.instrumentId;
+  if (opts.saleId) params.id = opts.saleId;
+  return { pathname: "/sheets/sell", params };
+}
+
 /** The fixed deposit sheet: add, edit, archive or delete. */
 export function depositSheet(action: DepositAction, depositId?: string): Href {
   return { pathname: "/sheets/deposit", params: depositId ? { action, id: depositId } : { action } };

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
-import { type DepositRow, type HoldingRow, type Instrument, buildInvestmentsView } from "./view"
+import type { PayingAccount } from "@fin-creador/schemas"
+import { type DepositRow, type HoldingRow, type Instrument, type SaleRow, buildInvestmentsView } from "./view"
 
 // Expected figures are worked out by hand from the scaled values (4 decimals) and checked
 // against the domain's own tests (packages/domain/src/investments.test.ts).
@@ -29,11 +30,12 @@ const row = (instrumentId: string, unitsScaled: number, buyPriceScaled: number, 
   isinAtEntry: `INE${instrumentId}`,
   archivedAt: null,
   createdAt: `2026-10-01T00:00:0${n % 10}Z`,
+  accountId: null,
   ...over,
 })
 
-const view = (holdings: HoldingRow[], list: Instrument[], deposits: DepositRow[] = []) =>
-  buildInvestmentsView({ today: TODAY, holdings, deposits, instruments: new Map(list.map((i) => [i.id, i])) })
+const view = (holdings: HoldingRow[], list: Instrument[], deposits: DepositRow[] = [], sales: SaleRow[] = [], accounts: PayingAccount[] = []) =>
+  buildInvestmentsView({ today: TODAY, holdings, deposits, sales, accounts, instruments: new Map(list.map((i) => [i.id, i])) })
 
 const deposit = (over: Partial<DepositRow>): DepositRow => ({
   id: `d${++n}`,
@@ -153,3 +155,62 @@ describe("buildInvestmentsView", () => {
     expect(v.totals).toMatchObject({ investedMinor: 0, valueMinor: 0, profitMinor: 0, profitBps: null })
   })
 })
+
+describe("buildInvestmentsView: sales and accounts (14.8b)", () => {
+  const acct = (id: string): PayingAccount => ({ id, name: id, currency: "INR", balanceMinor: 0, openingBalanceDate: "2026-01-01" })
+  const sale = (instrumentId: string, unitsScaled: number, priceScaled: number, over: Partial<SaleRow> = {}): SaleRow => ({
+    id: `s${++n}`,
+    instrumentId,
+    unitsScaled,
+    priceScaled,
+    soldOn: "2026-03-01",
+    accountId: null,
+    createdAt: "2026-10-02T00:00:00Z",
+    ...over,
+  })
+
+  it("a part sale: fewer units, same average, realised on the holding and in total", () => {
+    // 100 at ₹1,100 and 100 at ₹1,300 (average ₹1,200); 20 sold at ₹1,220: realised +₹400.
+    const v = view(
+      [row("TATA", 1_000_000, 11_000_000), row("TATA", 1_000_000, 13_000_000)],
+      [instrument("TATA")],
+      [],
+      [sale("TATA", 200_000, 12_200_000)],
+    )
+    expect(v.groups[0]).toMatchObject({ totalUnitsScaled: 1_800_000, averageBuyPriceScaled: 12_000_000, realisedMinor: 40_000 })
+    expect(v.groups[0]?.sales[0]?.amountMinor).toBe(2_440_000)
+    expect(v.realisedMinor).toBe(40_000)
+    expect(v.hasSales).toBe(true)
+    // 180 units at ₹1,200 invested, valued at ₹1,000.
+    expect(v.totals).toMatchObject({ investedMinor: 21_600_000, valueMinor: 18_000_000 })
+  });
+
+  it("existing holdings with no sales keep exactly the same totals", () => {
+    const holdings = [row("A", 955_190, 523_456), row("A", 401_234, 498_765), row("B", 100_000, 12_500_000)]
+    const v = view(holdings, [instrument("A"), instrument("B")])
+    expect(v.realisedMinor).toBe(0)
+    expect(v.hasSales).toBe(false)
+    expect(v.totals).toEqual(view(holdings, [instrument("A"), instrument("B")]).totals)
+    expect(v.totals.investedMinor).toBe(
+      Math.round((955_190 * 523_456 + 401_234 * 498_765 + 100_000 * 12_500_000) / 1_000_000),
+    )
+  });
+
+  it("defaults: the last-used buy account; for a sale the last sale's, then the last buy's", () => {
+    const accounts = [acct("a1"), acct("a2"), acct("a3")]
+    const none = view([row("A", 10_000, 10_000)], [instrument("A")], [], [], accounts)
+    expect(none).toMatchObject({ defaultBuyAccountId: null, defaultSaleAccountId: "a1" })
+    const bought = view(
+      [row("A", 10_000, 10_000, { accountId: "a2", createdAt: "2026-10-01T00:00:01Z" }), row("A", 10_000, 10_000, { accountId: "a3", createdAt: "2026-10-01T00:00:02Z", buyDate: "2026-01-01" })],
+      [instrument("A")],
+      [],
+      [],
+      accounts,
+    )
+    expect(bought).toMatchObject({ defaultBuyAccountId: "a3", defaultSaleAccountId: "a3" })
+    const sold = view([row("A", 10_000, 10_000, { accountId: "a2" })], [instrument("A")], [], [sale("A", 1, 1, { accountId: "a1" })], accounts)
+    expect(sold).toMatchObject({ defaultBuyAccountId: "a2", defaultSaleAccountId: "a1" })
+    // An account no longer offered (archived) is not a default.
+    expect(view([row("A", 10_000, 10_000, { accountId: "gone" })], [instrument("A")], [], [], accounts).defaultBuyAccountId).toBeNull()
+  });
+});

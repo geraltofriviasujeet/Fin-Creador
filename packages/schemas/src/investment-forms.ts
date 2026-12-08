@@ -1,4 +1,5 @@
 import {
+  formatUnits,
   MAX_PRICE_SCALED,
   MAX_UNITS_SCALED,
   investedMinorWithinLimit,
@@ -45,6 +46,14 @@ const NAV_MESSAGES: Record<ScaledInputError, string> = {
   too_large: "The NAV is too large",
 };
 
+/**
+ * "Paid from" / "Received in" (14.8b): an account id, or NO_ACCOUNT ("Already own this" on a
+ * buy, "Don't add to any account" on a sale). Empty is NO_ACCOUNT too, as before 14.8b.
+ */
+export const NO_ACCOUNT = "none";
+const accountChoice = (message: string) =>
+  text.pipe(z.union([z.literal(""), z.literal(NO_ACCOUNT), z.uuid({ message })])).transform((v) => (v === "" || v === NO_ACCOUNT ? null : v));
+
 /** Asked for when a fund is bought by amount and neither the units nor the NAV are known. */
 export const UNITS_OR_NAV = "Enter the units from your statement, or the NAV on the buy date";
 
@@ -69,6 +78,7 @@ export function holdingFormSchema({ today }: { today: string }) {
       idempotencyKey: uuidOrEmpty("Please reopen the form and try again"),
       entry: text.pipe(z.enum(["", "units", "amount"])),
       amount: text,
+      accountId: accountChoice("Choose the account you paid from"),
     })
     .transform((v, ctx) => {
       const fail = (path: string, message: string) => {
@@ -121,8 +131,82 @@ export function holdingFormSchema({ today }: { today: string }) {
         buyPriceScaled: price.scaled,
         buyDate: v.buyDate,
         idempotencyKey: v.holdingId ? null : v.idempotencyKey,
+        accountId: v.accountId,
       };
     });
 }
 
 export type HoldingFormOutput = z.output<ReturnType<typeof holdingFormSchema>>;
+
+const SALE_UNITS_MESSAGES: Record<ScaledInputError, string> = { ...UNITS_MESSAGES, empty: "Enter the units you sold" };
+const SALE_PRICE_MESSAGES: Record<ScaledInputError, string> = {
+  empty: "Enter the price per unit",
+  invalid: "Enter a price, e.g. 1,250.50",
+  too_many_decimals: "Use at most 4 decimal places",
+  zero: "The price must be more than zero",
+  too_large: "The price is too large",
+};
+
+/** "You hold 12.5 units": the form says how many can be sold. */
+export const sellTooMany = (heldText: string) => `You can't sell more than you hold (${heldText} units)`;
+
+/**
+ * Sell (14.8b): add a sale (no `saleId`: instrument and request key required) or edit one.
+ * By units and price per unit, or (a fund) by the amount received and the NAV (units = amount ÷
+ * NAV). `heldUnitsScaled` is what may be sold (for an edit, including the sale's own units);
+ * the database checks it again, date by date (FC081).
+ */
+export function saleFormSchema({ today, heldUnitsScaled }: { today: string; heldUnitsScaled: number }) {
+  return z
+    .object({
+      saleId: uuidOrEmpty("Sale not found"),
+      instrumentId: uuidOrEmpty("Holding not found"),
+      units: text,
+      price: text,
+      soldOn: text,
+      idempotencyKey: uuidOrEmpty("Please reopen the form and try again"),
+      entry: text.pipe(z.enum(["", "units", "amount"])),
+      amount: text,
+      accountId: accountChoice("Choose the account the money went into"),
+    })
+    .transform((v, ctx) => {
+      const fail = (path: string, message: string) => {
+        ctx.addIssue({ code: "custom", path: [path], message });
+        return z.NEVER;
+      };
+      if (!v.saleId) {
+        if (!v.instrumentId) return fail("instrumentId", "Holding not found");
+        if (!v.idempotencyKey) return fail("idempotencyKey", "Please reopen the form and try again");
+      }
+      const p = parseScaledInput(v.price, { max: MAX_PRICE_SCALED });
+      let unitsScaled: number;
+      if (v.entry === "amount") {
+        const amount = parseAmount(v.amount, "INR");
+        if (!amount.ok) return fail("amount", amount.error === "empty" ? "Enter the amount you received" : "Enter an amount, e.g. 5,000");
+        if (!p.ok) return fail("price", NAV_MESSAGES[p.error]);
+        const u = unitsForAmount(amount.minor, p.scaled);
+        if (u === null) return fail("amount", "That amount is too few or too many units at this NAV");
+        unitsScaled = u;
+      } else {
+        const u = parseScaledInput(v.units, { max: MAX_UNITS_SCALED });
+        if (!u.ok) return fail("units", SALE_UNITS_MESSAGES[u.error]);
+        if (!p.ok) return fail("price", SALE_PRICE_MESSAGES[p.error]);
+        unitsScaled = u.scaled;
+      }
+      if (unitsScaled > heldUnitsScaled) return fail(v.entry === "amount" ? "amount" : "units", sellTooMany(formatUnits(heldUnitsScaled)));
+      if (investedMinorWithinLimit(unitsScaled, p.scaled) === null) return fail("price", "Units × price is too large");
+      if (!isIsoDate(v.soldOn)) return fail("soldOn", "Enter a valid date");
+      if (v.soldOn > today) return fail("soldOn", "The sale date can't be in the future");
+      return {
+        saleId: v.saleId || null,
+        instrumentId: v.saleId ? null : v.instrumentId,
+        unitsScaled,
+        priceScaled: p.scaled,
+        soldOn: v.soldOn,
+        idempotencyKey: v.saleId ? null : v.idempotencyKey,
+        accountId: v.accountId,
+      };
+    });
+}
+
+export type SaleFormOutput = z.output<ReturnType<typeof saleFormSchema>>;

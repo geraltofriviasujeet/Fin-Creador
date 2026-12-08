@@ -4,12 +4,13 @@ import { useEffect, useMemo, useRef, useState } from "react"
 import { Search } from "lucide-react"
 import { type HoldingItem, type Instrument, type InstrumentKind, type WriteResult, SEARCH_MIN_LENGTH, newRequestKey } from "@fin-creador/api"
 import { formatPriceScaled, holdingFigures, scaledToInputString } from "@fin-creador/domain"
-import { holdingFormSchema } from "@fin-creador/schemas"
+import { NO_ACCOUNT, type PayingAccount, holdingFormSchema } from "@fin-creador/schemas"
 import { saveHoldingAction, searchInstrumentsAction } from "@/app/(app)/investments/actions"
 import { fullDate, money } from "@/components/transactions/display"
 import { Button } from "@/components/ui/button"
 import { DialogClose } from "@/components/ui/dialog"
 import { FormMessage, TextField } from "@/components/ui/field"
+import { AccountChoice } from "./account-choice"
 import { toast } from "@/components/ui/toast"
 import { useSaveTransition } from "@/lib/use-save-transition"
 import { cn } from "cn"
@@ -44,6 +45,8 @@ export function HoldingForm({
   item,
   preset,
   kind,
+  accounts,
+  defaultAccountId,
   onDone,
 }: {
   today: string
@@ -51,6 +54,10 @@ export function HoldingForm({
   /** Add more: the holding's instrument, fixed. */
   preset?: Instrument
   kind?: InstrumentKind
+  /** "Paid from" (14.8b): active INR bank, cash and other accounts. */
+  accounts: readonly PayingAccount[]
+  /** A new buy starts on the last-used account; none means "Already own this". */
+  defaultAccountId: string | null
   onDone: () => void
 }) {
   const [instrument, setInstrument] = useState<Instrument | null>(item?.instrument ?? preset ?? null)
@@ -64,6 +71,7 @@ export function HoldingForm({
       ? { units: scaledToInputString(item.unitsScaled), buyPrice: scaledToInputString(item.buyPriceScaled), buyDate: item.buyDate, amount: "" }
       : { units: "", buyPrice: "", buyDate: today, amount: "" },
   )
+  const [accountId, setAccountId] = useState<string>(() => (item ? (item.accountId ?? NO_ACCOUNT) : (defaultAccountId ?? NO_ACCOUNT)))
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [formError, setFormError] = useState<string | null>(null)
   const [pending, save] = useSaveTransition()
@@ -90,6 +98,7 @@ export function HoldingForm({
         result = await saveHoldingAction({
           ...values,
           entry: byAmount ? "amount" : "units",
+          accountId,
           holdingId: item?.id ?? "",
           instrumentId: item ? "" : instrument.id,
           idempotencyKey: item ? "" : requestKey,
@@ -178,6 +187,16 @@ export function HoldingForm({
             <TextField name="buyDate" label="Buy date" type="date" max={today} value={values.buyDate} error={errors.buyDate} onChange={set("buyDate")} />
           </div>
         )}
+        <AccountChoice
+          label="Paid from"
+          accounts={accounts}
+          value={accountId}
+          error={errors.accountId}
+          onChange={setAccountId}
+          noneLabel="Already own this (bought earlier)"
+          noneHint="Your bank balance won't change."
+          accountHint="It moves to Investments: not counted as spending."
+        />
       </div>
 
       {/* Sticky footer: the preview stays in view next to the buttons. */}

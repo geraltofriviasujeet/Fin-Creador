@@ -7,6 +7,7 @@ import {
   entryKindLabel,
   entryTitle,
   fullDate,
+  isInvestmentEntry,
   isLentEntry,
   loadEntry,
   loadEntryHistory,
@@ -16,7 +17,7 @@ import {
   voidTransaction,
 } from "@fin-creador/api";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { HandCoins, History, Pencil, RotateCw, Undo2 } from "lucide-react-native";
+import { HandCoins, History, Pencil, RotateCw, TrendingUp, Undo2 } from "lucide-react-native";
 import { useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, StyleSheet, View } from "react-native";
 import { Text } from "@/components/app-text";
@@ -76,14 +77,23 @@ export default function EntrySheet() {
 
 function EntryDetails({ entry, lookup, startVoid }: { entry: LedgerItem; lookup: Lookup; startVoid: boolean }) {
   const router = useRouter();
-  // Lending, money back and "won't get it back" change only from Money lent (FC068 elsewhere).
-  const lent = !entry.voided && isLentEntry(entry, lookup);
+  // Lending, money back and "won't get it back" change only from Money lent (FC068 elsewhere);
+  // buys and sells only from Investments (FC082, 14.8b).
+  const invested = !entry.voided && isInvestmentEntry(entry, lookup);
+  const lent = invested || (!entry.voided && isLentEntry(entry, lookup));
   const [panel, setPanel] = useState<"none" | "void" | "history">(startVoid && !entry.voided && !lent ? "void" : "none");
   const edited = Boolean(entry.replacesId);
   return (
     <View style={styles.gap}>
       <Summary entry={entry} lookup={lookup} />
-      {lent ? (
+      {invested ? (
+        <View style={styles.gap}>
+          <Text style={text.caption}>Buys and sales change only from Investments.</Text>
+          <View style={styles.actions}>
+            <Button label="Change in Investments" variant="secondary" icon={TrendingUp} onPress={() => router.replace("/investments")} />
+          </View>
+        </View>
+      ) : lent ? (
         <View style={styles.gap}>
           <Text style={text.caption}>Money lent entries change only from Money lent on Loans &amp; liabilities.</Text>
           <View style={styles.actions}>

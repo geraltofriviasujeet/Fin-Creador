@@ -13,7 +13,7 @@ import {
   setHoldingArchived,
 } from "@fin-creador/api";
 import { formatPriceScaled, formatUnits, holdingFigures, scaledToInputString } from "@fin-creador/domain";
-import { holdingFormSchema } from "@fin-creador/schemas";
+import { NO_ACCOUNT, holdingFormSchema } from "@fin-creador/schemas";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { RotateCw } from "lucide-react-native";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -25,6 +25,7 @@ import { FormMessage } from "@/components/form-message";
 import { Segmented } from "@/components/segmented";
 import { DateField } from "@/components/income/date-field";
 import { Sheet } from "@/components/income/sheet";
+import { AccountChoice } from "@/components/investments/account-choice";
 import { ProfitLine } from "@/components/investments/parts";
 import { TextField } from "@/components/text-field";
 import { param } from "@/lib/income-format";
@@ -39,7 +40,7 @@ import { colors, dsText, fontFamily, fontSize, radius, spacing, text } from "@/t
 // units, buy price and date), edit one (the instrument stays), archive, or delete one
 // permanently. From 14.8b "Add more" (action "more") opens the form on a holding's instrument,
 // and a fund can be entered by the amount paid with the units or the NAV (the NAV we hold is used
-// when it is the buy date's). The web's wording (apps/web/components/investments/holding-form.tsx); the
+// when it is the buy date's); "Paid from" names the account (or "Already own this"). The web's wording (apps/web/components/investments/holding-form.tsx); the
 // preview uses the shared schema and domain maths the writer uses, and the shared writers check
 // everything again. A failed save, offline included, keeps what was typed.
 
@@ -133,6 +134,8 @@ function HoldingForm({ view, item, preset, kind }: { view: InvestmentsView; item
       ? { units: scaledToInputString(item.unitsScaled), buyPrice: scaledToInputString(item.buyPriceScaled), buyDate: item.buyDate, amount: "" }
       : { units: "", buyPrice: "", buyDate: view.today, amount: "" },
   );
+  // "Paid from" (14.8b): a new buy starts on the last-used account; none = "Already own this".
+  const [accountId, setAccountId] = useState<string>(() => (item ? (item.accountId ?? NO_ACCOUNT) : (view.defaultBuyAccountId ?? NO_ACCOUNT)));
   const { save, busy, fieldErrors: errors, formError } = useSave();
   const set = (name: keyof Values) => (value: string) => setValues((v) => ({ ...v, [name]: value }));
 
@@ -156,6 +159,7 @@ function HoldingForm({ view, item, preset, kind }: { view: InvestmentsView; item
       saveHolding(getSupabase(), {
         ...values,
         entry: byAmount ? "amount" : "units",
+        accountId,
         holdingId: item?.id ?? "",
         instrumentId: item ? "" : instrument.id,
         idempotencyKey: item ? "" : requestKey,
@@ -201,6 +205,16 @@ function HoldingForm({ view, item, preset, kind }: { view: InvestmentsView; item
           <DateField label="Buy date" value={values.buyDate} max={view.today} onChange={set("buyDate")} error={errors.buyDate} />
         </>
       )}
+      <AccountChoice
+        label="Paid from"
+        accounts={view.accounts}
+        value={accountId}
+        error={errors.accountId}
+        onChange={setAccountId}
+        noneLabel="Already own this (bought earlier)"
+        noneHint="Your bank balance won't change."
+        accountHint="It moves to Investments: not counted as spending."
+      />
 
       <View accessibilityLiveRegion="polite" style={styles.preview}>
         {preview ? (
@@ -319,7 +333,7 @@ function Confirm({ item, archive }: { item: HoldingItem; archive: boolean }) {
       <Text style={text.body}>
         {archive
           ? "It moves to Archived and leaves the totals. You can restore it later."
-          : "It is removed for good and the holding's units, average and profit are worked out again without it. This can't be undone. Your accounts and their history don't change."}
+          : `It is removed for good and the holding's units, average and profit are worked out again without it. This can't be undone. ${item.accountId ? "Its payment is removed too, so the account it was paid from gets the money back." : "Your accounts don't change."}`}
       </Text>
       {formError ? <FormMessage tone="error" message={formError} /> : null}
       <Button label={busy ? (archive ? "Archiving…" : "Deleting…") : archive ? "Archive" : "Delete permanently"} fullWidth loading={busy} onPress={run} />

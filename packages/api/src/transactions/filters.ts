@@ -113,7 +113,7 @@ export function previousPeriod(f: Pick<Filters, "period">, today: IsoDate): Date
   return null
 }
 
-export type LookupAccount = Pick<LedgerAccount, "label" | "archived"> & { lent?: boolean }
+export type LookupAccount = Pick<LedgerAccount, "label" | "archived"> & { lent?: boolean; investment?: boolean }
 
 export type Lookup = { accounts: Map<string, LookupAccount>; categories: Map<string, LedgerCategory> }
 

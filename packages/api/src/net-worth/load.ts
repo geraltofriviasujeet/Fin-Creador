@@ -65,11 +65,12 @@ async function loadAccountsPart(supabase: UserClient): Promise<NetWorthAccounts 
 }
 
 async function loadInvestmentsPart(supabase: UserClient): Promise<NetWorthInvestments | null> {
-  const load = await loadInvestmentsData(supabase)
+  const load = await loadInvestmentsData(supabase, { accounts: false })
   if (!load.ok) return null
   const view = buildInvestmentsView(load.data)
   return {
-    holdings: view.groups.map((g) => ({
+    // A holding sold in full (14.8b) is no longer an asset.
+    holdings: view.groups.filter((g) => g.totalUnitsScaled > 0).map((g) => ({
       name: g.instrument.name,
       currency: INVESTMENTS_CURRENCY,
       valueMinor: g.figures.valueMinor,

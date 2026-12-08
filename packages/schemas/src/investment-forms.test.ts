@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { UNITS_OR_NAV, holdingFormSchema } from "./investment-forms";
+import { NO_ACCOUNT, UNITS_OR_NAV, holdingFormSchema, saleFormSchema } from "./investment-forms";
 
 const KEY = "6f1c2a8e-3b4d-4e5f-8a9b-0c1d2e3f4a5b";
 const INSTRUMENT = "0b9c8d7e-6f5a-4b3c-9d2e-1f0a9b8c7d6e";
@@ -21,6 +21,7 @@ describe("holdingFormSchema", () => {
       buyPriceScaled: 12_505_000,
       buyDate: today,
       idempotencyKey: KEY,
+      accountId: null,
     });
   });
 
@@ -32,6 +33,7 @@ describe("holdingFormSchema", () => {
       buyPriceScaled: 0,
       buyDate: "2024-02-29",
       idempotencyKey: null,
+      accountId: null,
     });
   });
 
@@ -103,3 +105,48 @@ describe("holdingFormSchema: a fund bought by amount (14.8b)", () => {
     expect(r.success && r.data).toMatchObject({ unitsScaled: 100_000, buyPriceScaled: 1_000_000 });
   });
 });
+
+describe("paid from / received in and the sale form (14.8b)", () => {
+  const ACCOUNT = "a1000000-0000-4000-8000-000000000001"
+  const KEY14 = "e7000000-0000-4000-8000-000000000001"
+  const INSTR = "a7000000-0000-4000-8000-000000000001"
+  const buy = { instrumentId: INSTR, units: "10", buyPrice: "100", buyDate: "2026-10-01", idempotencyKey: KEY14 }
+
+  it("a buy takes an account, or none for \"Already own this\" (empty too, as before)", () => {
+    const schema = holdingFormSchema({ today: "2026-10-26" })
+    expect(schema.parse({ ...buy, accountId: ACCOUNT }).accountId).toBe(ACCOUNT)
+    expect(schema.parse({ ...buy, accountId: NO_ACCOUNT }).accountId).toBeNull()
+    expect(schema.parse(buy).accountId).toBeNull()
+    expect(schema.safeParse({ ...buy, accountId: "bank" }).success).toBe(false)
+  })
+
+  const sale = { instrumentId: INSTR, units: "20", price: "1,300.5", soldOn: "2026-10-20", accountId: ACCOUNT, idempotencyKey: KEY14 }
+
+  it("sells units at a price into an account or none", () => {
+    const schema = saleFormSchema({ today: "2026-10-26", heldUnitsScaled: 1_000_000 })
+    expect(schema.parse(sale)).toEqual({
+      saleId: null,
+      instrumentId: INSTR,
+      unitsScaled: 200_000,
+      priceScaled: 13_005_000,
+      soldOn: "2026-10-20",
+      idempotencyKey: KEY14,
+      accountId: ACCOUNT,
+    })
+    expect(schema.parse({ ...sale, accountId: NO_ACCOUNT }).accountId).toBeNull()
+  })
+
+  it("a fund is redeemed by amount and NAV", () => {
+    const schema = saleFormSchema({ today: "2026-10-26", heldUnitsScaled: 10_000_000 })
+    // ₹5,000 at a NAV of ₹52.3456 = 95.5190 units.
+    expect(schema.parse({ ...sale, entry: "amount", units: "", amount: "5,000", price: "52.3456" }).unitsScaled).toBe(955_190)
+  })
+
+  it("refuses more than held, a future date, and a price of 0", () => {
+    const schema = saleFormSchema({ today: "2026-10-26", heldUnitsScaled: 150_000 })
+    expect(schema.safeParse(sale).error?.issues[0]).toMatchObject({ path: ["units"], message: "You can't sell more than you hold (15 units)" })
+    const ok = saleFormSchema({ today: "2026-10-26", heldUnitsScaled: 1_000_000 })
+    expect(ok.safeParse({ ...sale, soldOn: "2026-10-27" }).error?.issues[0]?.path).toEqual(["soldOn"])
+    expect(ok.safeParse({ ...sale, price: "0" }).error?.issues[0]).toMatchObject({ path: ["price"], message: "The price must be more than zero" })
+  })
+})
