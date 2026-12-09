@@ -81,6 +81,7 @@ deployed app never points at it.
    | `LLM_PROVIDER` | `anthropic` (`mock` is refused on a production deployment) |
    | `LLM_MODEL` | `claude-haiku-5-5` (the default) |
    | `ANTHROPIC_API_KEY` | a key from a dedicated Anthropic workspace with a monthly spend limit |
+   | `MODEL_LEDGER_KEY` | Sensitive. A random value (`openssl rand -hex 32`), one per project; its SHA-256 goes into `model_ledger_keys` on that project (migration `20261212150000_model_ledger_key.sql`). Without it Roma and statement categorising can't start. |
 
    Previews: leave `LLM_ENABLED` unset, or use `LLM_PROVIDER=mock` against the development
    project. To stop Roma at once without a redeploy:

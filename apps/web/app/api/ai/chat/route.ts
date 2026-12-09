@@ -8,6 +8,7 @@ import { functionEmbedder, mockEmbedder } from "@/lib/ai/knowledge/embedder"
 import type { KnowledgeDb } from "@/lib/ai/knowledge/session"
 import { createProvider } from "@/lib/ai/llm"
 import { authenticateRomaRequest } from "@/lib/ai/route-auth"
+import { modelLedgerKey } from "@/lib/ledger-key"
 import { createSearchProvider } from "@/lib/ai/search"
 import type { SearchBeginOutcome, SearchDb } from "@/lib/ai/search/session"
 import { getPublicEnv } from "@/lib/env"
@@ -57,13 +58,14 @@ export async function POST(request: NextRequest) {
 
   const db: RomaDb = {
     async begin(provider, model) {
-      const { data, error } = await supabase.rpc("roma_begin_request", { p_provider: provider, p_model: model })
+      const { data, error } = await supabase.rpc("server_roma_begin_request", { p_server_key: modelLedgerKey(), p_provider: provider, p_model: model })
       const row = Array.isArray(data) ? data[0] : null
       if (error || !row) return null
       return { outcome: row.outcome as BeginOutcome, requestId: row.request_id }
     },
     async settle(requestId, inputTokens, outputTokens, costUsd, outcome) {
-      const { data, error } = await supabase.rpc("roma_settle_request", {
+      const { data, error } = await supabase.rpc("server_roma_settle_request", {
+        p_server_key: modelLedgerKey(),
         p_request_id: requestId,
         p_input_tokens: inputTokens,
         p_output_tokens: outputTokens,
@@ -73,7 +75,7 @@ export async function POST(request: NextRequest) {
       return !error && data === true
     },
     async release(requestId) {
-      const { data, error } = await supabase.rpc("roma_release_request", { p_request_id: requestId })
+      const { data, error } = await supabase.rpc("server_roma_release_request", { p_server_key: modelLedgerKey(), p_request_id: requestId })
       return !error && data === true
     },
   }
@@ -137,17 +139,17 @@ export async function POST(request: NextRequest) {
 
   const searchDb: SearchDb = {
     async begin(requestId, provider, plan) {
-      const { data, error } = await supabase.rpc("roma_search_begin", { p_request_id: requestId, p_provider: provider, p_plan: plan === true })
+      const { data, error } = await supabase.rpc("server_roma_search_begin", { p_server_key: modelLedgerKey(), p_request_id: requestId, p_provider: provider, p_plan: plan === true })
       const row = Array.isArray(data) ? data[0] : null
       if (error || !row) return null
       return { outcome: row.outcome as SearchBeginOutcome, credits: row.credits }
     },
     async settle(requestId, credits) {
-      const { data, error } = await supabase.rpc("roma_search_settle", { p_request_id: requestId, p_credits: credits })
+      const { data, error } = await supabase.rpc("server_roma_search_settle", { p_server_key: modelLedgerKey(), p_request_id: requestId, p_credits: credits })
       return !error && data === true
     },
     async release(requestId) {
-      const { data, error } = await supabase.rpc("roma_search_release", { p_request_id: requestId })
+      const { data, error } = await supabase.rpc("server_roma_search_release", { p_server_key: modelLedgerKey(), p_request_id: requestId })
       return !error && data === true
     },
   }

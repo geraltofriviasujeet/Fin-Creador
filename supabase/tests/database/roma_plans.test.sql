@@ -4,6 +4,9 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
+-- The web server's ledger key (20261212150000_model_ledger_key.sql): a test value, hashed as on a project.
+insert into public.model_ledger_keys (secret_sha256) values (encode(sha256(convert_to('test-ledger-key-0123456789abcdef0123456789', 'UTF8')), 'hex'));
+
 select plan(38);
 
 -- Users A and B, fictional, both with Roma on.
@@ -29,8 +32,8 @@ select ok(
   and to_regprocedure('public.roma_record_turn(uuid, uuid, text, text, date, daterange[], text[], boolean)') is null,
   'the old signatures are gone (no overload left to call)');
 select ok(
-  has_function_privilege('authenticated', 'public.roma_search_begin(uuid, text, boolean)', 'EXECUTE')
-  and not has_function_privilege('anon', 'public.roma_search_begin(uuid, text, boolean)', 'EXECUTE')
+  has_function_privilege('authenticated', 'public.server_roma_search_begin(text, uuid, text, boolean)', 'EXECUTE')
+  and not has_function_privilege('anon', 'public.server_roma_search_begin(text, uuid, text, boolean)', 'EXECUTE')
   and has_function_privilege('authenticated', 'public.roma_record_turn(uuid, uuid, text, text, date, daterange[], text[], boolean, jsonb, jsonb, jsonb, jsonb)', 'EXECUTE')
   and not has_function_privilege('anon', 'public.roma_record_turn(uuid, uuid, text, text, date, daterange[], text[], boolean, jsonb, jsonb, jsonb, jsonb)', 'EXECUTE'),
   'the new signatures: signed-in users only');
@@ -50,17 +53,17 @@ create table public.t_log (name text primary key, request_id uuid);
 grant select, insert on table public.t_log to authenticated;
 create function public.t_question(p_name text) returns text language sql set search_path = ''
   as $$ insert into public.t_log (name, request_id)
-        select p_name, b.request_id from public.roma_begin_request('anthropic', 'claude-haiku-5-5') as b
+        select p_name, b.request_id from public.server_roma_begin_request('test-ledger-key-0123456789abcdef0123456789', 'anthropic', 'claude-haiku-5-5') as b
         returning name $$;
 create function public.t_id(p_name text) returns uuid language sql stable set search_path = ''
   as $$ select l.request_id from public.t_log as l where l.name = p_name $$;
 -- outcome:credits, e.g. 'ok:8' or 'daily_limit:0'.
 create function public.t_search(p_name text, p_plan boolean) returns text language sql set search_path = ''
   as $$ select b.outcome || ':' || b.credits
-          from public.roma_search_begin(public.t_id(p_name), 'tavily', p_plan) as b $$;
+          from public.server_roma_search_begin('test-ledger-key-0123456789abcdef0123456789', public.t_id(p_name), 'tavily', p_plan) as b $$;
 create function public.t_search(p_name text) returns text language sql set search_path = ''
   as $$ select b.outcome || ':' || b.credits
-          from public.roma_search_begin(p_request_id => public.t_id(p_name), p_provider => 'tavily') as b $$;
+          from public.server_roma_search_begin('test-ledger-key-0123456789abcdef0123456789', p_request_id => public.t_id(p_name), p_provider => 'tavily') as b $$;
 grant execute on function public.t_question(text), public.t_id(text), public.t_search(text, boolean), public.t_search(text) to authenticated;
 
 select set_config('request.jwt.claims', '{"sub": "a3000000-0000-4000-8000-00000000000a", "role": "authenticated"}', true);
@@ -71,13 +74,13 @@ select public.t_question('q2');
 select is(public.t_search('q2'), 'ok:3', 'an ordinary question, called the 10.8 way (no p_plan): 3 granted');
 select public.t_question('q3');
 select is(public.t_search('q3', true), 'ok:5', 'daily cap 16 with 11 reserved: a plan gets the 5 left');
-select is(public.roma_search_settle(public.t_id('q1'), 8), true, 'a plan settles all 8 credits');
-select is(public.roma_search_settle(public.t_id('q3'), 6), false, 'settling more credits than reserved is refused');
-select throws_ok(format($$ select public.roma_search_settle(%L, 11) $$, public.t_id('q3')),
+select is(public.server_roma_search_settle('test-ledger-key-0123456789abcdef0123456789', public.t_id('q1'), 8), true, 'a plan settles all 8 credits');
+select is(public.server_roma_search_settle('test-ledger-key-0123456789abcdef0123456789', public.t_id('q3'), 6), false, 'settling more credits than reserved is refused');
+select throws_ok(format($$ select public.server_roma_search_settle('test-ledger-key-0123456789abcdef0123456789', %L, 11) $$, public.t_id('q3')),
   '22023', null, 'settling more than 10 credits is refused');
 select public.t_question('q4');
 select is(public.t_search('q4', true), 'daily_limit:0', '16 credits counted today: a plan is refused');
-select throws_ok(format($$ select * from public.roma_search_begin(%L, 'tavily', null) $$, public.t_id('q4')),
+select throws_ok(format($$ select * from public.server_roma_search_begin('test-ledger-key-0123456789abcdef0123456789', %L, 'tavily', null) $$, public.t_id('q4')),
   '22023', null, 'p_plan null is refused');
 reset role;
 select throws_ok(

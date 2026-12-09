@@ -4,6 +4,9 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
+-- The web server's ledger key (20261212150000_model_ledger_key.sql): a test value, hashed as on a project.
+insert into public.model_ledger_keys (secret_sha256) values (encode(sha256(convert_to('test-ledger-key-0123456789abcdef0123456789', 'UTF8')), 'hex'));
+
 select plan(15);
 
 insert into auth.users (id, email) values
@@ -23,13 +26,13 @@ create table public.t_log (name text primary key, request_id uuid);
 grant select, insert on table public.t_log to authenticated;
 create function public.t_question(p_name text) returns text language sql set search_path = ''
   as $$ insert into public.t_log (name, request_id)
-        select p_name, b.request_id from public.roma_begin_request('anthropic', 'claude-haiku-5-5') as b
+        select p_name, b.request_id from public.server_roma_begin_request('test-ledger-key-0123456789abcdef0123456789', 'anthropic', 'claude-haiku-5-5') as b
         returning name $$;
 create function public.t_id(p_name text) returns uuid language sql stable set search_path = ''
   as $$ select l.request_id from public.t_log as l where l.name = p_name $$;
 -- begin: outcome:credits ('ok:8'); left: outcome:credits:limited_by ('ok:8:day').
 create function public.t_begin(p_name text) returns text language sql set search_path = ''
-  as $$ select b.outcome || ':' || b.credits from public.roma_search_begin(public.t_id(p_name), 'tavily', true) as b $$;
+  as $$ select b.outcome || ':' || b.credits from public.server_roma_search_begin('test-ledger-key-0123456789abcdef0123456789', public.t_id(p_name), 'tavily', true) as b $$;
 create function public.t_left() returns text language sql set search_path = ''
   as $$ select r.outcome || ':' || r.credits || ':' || coalesce(r.limited_by, '-') from public.roma_search_remaining() as r $$;
 grant execute on function public.t_question(text), public.t_id(text), public.t_begin(text), public.t_left() to authenticated;
@@ -41,7 +44,7 @@ select is(public.t_left(), 'ok:16:day', 'a fresh day: the whole daily allowance'
 select public.t_question('q1');
 select is(public.t_begin('q1'), 'ok:8', 'a plan reserves 8');
 select is(public.t_left(), 'ok:8:day', 'an open reservation counts at its reserved credits');
-select is(public.roma_search_settle(public.t_id('q1'), 2), true, 'the plan sent 2');
+select is(public.server_roma_search_settle('test-ledger-key-0123456789abcdef0123456789', public.t_id('q1'), 2), true, 'the plan sent 2');
 select is(public.t_left(), 'ok:14:day', 'once settled, only the 2 sent count');
 select public.t_question('q2');
 select is(public.t_begin('q2'), 'ok:8', 'the next plan reserves 8');

@@ -43,3 +43,13 @@ Migration `20261212140000_admin_signals.sql`, read by `admin_signals(p_days)`.
 
 App lock and reminders are shares of the phones that reported them (each person's latest report in the range); web rows and older phone builds send none.
 
+
+## Model ledger writes (15a-2d) and 15d
+
+Every write to the model and web-lookup spend ledgers goes through the web server with
+`MODEL_LEDGER_KEY` (server-only; `server_*` functions, migration
+`20261212150000_model_ledger_key.sql`). This stays true in 15d (on-device UPI parser): the phone
+parses the statement locally, but AI categorising still goes through the web server route with
+`MODEL_LEDGER_KEY`, never from the phone. Local `npm run dev` reads the key from
+`apps/web/.env.local` (gitignored); Vercel holds it as a Sensitive variable for Preview and
+Production.

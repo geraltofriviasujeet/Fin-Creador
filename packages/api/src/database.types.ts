@@ -4092,6 +4092,37 @@ export type Database = {
           isSetofReturn: true
         }
       }
+      server_import_categories_begin: {
+        Args: { p_model: string; p_provider: string; p_server_key: string }
+        Returns: { outcome: string; request_id: string }[]
+      }
+      server_import_categories_release: { Args: { p_request_id: string; p_server_key: string }; Returns: boolean }
+      server_import_categories_settle: {
+        Args: { p_cost_usd: number; p_input_tokens: number; p_output_tokens: number; p_request_id: string; p_server_key: string }
+        Returns: boolean
+      }
+      server_roma_begin_request: {
+        Args: { p_model: string; p_provider: string; p_server_key: string }
+        Returns: { outcome: string; request_id: string }[]
+      }
+      server_roma_release_request: { Args: { p_request_id: string; p_server_key: string }; Returns: boolean }
+      server_roma_search_begin: {
+        Args: { p_plan?: boolean; p_provider: string; p_request_id: string; p_server_key: string }
+        Returns: { credits: number; outcome: string }[]
+      }
+      server_roma_search_release: { Args: { p_request_id: string; p_server_key: string }; Returns: boolean }
+      server_roma_search_settle: { Args: { p_credits: number; p_request_id: string; p_server_key: string }; Returns: boolean }
+      server_roma_settle_request: {
+        Args: {
+          p_cost_usd: number
+          p_input_tokens: number
+          p_outcome?: string
+          p_output_tokens: number
+          p_request_id: string
+          p_server_key: string
+        }
+        Returns: boolean
+      }
       set_borrowing_archived: {
         Args: { p_archived: boolean; p_borrowing_id: string }
         Returns: {

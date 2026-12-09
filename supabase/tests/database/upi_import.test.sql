@@ -5,6 +5,9 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
+-- The web server's ledger key (20261212150000_model_ledger_key.sql): a test value, hashed as on a project.
+insert into public.model_ledger_keys (secret_sha256) values (encode(sha256(convert_to('test-ledger-key-0123456789abcdef0123456789', 'UTF8')), 'hex'));
+
 select plan(72);
 
 -- A: consent, Roma off at first. B: another person. C: Roma calls first. D, E: caps.
@@ -29,10 +32,10 @@ update public.roma_settings
 create table public.t_log (name text primary key, outcome text, request_id uuid);
 grant select, insert on table public.t_log to authenticated;
 create function public.t_import(p_name text) returns text language sql set search_path = ''
-  as $$ insert into public.t_log select p_name, b.outcome, b.request_id from public.import_categories_begin('anthropic', 'claude-haiku-5-5') as b
+  as $$ insert into public.t_log select p_name, b.outcome, b.request_id from public.server_import_categories_begin('test-ledger-key-0123456789abcdef0123456789', 'anthropic', 'claude-haiku-5-5') as b
         returning outcome $$;
 create function public.t_roma(p_name text) returns text language sql set search_path = ''
-  as $$ insert into public.t_log select p_name, b.outcome, b.request_id from public.roma_begin_request('anthropic', 'claude-haiku-5-5') as b
+  as $$ insert into public.t_log select p_name, b.outcome, b.request_id from public.server_roma_begin_request('test-ledger-key-0123456789abcdef0123456789', 'anthropic', 'claude-haiku-5-5') as b
         returning outcome $$;
 create function public.t_id(p_name text) returns uuid language sql stable set search_path = ''
   as $$ select l.request_id from public.t_log as l where l.name = p_name $$;
@@ -63,7 +66,7 @@ select is((select import_payees_ok_at from public.profiles where id = '9e000000-
 
 -- ------------------------------------------------------------ import_categories_begin
 select ok(
-  not has_function_privilege('anon', 'public.import_categories_begin(text, text)', 'EXECUTE')
+  not has_function_privilege('anon', 'public.server_import_categories_begin(text, text, text)', 'EXECUTE')
   and not has_function_privilege('anon', 'public.set_import_payees_consent(boolean)', 'EXECUTE')
   and not has_function_privilege('authenticated', 'public.model_spend_since(timestamptz, uuid)', 'EXECUTE')
   and not has_function_privilege('authenticated', 'public.rename_default_expense_categories()', 'EXECUTE')
@@ -141,25 +144,25 @@ update public.roma_settings set monthly_budget_usd = 1;
 -- ------------------------------------------------------------ Roma refuses import requests
 select pg_temp.as_user('9e000000-0000-4000-8000-00000000000a');
 set local role authenticated;
-select is(public.import_categories_settle(public.t_id('a1'), 1200, 300, 0.000270), true, 'A settles an import call');
+select is(public.server_import_categories_settle('test-ledger-key-0123456789abcdef0123456789', public.t_id('a1'), 1200, 300, 0.000270), true, 'A settles an import call');
 select throws_ok(
   $$ select * from public.roma_record_turn(public.t_id('a1'), null, 'q', 'a', current_date, array[]::daterange[], array[]::text[], false) $$,
   '42501', null, 'roma_record_turn refuses a settled import request'
 );
-select is((select outcome from public.roma_search_begin(public.t_id('a2'), 'tavily')), 'no_request', 'roma_search_begin refuses an open import request');
+select is((select outcome from public.server_roma_search_begin('test-ledger-key-0123456789abcdef0123456789', public.t_id('a2'), 'tavily')), 'no_request', 'roma_search_begin refuses an open import request');
 select is(public.roma_knowledge_embed(public.t_id('a2')), false, 'roma_knowledge_embed refuses it too');
 
 -- ------------------------------------------------------------ settle and release
 select pg_temp.as_user('9e000000-0000-4000-8000-00000000000b');
-select is(public.import_categories_settle(public.t_id('a2'), 1, 1, 0), false, 'B cannot settle A''s reservation');
-select is(public.import_categories_release(public.t_id('a2')), false, 'B cannot release it');
+select is(public.server_import_categories_settle('test-ledger-key-0123456789abcdef0123456789', public.t_id('a2'), 1, 1, 0), false, 'B cannot settle A''s reservation');
+select is(public.server_import_categories_release('test-ledger-key-0123456789abcdef0123456789', public.t_id('a2')), false, 'B cannot release it');
 select pg_temp.as_user('9e000000-0000-4000-8000-00000000000a');
-select is(public.import_categories_settle(public.t_id('a1'), 1, 1, 0), false, 'a settled reservation cannot be settled again');
-select is(public.import_categories_release(public.t_id('a1')), false, '... or released');
-select is(public.roma_settle_request(public.t_id('a2'), 1, 1, 0), false, 'Roma''s settle does not act on an import reservation');
-select is(public.import_categories_release(public.t_id('a2')), true, 'A releases an open reservation');
-select is(public.import_categories_release(public.t_id('a2')), false, 'once only');
-select throws_ok($$ select public.import_categories_settle(public.t_id('c1'), -1, 0, 0) $$, '22023', null, 'negative usage is refused');
+select is(public.server_import_categories_settle('test-ledger-key-0123456789abcdef0123456789', public.t_id('a1'), 1, 1, 0), false, 'a settled reservation cannot be settled again');
+select is(public.server_import_categories_release('test-ledger-key-0123456789abcdef0123456789', public.t_id('a1')), false, '... or released');
+select is(public.server_roma_settle_request('test-ledger-key-0123456789abcdef0123456789', public.t_id('a2'), 1, 1, 0), false, 'Roma''s settle does not act on an import reservation');
+select is(public.server_import_categories_release('test-ledger-key-0123456789abcdef0123456789', public.t_id('a2')), true, 'A releases an open reservation');
+select is(public.server_import_categories_release('test-ledger-key-0123456789abcdef0123456789', public.t_id('a2')), false, 'once only');
+select throws_ok($$ select public.server_import_categories_settle('test-ledger-key-0123456789abcdef0123456789', public.t_id('c1'), -1, 0, 0) $$, '22023', null, 'negative usage is refused');
 
 -- ------------------------------------------------------------ upi_account_matches
 reset role;

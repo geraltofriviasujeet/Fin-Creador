@@ -3,6 +3,9 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
+-- The web server's ledger key (20261212150000_model_ledger_key.sql): a test value, hashed as on a project.
+insert into public.model_ledger_keys (secret_sha256) values (encode(sha256(convert_to('test-ledger-key-0123456789abcdef0123456789', 'UTF8')), 'hex'));
+
 select plan(40);
 
 -- Users A and B, fictional.
@@ -19,7 +22,7 @@ create table public.t_log (name text primary key, outcome text, request_id uuid)
 grant select, insert on table public.t_log to authenticated;
 create function public.t_begin(p_name text) returns text language sql set search_path = ''
   as $$ insert into public.t_log (name, outcome, request_id)
-        select p_name, b.outcome, b.request_id from public.roma_begin_request('anthropic', 'claude-haiku-5-5') as b
+        select p_name, b.outcome, b.request_id from public.server_roma_begin_request('test-ledger-key-0123456789abcdef0123456789', 'anthropic', 'claude-haiku-5-5') as b
         returning outcome $$;
 create function public.t_id(p_name text) returns uuid language sql stable set search_path = ''
   as $$ select l.request_id from public.t_log as l where l.name = p_name $$;
@@ -34,12 +37,12 @@ select ok(
      where has_table_privilege(r.role, t.tbl, p.priv)),
   'clients have no access to roma_settings or roma_usage');
 select ok(
-  not has_function_privilege('anon', 'public.roma_begin_request(text, text)', 'EXECUTE')
-  and not has_function_privilege('anon', 'public.roma_settle_request(uuid, integer, integer, numeric, text)', 'EXECUTE')
-  and not has_function_privilege('anon', 'public.roma_release_request(uuid)', 'EXECUTE')
-  and has_function_privilege('authenticated', 'public.roma_begin_request(text, text)', 'EXECUTE')
-  and has_function_privilege('authenticated', 'public.roma_settle_request(uuid, integer, integer, numeric, text)', 'EXECUTE')
-  and has_function_privilege('authenticated', 'public.roma_release_request(uuid)', 'EXECUTE'),
+  not has_function_privilege('anon', 'public.server_roma_begin_request(text, text, text)', 'EXECUTE')
+  and not has_function_privilege('anon', 'public.server_roma_settle_request(text, uuid, integer, integer, numeric, text)', 'EXECUTE')
+  and not has_function_privilege('anon', 'public.server_roma_release_request(text, uuid)', 'EXECUTE')
+  and has_function_privilege('authenticated', 'public.server_roma_begin_request(text, text, text)', 'EXECUTE')
+  and has_function_privilege('authenticated', 'public.server_roma_settle_request(text, uuid, integer, integer, numeric, text)', 'EXECUTE')
+  and has_function_privilege('authenticated', 'public.server_roma_release_request(text, uuid)', 'EXECUTE'),
   'begin, settle and release: signed-in users only');
 select ok(
   not has_function_privilege('authenticated', 'public.roma_counted_usd(public.roma_usage)', 'EXECUTE')
@@ -98,12 +101,12 @@ set local role authenticated;
 select is(public.t_begin('a1'), 'ok', 'first question today: reserved');
 select is(public.t_begin('a2'), 'ok', 'second question today: reserved');
 select is(public.t_begin('a3'), 'daily_limit', 'third question with a daily limit of 2: refused');
-select is(public.roma_release_request(public.t_id('a1')), true, 'a reservation with no provider call is released');
+select is(public.server_roma_release_request('test-ledger-key-0123456789abcdef0123456789', public.t_id('a1')), true, 'a reservation with no provider call is released');
 select is(public.t_begin('a4'), 'ok', '... and a released question doesn''t use up the day''s allowance');
-select is(public.roma_release_request(public.t_id('a1')), false, 'a reservation ends only once');
-select is(public.roma_settle_request(public.t_id('a2'), 3000, 400, 0.002), true, 'a provider call is settled');
+select is(public.server_roma_release_request('test-ledger-key-0123456789abcdef0123456789', public.t_id('a1')), false, 'a reservation ends only once');
+select is(public.server_roma_settle_request('test-ledger-key-0123456789abcdef0123456789', public.t_id('a2'), 3000, 400, 0.002), true, 'a provider call is settled');
 select throws_ok(
-  format($$ select public.roma_settle_request(%L, 1, 1, -0.5) $$, public.t_id('a4')),
+  format($$ select public.server_roma_settle_request('test-ledger-key-0123456789abcdef0123456789', %L, 1, 1, -0.5) $$, public.t_id('a4')),
   '22023', null, 'a negative cost is refused');
 reset role;
 
@@ -130,8 +133,8 @@ set local role authenticated;
 select is(public.t_begin('b1'), 'ok', 'B: reserved (everyone: 0.032)');
 select is(public.t_begin('b2'), 'ok', 'B: reserved (everyone: 0.042)');
 select is(public.t_begin('b3'), 'global_budget', 'past the stored global cap (0.052 > 0.05): refused');
-select is(public.roma_release_request(public.t_id('a4')), false, 'B cannot release A''s reservation');
-select is(public.roma_settle_request(public.t_id('a4'), 0, 0, 0), false, 'B cannot settle A''s reservation');
+select is(public.server_roma_release_request('test-ledger-key-0123456789abcdef0123456789', public.t_id('a4')), false, 'B cannot release A''s reservation');
+select is(public.server_roma_settle_request('test-ledger-key-0123456789abcdef0123456789', public.t_id('a4'), 0, 0, 0), false, 'B cannot settle A''s reservation');
 reset role;
 
 -- ------------------------------------------------------------ ledger totals (34)
