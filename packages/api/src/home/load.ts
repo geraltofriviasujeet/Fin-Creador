@@ -1,7 +1,7 @@
 import { spendLimitPeriod } from "@fin-creador/domain"
 import { allPages } from "../all-pages"
 import { buildGoalsView, loadGoalsData } from "../goals"
-import type { UserClient } from "../income/client"
+import { type UserClient, userToday } from "../income/client"
 import { buildLoansView, loadLoansData } from "../loans"
 import { loadSipData } from "../investments/sips"
 import { loadRecurringData } from "../recurring"
@@ -91,14 +91,17 @@ export type HomeLoad = { ok: true; data: HomeData } | { ok: false; reason: "unau
  * accounts, bills, loans and goals together, so a partial figure is never shown.
  */
 export async function loadHomeData(supabase: UserClient, now: Date = new Date()): Promise<HomeLoad> {
-  const context = await loadTransactionsContext(supabase)
+  // Today is read once and passed to every part (each used to read it again).
+  const day = await userToday(supabase)
+  if (!day.ok) return day
+  const context = await loadTransactionsContext(supabase, day)
   if (!context.ok) return context
   const { today } = context.data
 
   const [recurring, loans, goals, profile, todayRows, spendLimit, sips] = await Promise.all([
     loadRecurringData(supabase),
-    loadLoansData(supabase),
-    loadGoalsData(supabase),
+    loadLoansData(supabase, day),
+    loadGoalsData(supabase, undefined, day),
     supabase.from("profiles").select("display_name").maybeSingle(),
     loadTodayEntries(supabase, today),
     loadSpendLimitInputs(supabase, today),

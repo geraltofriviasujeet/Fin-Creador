@@ -13,9 +13,10 @@ import { syncReminders } from "@/lib/reminders-store";
 import { mobile, spacing } from "@/theme";
 
 // Home (Sprint 13a PR 4, design-spec §5): greeting, Safe to spend, quick actions, Coming up,
-// Where it went, Your money and Ask Roma. Loads on every visit (after an entry is saved the
-// sheet closes and Home comes back into focus) and when the app comes back to the foreground,
-// so the runs-short warning is always worked out on the live balances. Data stays in memory only.
+// Where it went, Your money and Ask Roma. Reloads when it comes back into focus or the app
+// comes back to the foreground, if it is older than 30 s or anything was saved since (after an
+// entry is saved the sheet closes and Home comes back into focus), so the runs-short warning is
+// worked out on the live balances; never two loads at once (lib/home-data.ts). Memory only.
 // Each load also reschedules the phone's reminders (14.7, lib/reminders-store.ts).
 export default function HomeScreen() {
   const router = useRouter();
@@ -57,11 +58,11 @@ export default function HomeScreen() {
         icon={CloudOff}
         title="You're offline"
         body="Home will load when your phone is back online."
-        action={{ label: "Try again", onPress: () => void refresh() }}
+        action={{ label: "Try again", onPress: () => void refresh({ force: true }) }}
       />
     );
   } else if (state.status === "error") {
-    body = <EmptyState icon={CircleAlert} title="We couldn't load Home" body={state.message} action={{ label: "Retry", onPress: () => void refresh() }} />;
+    body = <EmptyState icon={CircleAlert} title="We couldn't load Home" body={state.message} action={{ label: "Retry", onPress: () => void refresh({ force: true }) }} />;
   } else if (state.data.isNew) {
     body = (
       <>
@@ -81,7 +82,7 @@ export default function HomeScreen() {
     body = (
       <>
         {problem === "offline" ? <OfflineBanner detail={`Showing what was loaded at ${formatClockTime(loadedAt, data.timeZone)}.`} /> : null}
-        {problem === "error" ? <WarningBanner message="We couldn't refresh Home. Showing what was loaded earlier." action={{ label: "Retry", onPress: () => void refresh() }} /> : null}
+        {problem === "error" ? <WarningBanner message="We couldn't refresh Home. Showing what was loaded earlier." action={{ label: "Retry", onPress: () => void refresh({ force: true }) }} /> : null}
         <HeroCard home={data} />
         <QuickActions />
         <ComingUp home={data} />
@@ -95,7 +96,7 @@ export default function HomeScreen() {
   return (
     <View style={styles.page}>
       {header}
-      <Screen aboveTabBar refreshControl={<RefreshControl refreshing={ready?.refreshing ?? false} onRefresh={() => void refresh()} />}>{body}</Screen>
+      <Screen aboveTabBar refreshControl={<RefreshControl refreshing={ready?.refreshing ?? false} onRefresh={() => void refresh({ force: true })} />}>{body}</Screen>
     </View>
   );
 }

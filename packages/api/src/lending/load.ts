@@ -1,3 +1,4 @@
+import type { Tables } from "../database.types"
 import type { UserClient } from "../income/client"
 
 // Money lent (migration 20261129120000_money_lent.sql), read under RLS: lending_progress for
@@ -64,7 +65,19 @@ function order(a: Lending, b: Lending): number {
   return a.lentOn === b.lentOn ? a.person.localeCompare(b.person) : a.lentOn < b.lentOn ? 1 : -1
 }
 
-export async function loadLendings(supabase: UserClient): Promise<LendingsLoad> {
+/** The rows money lent is built from: one read each (or home_summary's arrays). */
+export type LendingRows = {
+  currency: string
+  progress: Tables<"lending_progress">[]
+  /** Live events only. */
+  events: Pick<Tables<"lending_events">, "id" | "lending_id" | "kind" | "transaction_id">[]
+  /** At least the events' entries. */
+  txs: Pick<Tables<"transactions">, "id" | "amount_minor" | "occurred_on" | "counter_account_id">[]
+  /** Account names (archived ones too): at least the from and received-into accounts. */
+  names: Pick<Tables<"accounts">, "id" | "name">[]
+}
+
+export async function fetchLendingRows(supabase: UserClient): Promise<LendingRows | null> {
   // RLS returns only the signed-in person's profile; no separate auth call (one less request
   // in flight on every Loans, Overview and bell load).
   const [profile, progress, events] = await Promise.all([
@@ -72,14 +85,13 @@ export async function loadLendings(supabase: UserClient): Promise<LendingsLoad> 
     supabase.from("lending_progress").select("*"),
     supabase.from("lending_events").select("id, lending_id, kind, transaction_id").is("voided_at", null),
   ])
-  if (profile.error || !profile.data || progress.error || events.error) return { ok: false, reason: "unavailable" }
+  if (profile.error || !profile.data || progress.error || events.error) return null
 
   const txIds = events.data.map((e) => e.transaction_id)
   const txs = txIds.length
     ? await supabase.from("transactions").select("id, amount_minor, occurred_on, counter_account_id").in("id", txIds)
     : { data: [], error: null }
-  if (txs.error) return { ok: false, reason: "unavailable" }
-  const txById = new Map(txs.data.map((t) => [t.id, t]))
+  if (txs.error) return null
 
   const accountIds = new Set<string>()
   for (const p of progress.data) if (p.from_account_id) accountIds.add(p.from_account_id)
@@ -87,12 +99,22 @@ export async function loadLendings(supabase: UserClient): Promise<LendingsLoad> 
   const names = accountIds.size
     ? await supabase.from("accounts").select("id, name").in("id", [...accountIds])
     : { data: [], error: null }
-  if (names.error) return { ok: false, reason: "unavailable" }
-  const nameOf = new Map(names.data.map((a) => [a.id, a.name]))
+  if (names.error) return null
+  return { currency: profile.data.currency, progress: progress.data, events: events.data, txs: txs.data, names: names.data }
+}
+
+export async function loadLendings(supabase: UserClient): Promise<LendingsLoad> {
+  const rows = await fetchLendingRows(supabase)
+  return rows ? buildLendings(rows) : { ok: false, reason: "unavailable" }
+}
+
+export function buildLendings(rows: LendingRows): LendingsLoad {
+  const txById = new Map(rows.txs.map((t) => [t.id, t]))
+  const nameOf = new Map(rows.names.map((a) => [a.id, a.name]))
 
   const receiptsBy = new Map<string, LentReceipt[]>()
   const writeOffBy = new Map<string, string>()
-  for (const e of events.data) {
+  for (const e of rows.events) {
     if (e.kind === "written_off") {
       writeOffBy.set(e.lending_id, e.id)
       continue
@@ -111,7 +133,7 @@ export async function loadLendings(supabase: UserClient): Promise<LendingsLoad> 
   }
 
   const lendings: Lending[] = []
-  for (const p of progress.data) {
+  for (const p of rows.progress) {
     if (!p.lending_id || !p.account_id || !p.person || !p.currency || !p.lent_on || !p.from_account_id || p.status === null || !STATUSES.includes(p.status)) {
       return { ok: false, reason: "unavailable" }
     }
@@ -139,7 +161,7 @@ export async function loadLendings(supabase: UserClient): Promise<LendingsLoad> 
   }
   lendings.sort(order)
 
-  const currency = profile.data.currency
+  const currency = rows.currency
   const owedToYouMinor = lendings.filter((l) => l.currency === currency).reduce((sum, l) => sum + l.owedMinor, 0)
   return { ok: true, data: { lendings, owedToYouMinor, currency } }
 }

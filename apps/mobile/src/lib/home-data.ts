@@ -1,5 +1,6 @@
-import { type HomeData, type HomeLoad, loadHomeData } from "@fin-creador/api";
-import { useCallback, useRef, useState } from "react";
+import { type HomeData, type HomeLoad, loadHomeData, withAbortSignal } from "@fin-creador/api";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { lastWriteAt, shouldAutoReload } from "./data-changed";
 import { getPublicEnv } from "./env";
 import { getSupabase } from "./supabase";
 
@@ -36,26 +37,37 @@ export async function backendUnreachable(timeoutMs = 8_000): Promise<boolean> {
 
 export function useHomeData() {
   const [state, setState] = useState<HomeState>({ status: "loading" });
-  // Only the latest request may update the screen.
-  const latest = useRef(0);
+  // The load in flight (aborted when replaced or when Home unmounts) and when the shown data's load started.
+  const running = useRef<AbortController | null>(null);
+  const shownFrom = useRef<number | null>(null);
 
-  const refresh = useCallback(async () => {
-    const id = ++latest.current;
+  useEffect(() => () => running.current?.abort(), []);
+
+  /** `force`: pull to refresh, Retry. Otherwise focus and resume, which the guard may skip. */
+  const refresh = useCallback(async (options?: { force?: boolean }) => {
+    const now = Date.now();
+    if (!options?.force && !shouldAutoReload({ running: running.current !== null, loadStartedAt: shownFrom.current, lastWriteAt: lastWriteAt(), now })) return;
+    running.current?.abort(); // a forced reload cancels the one in flight (its requests, not just its result)
+    const controller = new AbortController();
+    running.current = controller;
     setState((s) => (s.status === "ready" ? { ...s, refreshing: true } : { status: "loading" }));
     let result: HomeLoad | null;
     try {
-      result = await loadHomeData(getSupabase());
+      result = await loadHomeData(withAbortSignal(getSupabase(), controller.signal));
     } catch {
       result = null; // fetch throws when the request never left the phone
     }
-    if (id !== latest.current) return;
+    if (controller.signal.aborted) return;
     if (result?.ok) {
+      running.current = null;
+      shownFrom.current = now;
       setState({ status: "ready", data: result.data, loadedAt: new Date(), refreshing: false, problem: null });
       return;
     }
     // Offline first: without a connection the session check also fails ("unauthenticated").
     const offline = await backendUnreachable();
-    if (id !== latest.current) return;
+    if (controller.signal.aborted) return;
+    running.current = null;
     setState((s) => {
       if (s.status === "ready") return { ...s, refreshing: false, problem: offline ? "offline" : "error" };
       if (offline) return { status: "offline" };

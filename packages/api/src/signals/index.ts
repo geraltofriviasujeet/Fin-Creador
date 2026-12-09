@@ -21,12 +21,13 @@ function urlParts(url: string): { origin: string; path: string; query: string } 
 }
 
 /**
- * Where a failed Supabase request was going, or null when it isn't one to log. Writes only
- * (POST, PATCH, PUT, DELETE): the table or database function; for Auth, sign-in, sign-up and
- * password reset only (not token refreshes or sign-out). Only the path is read, never the
- * query string or the body.
+ * Where a failed Supabase request was going, or null when it isn't one to log. Writes (POST,
+ * PATCH, PUT, DELETE): the table or database function; reads only when a database function
+ * called by GET got a server error (5xx: after the one retry, so timeouts stay visible); for
+ * Auth, sign-in, sign-up and password reset only (not token refreshes or sign-out). Only the
+ * path is read, never the query string or the body.
  */
-export function failedOperation(url: string, method: string): string | null {
+export function failedOperation(url: string, method: string, status = 0): string | null {
   const parts = urlParts(url)
   if (!parts) return null
   const path = parts.path
@@ -41,7 +42,10 @@ export function failedOperation(url: string, method: string): string | null {
     if (grant === "pkce" || grant === "id_token") return "sign_in_google"
     return null
   }
-  if (verb === "GET" || verb === "HEAD") return null
+  if (verb === "GET" || verb === "HEAD") {
+    if (status < 500) return null
+    return /^\/rest\/v1\/rpc\/([a-z][a-z0-9_]{0,59})$/.exec(path)?.[1] ?? null
+  }
   const rest = /^\/rest\/v1\/(?:rpc\/)?([a-z][a-z0-9_]{0,59})$/.exec(path)
   if (!rest) return null
   // The signal functions themselves are never logged (no loop).
@@ -84,7 +88,7 @@ export function withFailureLog(baseFetch: typeof fetch, app: AppInfo): typeof fe
     if (response.ok) return response
     const request = typeof Request !== "undefined" && input instanceof Request ? input : null
     const url = request ? request.url : String(input)
-    const screen = failedOperation(url, init?.method ?? request?.method ?? "GET")
+    const screen = failedOperation(url, init?.method ?? request?.method ?? "GET", response.status)
     if (!screen) return response
     try {
       const code = await failureCode(response)

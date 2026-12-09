@@ -1,5 +1,5 @@
 import { createClient } from "@supabase/supabase-js"
-import type { Database } from "@fin-creador/api"
+import { type Database, withReadRetry } from "@fin-creador/api"
 import { getPublicEnv } from "@/lib/env"
 
 /**
@@ -11,7 +11,8 @@ import { getPublicEnv } from "@/lib/env"
 export function createBearerClient(accessToken: string) {
   const env = getPublicEnv()
   return createClient<Database>(env.supabaseUrl, env.supabasePublishableKey, {
-    global: { headers: { Authorization: `Bearer ${accessToken}` } },
+    // A read that hits a gateway timeout is retried once; writes never are.
+    global: { headers: { Authorization: `Bearer ${accessToken}` }, fetch: withReadRetry((input, init) => fetch(input, init)) },
     auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
   })
 }

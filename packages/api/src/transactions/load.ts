@@ -1,5 +1,5 @@
 import { type BankType, LIABILITY_KIND_LABELS, type LiabilityKind, isLentKind, isLiabilityKind, isMoneyAccountKind } from "@fin-creador/domain"
-import { type UserClient, userToday } from "../income/client"
+import { type TodayOk, type UserClient, userToday } from "../income/client"
 import { accountLabel } from "../income/load"
 import type { AccountLabel, LedgerAccount, LedgerCategory, TransactionsContext } from "./types"
 
@@ -12,8 +12,8 @@ export type TransactionsContextLoad =
  * the signed-in user (RLS applies). Creates the default categories on first use if
  * sign-up could not.
  */
-export async function loadTransactionsContext(supabase: UserClient): Promise<TransactionsContextLoad> {
-  const day = await userToday(supabase)
+export async function loadTransactionsContext(supabase: UserClient, known?: TodayOk): Promise<TransactionsContextLoad> {
+  const day = known ?? (await userToday(supabase))
   if (!day.ok) return day
 
   const loadCategories = () =>

@@ -1,5 +1,6 @@
 import type { BorrowingReturnPlan, DueStatus } from "@fin-creador/domain"
 import type { BorrowingRelationship } from "@fin-creador/schemas"
+import type { Database, Tables } from "../database.types"
 import type { UserClient } from "../income/client"
 import { accountBalances } from "../loans/writers"
 import type { ShortTermData, ShortTermHistory } from "./view"
@@ -7,7 +8,32 @@ import type { ShortTermData, ShortTermHistory } from "./view"
 // Loads the cards, statements, bills, borrowings and their payments for the Loans &
 // Liabilities page, the bell and the Overview, as the signed-in user (RLS: only their rows).
 
-export async function loadShortTermData(supabase: UserClient): Promise<{ data: ShortTermData; history: ShortTermHistory } | null> {
+type Row<T extends keyof Database["public"]["Tables"] | keyof Database["public"]["Views"], K extends keyof Tables<T>> = Pick<Tables<T>, K>
+
+/** The rows the short-term view is built from: one read each (or home_summary's arrays). */
+export type ShortTermRows = {
+  cards: Row<"credit_cards", "id" | "account_id" | "issuer" | "product" | "product_other" | "nickname" | "currency" | "limit_minor" | "statement_day" | "due_day" | "opening_owed_minor" | "tracking_started_on" | "archived_at" | "created_at">[]
+  statements: Row<"card_statements", "id" | "card_id" | "statement_date" | "due_date" | "total_minor" | "minimum_minor" | "emi_included_minor" | "owed_at_statement_minor" | "difference_minor">[]
+  dues: Row<"due_items", "id" | "kind" | "card_statement_id" | "borrowing_id" | "seq" | "due_date" | "amount_due_minor" | "minimum_due_minor" | "interest_minor" | "pay_from_account_id" | "status" | "planned_on" | "planned_account_id">[]
+  progress: Row<"card_bill_progress", "due_item_id" | "paid_minor">[]
+  borrowings: Row<"borrowings", "id" | "account_id" | "lender" | "relationship" | "reason" | "currency" | "borrowed_minor" | "amount_to_return_minor" | "return_on" | "return_plan" | "instalment_count" | "repay_from_account_id" | "received_on" | "receipt_transaction_id" | "archived_at" | "created_at">[]
+  payments: Row<"liability_payments", "id" | "liability_account_id" | "account_id" | "paid_on" | "principal_minor" | "interest_minor">[]
+  /** History the database counts for deletes (voided payments included). */
+  allPayments: Row<"liability_payments", "liability_account_id">[]
+  billPayments: Row<"due_payments", "due_item_id">[]
+  categories: Row<"categories", "id" | "name" | "system_key" | "icon">[]
+  borrowingProgress: Row<"borrowing_due_progress", "due_item_id" | "remaining_minor" | "remaining_interest_minor" | "remaining_principal_minor">[]
+  /** Balance by account id (cards and borrowings at least; more is harmless). */
+  balances: Map<string, number>
+  receipts: Row<"transactions", "id" | "counter_account_id">[]
+  /** Card accounts with at least one entry (voided ones count). */
+  cardAccountsWithEntries: string[]
+  /** Account names (archived ones too): at least those payments, receipts and dues used. */
+  names: Row<"accounts", "id" | "name">[]
+}
+
+/** The table-by-table read (used when home_summary is not deployed yet). */
+export async function fetchShortTermRows(supabase: UserClient): Promise<ShortTermRows | null> {
   const [cards, statements, dues, progress, borrowings, payments, allPayments, billPayments, categories, borrowingProgress] = await Promise.all([
     supabase
       .from("credit_cards")
@@ -29,7 +55,6 @@ export async function loadShortTermData(supabase: UserClient): Promise<{ data: S
       )
       .order("created_at"),
     supabase.from("liability_payments").select("id, liability_account_id, account_id, paid_on, principal_minor, interest_minor").is("voided_at", null),
-    // History the database counts for deletes (voided payments included).
     supabase.from("liability_payments").select("liability_account_id"),
     supabase.from("due_payments").select("due_item_id"),
     supabase.from("categories").select("id, name, system_key, icon").eq("kind", "expense").is("archived_at", null).order("name"),
@@ -59,29 +84,54 @@ export async function loadShortTermData(supabase: UserClient): Promise<{ data: S
     Promise.all(cardAccounts.map((id) => supabase.from("transactions").select("account_id").eq("account_id", id).limit(1))),
   ])
   if (!balances || receipts.error || entries.some((e) => e.error)) return null
-  const withEntries = new Set(entries.flatMap((e) => (e.data ?? []).map((r) => r.account_id)))
-  const receiptAccount = new Map((receipts.data ?? []).map((r) => [r.id, r.counter_account_id]))
-
-  // Names of accounts that payments and receipts used (archived ones too).
-  const touched = [
-    ...new Set([
-      ...payments.data.map((p) => p.account_id),
-      ...[...receiptAccount.values()].filter((v): v is string => !!v),
-      ...dues.data.flatMap((d) => (d.pay_from_account_id ? [d.pay_from_account_id] : [])),
-    ]),
-  ]
+  const receiptAccounts = (receipts.data ?? []).flatMap((r) => (r.counter_account_id ? [r.counter_account_id] : []))
+  const touched = touchedAccounts(payments.data, receiptAccounts, dues.data)
   const names = touched.length ? await supabase.from("accounts").select("id, name").in("id", touched) : { data: [], error: null }
   if (names.error) return null
+  return {
+    cards: cards.data,
+    statements: statements.data,
+    dues: dues.data,
+    progress: progress.data,
+    borrowings: borrowings.data,
+    payments: payments.data,
+    allPayments: allPayments.data,
+    billPayments: billPayments.data,
+    categories: categories.data,
+    borrowingProgress: borrowingProgress.data,
+    balances,
+    receipts: receipts.data ?? [],
+    cardAccountsWithEntries: entries.flatMap((e) => (e.data ?? []).map((r) => r.account_id)),
+    names: names.data ?? [],
+  }
+}
 
-  const paid = new Map(progress.data.map((p) => [p.due_item_id, p.paid_minor ?? 0]))
-  const left = new Map(borrowingProgress.data.map((p) => [p.due_item_id, p]))
+// Names of accounts that payments and receipts used (archived ones too).
+function touchedAccounts(payments: ShortTermRows["payments"], receiptAccounts: string[], dues: ShortTermRows["dues"]): string[] {
+  return [...new Set([...payments.map((p) => p.account_id), ...receiptAccounts, ...dues.flatMap((d) => (d.pay_from_account_id ? [d.pay_from_account_id] : []))])]
+}
+
+export async function loadShortTermData(supabase: UserClient): Promise<{ data: ShortTermData; history: ShortTermHistory } | null> {
+  const rows = await fetchShortTermRows(supabase)
+  return rows && buildShortTermData(rows)
+}
+
+export function buildShortTermData(rows: ShortTermRows): { data: ShortTermData; history: ShortTermHistory } {
+  const { cards, statements, dues, progress, borrowings, payments, allPayments, billPayments, categories, borrowingProgress, balances } = rows
+  const withEntries = new Set(rows.cardAccountsWithEntries)
+  const receiptAccount = new Map(rows.receipts.map((r) => [r.id, r.counter_account_id]))
+  const touched = new Set(touchedAccounts(payments, [...receiptAccount.values()].filter((v): v is string => !!v), dues))
+  const names = rows.names.filter((a) => touched.has(a.id))
+
+  const paid = new Map(progress.map((p) => [p.due_item_id, p.paid_minor ?? 0]))
+  const left = new Map(borrowingProgress.map((p) => [p.due_item_id, p]))
   return {
     history: {
-      everPaidBillIds: billPayments.data.map((p) => p.due_item_id),
-      everPaidLiabilityAccounts: allPayments.data.map((p) => p.liability_account_id),
+      everPaidBillIds: billPayments.map((p) => p.due_item_id),
+      everPaidLiabilityAccounts: allPayments.map((p) => p.liability_account_id),
     },
     data: {
-      cards: cards.data.map((c) => ({
+      cards: cards.map((c) => ({
         id: c.id,
         accountId: c.account_id,
         issuer: c.issuer,
@@ -99,7 +149,7 @@ export async function loadShortTermData(supabase: UserClient): Promise<{ data: S
         balanceMinor: balances.get(c.account_id) ?? 0,
         hasEntries: withEntries.has(c.account_id),
       })),
-      statements: statements.data.map((s) => ({
+      statements: statements.map((s) => ({
         id: s.id,
         cardId: s.card_id,
         statementDate: s.statement_date,
@@ -110,7 +160,7 @@ export async function loadShortTermData(supabase: UserClient): Promise<{ data: S
         owedAtStatementMinor: s.owed_at_statement_minor,
         differenceMinor: s.difference_minor,
       })),
-      bills: dues.data.flatMap((d) =>
+      bills: dues.flatMap((d) =>
         d.kind === "card_bill" && d.card_statement_id
           ? [
               {
@@ -127,7 +177,7 @@ export async function loadShortTermData(supabase: UserClient): Promise<{ data: S
             ]
           : [],
       ),
-      borrowings: borrowings.data.map((b) => ({
+      borrowings: borrowings.map((b) => ({
         id: b.id,
         accountId: b.account_id,
         lender: b.lender,
@@ -146,7 +196,7 @@ export async function loadShortTermData(supabase: UserClient): Promise<{ data: S
         createdAt: b.created_at,
         balanceMinor: balances.get(b.account_id) ?? 0,
       })),
-      borrowingDues: dues.data.flatMap((d) =>
+      borrowingDues: dues.flatMap((d) =>
         d.kind === "borrowing_due" && d.borrowing_id
           ? [
               {
@@ -167,7 +217,7 @@ export async function loadShortTermData(supabase: UserClient): Promise<{ data: S
             ]
           : [],
       ),
-      liabilityPayments: payments.data.map((p) => ({
+      liabilityPayments: payments.map((p) => ({
         id: p.id,
         liabilityAccountId: p.liability_account_id,
         accountId: p.account_id,
@@ -175,8 +225,8 @@ export async function loadShortTermData(supabase: UserClient): Promise<{ data: S
         principalMinor: p.principal_minor,
         interestMinor: p.interest_minor,
       })),
-      accountNames: Object.fromEntries((names.data ?? []).map((a) => [a.id, a.name])),
-      expenseCategories: categories.data.map((c) => ({ id: c.id, name: c.name, systemKey: c.system_key, icon: c.icon })),
+      accountNames: Object.fromEntries(names.map((a) => [a.id, a.name])),
+      expenseCategories: categories.map((c) => ({ id: c.id, name: c.name, systemKey: c.system_key, icon: c.icon })),
     },
   }
 }
