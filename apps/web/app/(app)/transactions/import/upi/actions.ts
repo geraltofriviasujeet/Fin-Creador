@@ -22,6 +22,7 @@ import { readLlmConfig } from "@/lib/ai/config"
 import { type SuggestBeginOutcome, type SuggestResult, suggestCategories } from "@/lib/ai/import-categories"
 import { createProvider } from "@/lib/ai/llm"
 import { createClient } from "@/lib/supabase/server"
+import { modelLedgerKey } from "@/lib/ledger-key"
 
 // UPI app statement import (Sprint 9e): the server side of the import page, as the signed-in user
 // (RLS). Inputs are checked in @fin-creador/api and @fin-creador/schemas; nothing here logs or
@@ -71,17 +72,17 @@ export async function suggestUpiCategoriesAction(input: unknown): Promise<Sugges
     },
     db: {
       async begin(provider, model) {
-        const { data, error } = await supabase.rpc("import_categories_begin", { p_provider: provider, p_model: model })
+        const { data, error } = await supabase.rpc("server_import_categories_begin", { p_server_key: modelLedgerKey(), p_provider: provider, p_model: model })
         const row = Array.isArray(data) ? data[0] : null
         if (error || !row) return null
         return { outcome: row.outcome as SuggestBeginOutcome, requestId: row.request_id }
       },
       async settle(requestId, inputTokens, outputTokens, costUsd) {
-        const { data, error } = await supabase.rpc("import_categories_settle", { p_request_id: requestId, p_input_tokens: inputTokens, p_output_tokens: outputTokens, p_cost_usd: costUsd })
+        const { data, error } = await supabase.rpc("server_import_categories_settle", { p_server_key: modelLedgerKey(), p_request_id: requestId, p_input_tokens: inputTokens, p_output_tokens: outputTokens, p_cost_usd: costUsd })
         return !error && data === true
       },
       async release(requestId) {
-        const { data, error } = await supabase.rpc("import_categories_release", { p_request_id: requestId })
+        const { data, error } = await supabase.rpc("server_import_categories_release", { p_server_key: modelLedgerKey(), p_request_id: requestId })
         return !error && data === true
       },
     },

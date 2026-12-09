@@ -59,6 +59,7 @@ jobs:
           SUPABASE_SERVICE_ROLE_KEY: fc-canary-${{ github.run_id }}-not-a-secret
           ANTHROPIC_API_KEY: fc-canary-${{ github.run_id }}-not-a-secret
           TAVILY_API_KEY: fc-canary-${{ github.run_id }}-not-a-secret
+          MODEL_LEDGER_KEY: fc-canary-${{ github.run_id }}-not-a-secret
 
       # 14.6: every inline script in the prerendered page shells is allowed by the CSP.
       - name: CSP allows the page shells' inline scripts
@@ -143,6 +144,17 @@ jobs:
         run: |
           eval "$(supabase status -o env | grep -E '^DB_URL=')"
           echo "E2E_DB_URL=${DB_URL}" >> "$GITHUB_ENV"
+
+      # The web server's model-ledger key (20261212150000_model_ledger_key.sql): a fresh random
+      # value per run, its hash added to the runner's throwaway database only. Masked in logs.
+      - name: Model-ledger key for the local web server
+        run: |
+          KEY="ci-ledger-$(openssl rand -hex 24)"
+          echo "::add-mask::$KEY"
+          echo "MODEL_LEDGER_KEY=$KEY" >> "$GITHUB_ENV"
+          psql "$E2E_DB_URL" -v ON_ERROR_STOP=1 -v key="$KEY" <<'SQL'
+          insert into public.model_ledger_keys (secret_sha256) values (encode(sha256(convert_to(:'key', 'UTF8')), 'hex'));
+          SQL
 
       # Fictional funds and shares for the Investments E2E (13c PR 6), as the web E2E loads them.
       - name: Load E2E instruments
@@ -311,6 +323,19 @@ jobs:
           eval "$(supabase status -o env | grep -E '^DB_URL=')"
           psql "$DB_URL" -f apps/web/e2e/fixtures/instruments.sql
           psql "$DB_URL" -f apps/web/e2e/fixtures/knowledge.sql
+
+      # The web server's model-ledger key: a fresh random value per run, its hash added to the
+      # runner's throwaway database only (as in the mobile job). Masked in logs.
+      - name: Model-ledger key for the local web server
+        if: steps.scope.outputs.docs_only != 'true'
+        run: |
+          eval "$(supabase status -o env | grep -E '^DB_URL=')"
+          KEY="ci-ledger-$(openssl rand -hex 24)"
+          echo "::add-mask::$KEY"
+          echo "MODEL_LEDGER_KEY=$KEY" >> "$GITHUB_ENV"
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -v key="$KEY" <<'SQL'
+          insert into public.model_ledger_keys (secret_sha256) values (encode(sha256(convert_to(:'key', 'UTF8')), 'hex'));
+          SQL
 
       # Only the public URL and the public (publishable/anon) key are exported.
       - name: Point the web app at the local Supabase

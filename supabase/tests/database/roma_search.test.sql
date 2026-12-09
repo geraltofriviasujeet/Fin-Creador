@@ -3,6 +3,9 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
+-- The web server's ledger key (20261212150000_model_ledger_key.sql): a test value, hashed as on a project.
+insert into public.model_ledger_keys (secret_sha256) values (encode(sha256(convert_to('test-ledger-key-0123456789abcdef0123456789', 'UTF8')), 'hex'));
+
 select plan(32);
 
 -- Users A and B, fictional, both with Roma on.
@@ -21,14 +24,14 @@ create table public.t_log (name text primary key, request_id uuid, search text);
 grant select, insert, update on table public.t_log to authenticated;
 create function public.t_question(p_name text) returns text language sql set search_path = ''
   as $$ insert into public.t_log (name, request_id)
-        select p_name, b.request_id from public.roma_begin_request('anthropic', 'claude-haiku-5-5') as b
+        select p_name, b.request_id from public.server_roma_begin_request('test-ledger-key-0123456789abcdef0123456789', 'anthropic', 'claude-haiku-5-5') as b
         returning name $$;
 create function public.t_id(p_name text) returns uuid language sql stable set search_path = ''
   as $$ select l.request_id from public.t_log as l where l.name = p_name $$;
 -- outcome:credits, e.g. 'ok:3' or 'daily_limit:0'.
 create function public.t_search(p_name text) returns text language sql set search_path = ''
   as $$ select b.outcome || ':' || b.credits
-          from public.roma_search_begin(public.t_id(p_name), 'tavily') as b $$;
+          from public.server_roma_search_begin('test-ledger-key-0123456789abcdef0123456789', public.t_id(p_name), 'tavily') as b $$;
 grant execute on function public.t_question(text), public.t_id(text), public.t_search(text) to authenticated;
 
 -- ------------------------------------------------------------ privileges (1-5)
@@ -39,12 +42,12 @@ select ok(
      where has_table_privilege(r.role, 'public.roma_search_usage', p.priv)),
   'clients have no access to roma_search_usage');
 select ok(
-  not has_function_privilege('anon', 'public.roma_search_begin(uuid, text, boolean)', 'EXECUTE')
-  and not has_function_privilege('anon', 'public.roma_search_settle(uuid, integer)', 'EXECUTE')
-  and not has_function_privilege('anon', 'public.roma_search_release(uuid)', 'EXECUTE')
-  and has_function_privilege('authenticated', 'public.roma_search_begin(uuid, text, boolean)', 'EXECUTE')
-  and has_function_privilege('authenticated', 'public.roma_search_settle(uuid, integer)', 'EXECUTE')
-  and has_function_privilege('authenticated', 'public.roma_search_release(uuid)', 'EXECUTE'),
+  not has_function_privilege('anon', 'public.server_roma_search_begin(text, uuid, text, boolean)', 'EXECUTE')
+  and not has_function_privilege('anon', 'public.server_roma_search_settle(text, uuid, integer)', 'EXECUTE')
+  and not has_function_privilege('anon', 'public.server_roma_search_release(text, uuid)', 'EXECUTE')
+  and has_function_privilege('authenticated', 'public.server_roma_search_begin(text, uuid, text, boolean)', 'EXECUTE')
+  and has_function_privilege('authenticated', 'public.server_roma_search_settle(text, uuid, integer)', 'EXECUTE')
+  and has_function_privilege('authenticated', 'public.server_roma_search_release(text, uuid)', 'EXECUTE'),
   'search begin, settle and release: signed-in users only');
 select ok(
   not has_function_privilege('authenticated', 'public.roma_search_counted(public.roma_search_usage)', 'EXECUTE'),
@@ -66,18 +69,18 @@ select is(public.t_search('a1'), 'ok:3', 'A''s first question: 3 searches grante
 select is(public.t_search('a1'), 'no_request:0', 'a question gets one search reservation only');
 select public.t_question('a2');
 select is(public.t_search('a2'), 'ok:2', 'daily cap 5 with 3 reserved: only 2 granted');
-select is(public.roma_search_settle(public.t_id('a2'), 3), false, 'settling more credits than reserved is refused');
-select throws_ok(format($$ select public.roma_search_settle(%L, 0) $$, public.t_id('a2')),
+select is(public.server_roma_search_settle('test-ledger-key-0123456789abcdef0123456789', public.t_id('a2'), 3), false, 'settling more credits than reserved is refused');
+select throws_ok(format($$ select public.server_roma_search_settle('test-ledger-key-0123456789abcdef0123456789', %L, 0) $$, public.t_id('a2')),
   '22023', null, 'settling 0 credits is refused (nothing sent is a release)');
-select throws_ok(format($$ select public.roma_search_settle(%L, 11) $$, public.t_id('a2')),
+select throws_ok(format($$ select public.server_roma_search_settle('test-ledger-key-0123456789abcdef0123456789', %L, 11) $$, public.t_id('a2')),
   '22023', null, 'settling more than 10 credits is refused');
-select is(public.roma_search_settle(public.t_id('a2'), 2), true, 'searches sent: settled');
-select is(public.roma_search_settle(public.t_id('a2'), 1), false, 'a reservation is settled only once');
-select is(public.roma_search_release(public.t_id('a2')), false, 'a settled reservation can''t be released');
+select is(public.server_roma_search_settle('test-ledger-key-0123456789abcdef0123456789', public.t_id('a2'), 2), true, 'searches sent: settled');
+select is(public.server_roma_search_settle('test-ledger-key-0123456789abcdef0123456789', public.t_id('a2'), 1), false, 'a reservation is settled only once');
+select is(public.server_roma_search_release('test-ledger-key-0123456789abcdef0123456789', public.t_id('a2')), false, 'a settled reservation can''t be released');
 select public.t_question('a3');
 select is(public.t_search('a3'), 'daily_limit:0', '5 credits counted today: refused');
-select is(public.roma_search_release(public.t_id('a1')), true, 'no search sent: released');
-select is(public.roma_search_release(public.t_id('a1')), false, 'a reservation is released only once');
+select is(public.server_roma_search_release('test-ledger-key-0123456789abcdef0123456789', public.t_id('a1')), true, 'no search sent: released');
+select is(public.server_roma_search_release('test-ledger-key-0123456789abcdef0123456789', public.t_id('a1')), false, 'a reservation is released only once');
 reset role;
 select is((select count(*)::int from public.roma_search_usage where request_id = public.t_id('a3')), 0,
   'a refusal writes nothing');
@@ -91,7 +94,7 @@ select is(public.t_search('a4'), 'ok:3', 'released credits don''t count: 3 grant
 select public.t_question('a5');
 -- A question already answered (model reservation ended) can't start lookups.
 select public.t_question('a6');
-select public.roma_release_request(public.t_id('a6'));
+select public.server_roma_release_request('test-ledger-key-0123456789abcdef0123456789', public.t_id('a6'));
 select is(public.t_search('a6'), 'no_request:0', 'a question no longer open: refused');
 reset role;
 
@@ -100,8 +103,8 @@ reset role;
 select set_config('request.jwt.claims', '{"sub": "b1000000-0000-4000-8000-00000000000b", "role": "authenticated"}', true);
 set local role authenticated;
 select is(public.t_search('a5'), 'no_request:0', 'B cannot start lookups on A''s question');
-select is(public.roma_search_settle(public.t_id('a4'), 1), false, 'B cannot settle A''s reservation');
-select is(public.roma_search_release(public.t_id('a4')), false, 'B cannot release A''s reservation');
+select is(public.server_roma_search_settle('test-ledger-key-0123456789abcdef0123456789', public.t_id('a4'), 1), false, 'B cannot settle A''s reservation');
+select is(public.server_roma_search_release('test-ledger-key-0123456789abcdef0123456789', public.t_id('a4')), false, 'B cannot release A''s reservation');
 select public.t_question('b1');
 select is(public.t_search('b1'), 'ok:1', 'monthly cap 6 with 5 counted: only 1 granted');
 select public.t_question('b2');

@@ -4,6 +4,9 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
+-- The web server's ledger key (20261212150000_model_ledger_key.sql): a test value, hashed as on a project.
+insert into public.model_ledger_keys (secret_sha256) values (encode(sha256(convert_to('test-ledger-key-0123456789abcdef0123456789', 'UTF8')), 'hex'));
+
 select plan(31);
 
 -- The admin (signed up long ago) and P1–P6, who signed up 3 days ago.
@@ -74,12 +77,12 @@ insert into public.roma_usage (id, user_id, provider, model, status, reserved_us
   ('5a000000-0000-4000-8000-000000000004', '50000000-0000-4000-8000-000000000002', 'test', 'test-model', 'settled', 0.01, 10, 5, 0.001, now());
 select set_config('request.jwt.claims', pg_temp.as_user('50000000-0000-4000-8000-000000000001'), true);
 set local role authenticated;
-select is(public.roma_settle_request('5a000000-0000-4000-8000-000000000001', 10, 5, 0.001, 'answered'), true, 'settled as answered');
-select is(public.roma_settle_request('5a000000-0000-4000-8000-000000000001', 10, 5, 0.001, 'error'), false, 'a question settles once: its outcome can''t be changed');
-select is(public.roma_settle_request('5a000000-0000-4000-8000-000000000002', 10, 5, 0.001, 'held_back'), true, 'settled as held back');
-select is(public.roma_settle_request('5a000000-0000-4000-8000-000000000003', 10, 5, 0.001, 'error'), false, 'a released question gets none');
-select is(public.roma_settle_request('5a000000-0000-4000-8000-000000000004', 10, 5, 0.001, 'refused'), false, 'not someone else''s question');
-select throws_ok($$ select public.roma_settle_request('5a000000-0000-4000-8000-000000000002', 10, 5, 0.001, 'the answer text') $$, '22023', null, 'a code only');
+select is(public.server_roma_settle_request('test-ledger-key-0123456789abcdef0123456789', '5a000000-0000-4000-8000-000000000001', 10, 5, 0.001, 'answered'), true, 'settled as answered');
+select is(public.server_roma_settle_request('test-ledger-key-0123456789abcdef0123456789', '5a000000-0000-4000-8000-000000000001', 10, 5, 0.001, 'error'), false, 'a question settles once: its outcome can''t be changed');
+select is(public.server_roma_settle_request('test-ledger-key-0123456789abcdef0123456789', '5a000000-0000-4000-8000-000000000002', 10, 5, 0.001, 'held_back'), true, 'settled as held back');
+select is(public.server_roma_settle_request('test-ledger-key-0123456789abcdef0123456789', '5a000000-0000-4000-8000-000000000003', 10, 5, 0.001, 'error'), false, 'a released question gets none');
+select is(public.server_roma_settle_request('test-ledger-key-0123456789abcdef0123456789', '5a000000-0000-4000-8000-000000000004', 10, 5, 0.001, 'refused'), false, 'not someone else''s question');
+select throws_ok($$ select public.server_roma_settle_request('test-ledger-key-0123456789abcdef0123456789', '5a000000-0000-4000-8000-000000000002', 10, 5, 0.001, 'the answer text') $$, '22023', null, 'a code only');
 reset role;
 select is((select outcome from public.roma_usage where id = '5a000000-0000-4000-8000-000000000001'), 'answered', 'the first outcome is kept');
 

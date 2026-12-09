@@ -7,6 +7,9 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
+-- The web server's ledger key (20261212150000_model_ledger_key.sql): a test value, hashed as on a project.
+insert into public.model_ledger_keys (secret_sha256) values (encode(sha256(convert_to('test-ledger-key-0123456789abcdef0123456789', 'UTF8')), 'hex'));
+
 select plan(21);
 
 insert into auth.users (id, email) values
@@ -77,7 +80,7 @@ create table public.t_log (name text primary key, request_id uuid);
 grant select, insert on table public.t_log to authenticated;
 create function public.t_question(p_name text) returns text language sql set search_path = ''
   as $$ insert into public.t_log (name, request_id)
-        select p_name, b.request_id from public.roma_begin_request('anthropic', 'claude-haiku-5-5') as b
+        select p_name, b.request_id from public.server_roma_begin_request('test-ledger-key-0123456789abcdef0123456789', 'anthropic', 'claude-haiku-5-5') as b
         returning name $$;
 create function public.t_id(p_name text) returns uuid language sql stable set search_path = ''
   as $$ select l.request_id from public.t_log as l where l.name = p_name $$;
@@ -100,7 +103,7 @@ select ok(not public.roma_knowledge_embed(public.t_id('q1')), 'a fourth in the s
 select ok(not public.roma_knowledge_embed('c6000000-0000-4000-8000-00000000000c'), 'an unknown question is refused');
 
 select public.t_question('q2');
-select ok(public.roma_release_request(public.t_id('q2')), 'q2 released');
+select ok(public.server_roma_release_request('test-ledger-key-0123456789abcdef0123456789', public.t_id('q2')), 'q2 released');
 select ok(not public.roma_knowledge_embed(public.t_id('q2')), 'an ended question is refused');
 
 select public.t_question('q3');
