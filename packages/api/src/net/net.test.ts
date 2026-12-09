@@ -8,7 +8,7 @@ const answer = (status: number) => new Response(status === 200 ? "[]" : "{}", { 
 
 function fakeFetch(statuses: number[]) {
   const seen: string[] = []
-  const fn = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+  const fn = vi.fn(async (_input: string | URL | Request, init?: RequestInit) => {
     seen.push(init?.method ?? "GET")
     return answer(statuses.shift() ?? 200)
   })

@@ -244,15 +244,17 @@ describe("home_summary parity with the table-by-table read", () => {
       ["hdfc", 1_00_000_00 + 50_000_00 - 20_000_00],
       ["cash", 2_000_00],
     ])
-    const cards = summary.data.shortTerm.cards
+    const { shortTerm, statutory, lendings } = summary.data
+    if (!shortTerm || !statutory || !lendings) throw new Error("expected every part")
+    const cards = shortTerm.cards
     expect(cards.map((c) => [c.id, c.hasEntries, c.balanceMinor])).toEqual([
       ["c-a", true, -4_500_00],
       ["c-b", false, 0],
     ])
-    expect(summary.data.shortTerm.bills.map((b) => b.statementId)).toEqual(["st-1"])
-    expect(summary.data.shortTerm.borrowings[0]!.receiptAccountId).toBe("hdfc")
-    expect(summary.data.statutory.accountNames).toEqual({ cash: "Cash in hand", "old-bank": "Old bank" })
-    expect(summary.data.lendings.lendings[0]!.receipts[0]!.accountName).toBe("Cash in hand")
+    expect(shortTerm.bills.map((b) => b.statementId)).toEqual(["st-1"])
+    expect(shortTerm.borrowings[0]!.receiptAccountId).toBe("hdfc")
+    expect(statutory.accountNames).toEqual({ cash: "Cash in hand", "old-bank": "Old bank" })
+    expect(lendings.lendings[0]!.receipts[0]!.accountName).toBe("Cash in hand")
   })
 
   it("is one request where the old read was about thirty", async () => {
