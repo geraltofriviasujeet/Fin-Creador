@@ -4,8 +4,8 @@ import { createClient } from "@/lib/supabase/server"
 import { errorsSchema, overviewSchema, romaQualitySchema } from "./schema"
 
 // Server-side readers for /admin (15a). Each is one SECURITY DEFINER function that checks the
-// caller in the database: FC087 (not an admin) becomes a 404 here, FC088 (signed in more than 15
-// minutes ago) asks the page to show the sign-in-again step. Runs as the signed-in user with the
+// caller in the database: FC087 (not an admin) becomes a 404 here, FC088 (this session signed in more
+// than 60 minutes ago) asks the page to show the sign-in-again step. Runs as the signed-in user with the
 // publishable key; there is no service-role key in the web app.
 
 export const NOT_ADMIN = "FC087"

@@ -3,13 +3,23 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(50);
+select plan(53);
 
--- A: admin, signed in just now. B: a person, not an admin. C: admin, signed in an hour ago.
+-- A: admin. B: a person, not an admin. C: admin whose web session is old. Every account's
+-- last_sign_in_at is fresh (as after a sign-in on another device): only the session's own
+-- sign-in time (the JWT's amr) counts.
 insert into auth.users (id, email, last_sign_in_at) values
   ('11111111-1111-4111-8111-111111111111', 'asha@example.test', now()),
   ('22222222-2222-4222-8222-222222222222', 'bala@example.test', now()),
-  ('33333333-3333-4333-8333-333333333333', 'chen@example.test', now() - interval '1 hour');
+  ('33333333-3333-4333-8333-333333333333', 'chen@example.test', now());
+
+-- JWT claims for a session of p_user that signed in p_ago ago (null: no amr in the token).
+create function pg_temp.session(p_user uuid, p_ago interval) returns text language sql as $$
+  select (jsonb_build_object('sub', p_user, 'role', 'authenticated')
+         || case when p_ago is null then '{}'::jsonb
+                 else jsonb_build_object('amr', jsonb_build_array(
+                        jsonb_build_object('method', 'password', 'timestamp', extract(epoch from now() - p_ago)::bigint))) end)::text;
+$$;
 insert into public.admins (user_id) values
   ('11111111-1111-4111-8111-111111111111'),
   ('33333333-3333-4333-8333-333333333333');
@@ -58,7 +68,7 @@ select is((select count(*) from cron.job where jobname = 'app-signals-retention'
 select is((select schedule from cron.job where jobname = 'app-signals-retention'), '45 20 * * *', 'at 20:45 UTC (02:15 IST)');
 
 -- ------------------------------------------------------------ B is not an admin: FC087 everywhere
-select set_config('request.jwt.claims', '{"sub": "22222222-2222-4222-8222-222222222222", "role": "authenticated"}', true);
+select set_config('request.jwt.claims', pg_temp.session('22222222-2222-4222-8222-222222222222', interval '1 minute'), true);
 set local role authenticated;
 
 select throws_ok($$ select public.admin_gate() $$, 'FC087', null, 'non-admin: gate is not found');
@@ -81,25 +91,41 @@ set local role authenticated;
 select throws_ok($$ select public.admin_overview() $$, 'FC087', null, 'no user: not found');
 reset role;
 
--- ------------------------------------------------------------ C is an admin, signed in an hour ago
-select set_config('request.jwt.claims', '{"sub": "33333333-3333-4333-8333-333333333333", "role": "authenticated"}', true);
+-- ------------------------------------------------------------ C: an old session (61 minutes)
+-- C signed in on another device just now (last_sign_in_at is fresh); this session is old.
+select set_config('request.jwt.claims', pg_temp.session('33333333-3333-4333-8333-333333333333', interval '61 minutes'), true);
 set local role authenticated;
 
-select is(public.admin_gate(), 'reauth', 'old sign-in: the gate asks to sign in again');
+select is(public.admin_gate(), 'reauth', 'old session, fresh sign-in on another device: still asked to sign in again');
 select throws_ok($$ select public.admin_overview() $$, 'FC088', null, 'old sign-in: overview asks to sign in again');
 select throws_ok($$ select * from public.admin_feedback_list() $$, 'FC088', null, 'old sign-in: inbox asks to sign in again');
 select throws_ok($$ select public.admin_set_feedback_status((select null::uuid), 'done') $$, 'FC088', null, 'old sign-in: cannot mark feedback');
 select throws_ok($$ select public.admin_errors() $$, 'FC088', null, 'old sign-in: errors ask to sign in again');
 reset role;
 
--- 14 minutes ago is still recent.
-update auth.users set last_sign_in_at = now() - interval '14 minutes' where id = '33333333-3333-4333-8333-333333333333';
+-- A token without amr is refused.
+select set_config('request.jwt.claims', pg_temp.session('33333333-3333-4333-8333-333333333333', null), true);
 set local role authenticated;
-select is(public.admin_gate(), 'ok', 'signed in 14 minutes ago: in');
+select is(public.admin_gate(), 'reauth', 'no sign-in time in the token: sign in again');
+reset role;
+
+-- Several methods: the latest counts.
+select set_config('request.jwt.claims', jsonb_build_object('sub', '33333333-3333-4333-8333-333333333333', 'role', 'authenticated', 'amr', jsonb_build_array(
+  jsonb_build_object('method', 'password', 'timestamp', extract(epoch from now() - interval '3 hours')::bigint),
+  jsonb_build_object('method', 'oauth', 'timestamp', extract(epoch from now() - interval '5 minutes')::bigint)))::text, true);
+set local role authenticated;
+select is(public.admin_gate(), 'ok', 'the latest sign-in method counts');
+reset role;
+
+-- Fresh sign-in in this session: 59 minutes ago is still recent (60-minute window).
+select set_config('request.jwt.claims', pg_temp.session('33333333-3333-4333-8333-333333333333', interval '59 minutes'), true);
+set local role authenticated;
+select is(public.admin_gate(), 'ok', 'this session signed in 59 minutes ago: in');
+select lives_ok($$ select public.admin_overview() $$, 'and the overview loads');
 reset role;
 
 -- ------------------------------------------------------------ A: the admin, signed in just now
-select set_config('request.jwt.claims', '{"sub": "11111111-1111-4111-8111-111111111111", "role": "authenticated"}', true);
+select set_config('request.jwt.claims', pg_temp.session('11111111-1111-4111-8111-111111111111', interval '1 minute'), true);
 set local role authenticated;
 
 select is(public.admin_gate(), 'ok', 'admin with a fresh sign-in: in');

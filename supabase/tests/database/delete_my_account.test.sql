@@ -64,24 +64,32 @@ set local role anon;
 select throws_ok($$ select public.delete_my_account('DELETE') $$, '42501', null, 'anon is refused');
 reset role;
 
--- Recent sign-in (FC080): never signed in, then signed in 16 minutes ago, are refused.
-select set_config('request.jwt.claims', '{"sub": "11111111-1111-4111-8111-111111111111", "role": "authenticated"}', true);
+-- Recent sign-in (FC080) is this session's sign-in (the JWT's amr, 20261210130000), not the
+-- account's last_sign_in_at: no sign-in time in the token, then a session 16 minutes old while
+-- A has just signed in on another device, are refused.
+create function pg_temp.session(p_ago interval) returns text language sql as $$
+  select (jsonb_build_object('sub', '11111111-1111-4111-8111-111111111111', 'role', 'authenticated')
+         || case when p_ago is null then '{}'::jsonb
+                 else jsonb_build_object('amr', jsonb_build_array(
+                        jsonb_build_object('method', 'password', 'timestamp', extract(epoch from now() - p_ago)::bigint))) end)::text;
+$$;
+update auth.users set last_sign_in_at = now() where id = '11111111-1111-4111-8111-111111111111';
+
+select set_config('request.jwt.claims', pg_temp.session(null), true);
 set local role authenticated;
-select throws_ok($$ select public.delete_my_account('DELETE') $$, 'FC080', null, 'no sign-in on record: sign in again');
+select throws_ok($$ select public.delete_my_account('DELETE') $$, 'FC080', null, 'no sign-in time in the token: sign in again');
 reset role;
-update auth.users set last_sign_in_at = now() - interval '16 minutes' where id = '11111111-1111-4111-8111-111111111111';
+select set_config('request.jwt.claims', pg_temp.session(interval '16 minutes'), true);
 set local role authenticated;
-select throws_ok($$ select public.delete_my_account('DELETE') $$, 'FC080', null, 'signed in 16 minutes ago: sign in again');
+select throws_ok($$ select public.delete_my_account('DELETE') $$, 'FC080', null, 'session signed in 16 minutes ago, fresh sign-in on another device: sign in again');
 select throws_ok($$ select public.delete_my_account('delete') $$, 'FC079', null, 'the word is still checked first');
 reset role;
 
 select ok(exists (select 1 from auth.users where id = '11111111-1111-4111-8111-111111111111'), 'A still exists after the refusals');
 
--- A signs in again (fresh sign-in).
-update auth.users set last_sign_in_at = now() - interval '1 minute' where id = '11111111-1111-4111-8111-111111111111';
-
 -- ------------------------------------------------------------ A deletes their account (17-21)
-select set_config('request.jwt.claims', '{"sub": "11111111-1111-4111-8111-111111111111", "role": "authenticated"}', true);
+-- A signs in again in this session.
+select set_config('request.jwt.claims', pg_temp.session(interval '1 minute'), true);
 set local role authenticated;
 select lives_ok($$ select public.delete_my_account('DELETE') $$, 'A deletes their account after a fresh sign-in');
 reset role;

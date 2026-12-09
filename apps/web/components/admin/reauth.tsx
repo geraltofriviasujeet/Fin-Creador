@@ -12,7 +12,8 @@ import { Card, CardDescription, CardTitle } from "@/components/ui/card"
 import { FormMessage, TextField } from "@/components/ui/field"
 import { initialFormState } from "@/lib/form-state"
 
-// The admin area needs a sign-in in the last 15 minutes (FC088, as for account deletion).
+// The admin area needs this session to have signed in within the last 60 minutes (FC088; the
+// session's own sign-in time, so a sign-in on another device doesn't count).
 // Email accounts re-enter their password here; Google accounts sign in with Google again and
 // come back to the same admin page; Apple accounts sign out and back in.
 
@@ -30,7 +31,7 @@ export function AdminReauth({ method }: { method: ReauthMethod }) {
     <Card className="mx-auto grid max-w-md gap-4" aria-labelledby="reauth-title">
       <div className="grid gap-1">
         <CardTitle id="reauth-title">Sign in again</CardTitle>
-        <CardDescription>For the admin area you need to have signed in within the last 15 minutes.</CardDescription>
+        <CardDescription>For the admin area you need to have signed in within the last hour on this device.</CardDescription>
       </div>
       {method === "password" && (
         <form action={action} className="grid gap-4" noValidate>
