@@ -36,6 +36,14 @@ export function answersSignedOutAction(pathname: string, method: string, isServe
   return method === "POST" && isServerAction && SIGNED_OUT_ACTION_PAGES.some((p) => pathname === p)
 }
 
+/**
+ * The admin area (Sprint 15a, web only). proxy.ts answers 404 here to anyone the database
+ * doesn't confirm as an admin (admin_gate), signed out included, so it looks like no page exists.
+ */
+export function isAdminPath(pathname: string): boolean {
+  return pathname === "/admin" || pathname.startsWith("/admin/")
+}
+
 export type RouteKind = "auth" | "recovery" | "public" | "api" | "protected"
 
 export function routeKind(pathname: string): RouteKind {

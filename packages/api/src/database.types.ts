@@ -239,6 +239,21 @@ export type Database = {
         }
         Relationships: []
       }
+      admins: {
+        Row: {
+          created_at: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       app_activity_days: {
         Row: {
           app_version: string
@@ -2690,6 +2705,44 @@ export type Database = {
           as_of: string
           balance_minor: number
         }[]
+      }
+      admin_errors: { Args: never; Returns: Json }
+      admin_feedback_list: {
+        Args: {
+          p_before?: string
+          p_kind?: string
+          p_limit?: number
+          p_status?: string
+        }
+        Returns: {
+          app_version: string
+          created_at: string
+          email: string
+          id: string
+          kind: string
+          message: string
+          platform: string
+          rating: number
+          status: string
+        }[]
+      }
+      admin_gate: { Args: never; Returns: string }
+      admin_overview: { Args: never; Returns: Json }
+      admin_roma_quality: { Args: never; Returns: Json }
+      admin_roma_shared: {
+        Args: { p_limit?: number }
+        Returns: {
+          answer: string
+          comment: string
+          id: string
+          question: string
+          reason: string
+          shared_at: string
+        }[]
+      }
+      admin_set_feedback_status: {
+        Args: { p_id: string; p_status: string }
+        Returns: undefined
       }
       backfill_default_expense_categories: { Args: never; Returns: number }
       backfill_default_income_sources: { Args: never; Returns: number }

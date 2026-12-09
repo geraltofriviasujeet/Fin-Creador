@@ -1,7 +1,7 @@
 import { createServerClient } from "@supabase/ssr"
 import { type NextRequest, NextResponse } from "next/server"
 import type { Database } from "@fin-creador/api"
-import { answersSignedOutAction, decideRoute } from "@/lib/auth/routes"
+import { answersSignedOutAction, decideRoute, isAdminPath } from "@/lib/auth/routes"
 import { getPublicEnv } from "@/lib/env"
 import { contentSecurityPolicy, newNonce } from "@/lib/security/headers"
 
@@ -40,6 +40,21 @@ export async function updateSession(request: NextRequest) {
   // between createServerClient and this call.
   const { data } = await supabase.auth.getClaims()
   const signedIn = Boolean(data?.claims?.sub)
+
+  // The admin area (15a): a real 404 for everyone but a database-confirmed admin, before any
+  // admin page renders. The pages and every admin function check again; this only hides it.
+  if (isAdminPath(request.nextUrl.pathname)) {
+    const admin = signedIn && !(await supabase.rpc("admin_gate")).error
+    if (!admin) {
+      const missing = NextResponse.rewrite(new URL("/_not-found", request.url), { status: 404 })
+      missing.headers.set("Content-Security-Policy", csp)
+      for (const cookie of response.cookies.getAll()) missing.cookies.set(cookie)
+      missing.headers.set("Cache-Control", "private, no-store")
+      return missing
+    }
+    response.headers.set("Cache-Control", "private, no-store")
+    response.headers.set("X-Robots-Tag", "noindex, nofollow")
+  }
 
   const decision = decideRoute(request.nextUrl.pathname, request.nextUrl.search, signedIn)
   if (!decision) return response
