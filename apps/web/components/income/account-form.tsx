@@ -6,7 +6,7 @@ import { BANK_TYPES, currencyOptions, INDIAN_BANKS, OTHER_BANK } from "@fin-crea
 import { saveAccountAction } from "@/app/(app)/income/actions"
 import { AmountField } from "@/components/income/amount-field"
 import { FormActions } from "@/components/income/form-actions"
-import { submitWithoutReset } from "@/components/income/submit-without-reset"
+import { useSubmitWithoutReset } from "@/components/income/submit-without-reset"
 import { useFormSuccess } from "@/components/income/use-form-success"
 import { FormMessage, SelectField, TextField } from "@/components/ui/field"
 import { initialFormState } from "@/lib/form-state"
@@ -26,6 +26,7 @@ const KNOWN_BANKS = new Set<string>(INDIAN_BANKS)
 /** Add or edit a bank, cash or other account (design-spec §9). */
 export function AccountForm({ kind, account, currency, today, onDone }: Props) {
   const [state, action, pending] = useActionState(saveAccountAction, initialFormState)
+  const submit = useSubmitWithoutReset(action, pending)
   useFormSuccess(state, onDone)
   const errors = state.fieldErrors ?? {}
 
@@ -46,7 +47,7 @@ export function AccountForm({ kind, account, currency, today, onDone }: Props) {
   const [selectedCurrency, setSelectedCurrency] = useState(v.currency ?? currency)
 
   return (
-    <form onSubmit={submitWithoutReset(action)} noValidate className="grid gap-5">
+    <form onSubmit={submit} noValidate className="grid gap-5">
       {state.status === "error" && state.message && <FormMessage tone="error">{state.message}</FormMessage>}
       {account && <input type="hidden" name="id" value={account.id} />}
       <input type="hidden" name="kind" value={kind} />

@@ -14,7 +14,7 @@ import {
   previewDraft,
   saveTransaction,
 } from "@fin-creador/api";
-import { type SafeToSpendBill, minorToInputString, parseAmount, runsShortAfterDraft } from "@fin-creador/domain";
+import { type SafeToSpendBill, minorToInputString, parseAmount, runsShortAfterDraft, transferTargets } from "@fin-creador/domain";
 import { PAYMENT_MODES } from "@fin-creador/schemas";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { CalendarDays, Check, Info, LayoutGrid, NotebookPen, X } from "lucide-react-native";
@@ -428,14 +428,15 @@ function AddForm({
       <AccountPicker
         visible={picker === "from" || picker === "to"}
         title={accountRowLabel(type, side)}
-        accounts={side === "to" ? accounts.filter((a) => a.id !== accountId) : fromAccounts}
+        accounts={side === "to" ? transferTargets(accounts, accountId) : fromAccounts}
         selectedId={side === "to" ? counterAccountId : accountId}
         onPick={(id) => {
           if (side === "to") setCounterAccountId(id);
           else {
             setAccountId(id);
             setAccountTouched(true);
-            if (id === counterAccountId) setCounterAccountId("");
+            // "To" offers only the same currency (FC015): a choice the new "from" rules out is cleared.
+            if (counterAccountId && !transferTargets(accounts, id).some((a) => a.id === counterAccountId)) setCounterAccountId("");
           }
           setPicker(null);
         }}

@@ -6,7 +6,7 @@ import { updateCashOnHandAction } from "@/app/(app)/income/actions"
 import { AmountField } from "@/components/income/amount-field"
 import { FormActions } from "@/components/income/form-actions"
 import { money } from "@/components/income/format"
-import { submitWithoutReset } from "@/components/income/submit-without-reset"
+import { useSubmitWithoutReset } from "@/components/income/submit-without-reset"
 import { useFormSuccess } from "@/components/income/use-form-success"
 import { FormMessage } from "@/components/ui/field"
 import { initialFormState } from "@/lib/form-state"
@@ -15,10 +15,11 @@ import type { IncomeAccount } from "@/lib/income/types"
 /** "Update cash in hand": set the cash held now. A correction, not income. */
 export function CashForm({ cash, onDone, onAddIncome }: { cash: IncomeAccount; onDone: () => void; onAddIncome: () => void }) {
   const [state, action, pending] = useActionState(updateCashOnHandAction, initialFormState)
+  const submit = useSubmitWithoutReset(action, pending)
   useFormSuccess(state, onDone)
   const balance = accountBalance(cash)
   return (
-    <form onSubmit={submitWithoutReset(action)} noValidate className="grid gap-5">
+    <form onSubmit={submit} noValidate className="grid gap-5">
       <p className="text-sm text-muted-foreground">Now: {money(balance, cash.currency)}</p>
       {state.status === "error" && state.message && <FormMessage tone="error">{state.message}</FormMessage>}
       <input type="hidden" name="accountId" value={cash.id} />

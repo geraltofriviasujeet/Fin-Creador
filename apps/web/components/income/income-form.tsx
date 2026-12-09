@@ -6,7 +6,7 @@ import { recordIncomeAction } from "@/app/(app)/income/actions"
 import { AmountField } from "@/components/income/amount-field"
 import { FormActions } from "@/components/income/form-actions"
 import { newRequestKey, shortDate } from "@/components/income/format"
-import { submitWithoutReset } from "@/components/income/submit-without-reset"
+import { useSubmitWithoutReset } from "@/components/income/submit-without-reset"
 import { useFormSuccess } from "@/components/income/use-form-success"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -28,6 +28,7 @@ type Props = {
 /** Add income (design-spec §9): amount, source, date, "Received into" account, note. */
 export function IncomeForm({ accounts, sources, today, presetAccountId, onDone, onAddAccount }: Props) {
   const [state, action, pending] = useActionState(recordIncomeAction, initialFormState)
+  const submit = useSubmitWithoutReset(action, pending)
   // One key per opened form: retries after an error reuse it, so the income is saved once.
   const [requestKey] = useState(newRequestKey)
   useFormSuccess(state, onDone)
@@ -57,7 +58,7 @@ export function IncomeForm({ accounts, sources, today, presetAccountId, onDone, 
   }
 
   return (
-    <form onSubmit={submitWithoutReset(action)} noValidate className="grid gap-5">
+    <form onSubmit={submit} noValidate className="grid gap-5">
       <div role="group" aria-label="Type" className="grid grid-cols-2 gap-1 rounded-xl bg-canvas p-1">
         <span
           aria-disabled="true"

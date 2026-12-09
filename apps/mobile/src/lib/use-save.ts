@@ -1,6 +1,6 @@
 import type { WriteResult } from "@fin-creador/api";
 import { useRouter } from "expo-router";
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { useToast } from "@/components/toast";
 import { useAuth } from "./auth";
 import { backendUnreachable } from "./home-data";
@@ -34,7 +34,11 @@ export function useSave() {
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<WriteResult | null>(null);
 
-  const save = useCallback(
+  // One save at a time: a second tap before the first finishes gets the same result and never
+  // writes twice (FC020 "This date was already handled" came from double taps).
+  const inFlight = useRef<Promise<WriteResult> | null>(null);
+
+  const run = useCallback(
     async (write: () => Promise<WriteResult>, { close = true }: { close?: boolean } = {}) => {
       setBusy(true);
       try {
@@ -57,6 +61,18 @@ export function useSave() {
       }
     },
     [refresh, refreshTransactions, router, toast, userId]
+  );
+
+  const save = useCallback(
+    (write: () => Promise<WriteResult>, options?: { close?: boolean }) => {
+      if (inFlight.current) return inFlight.current;
+      const pending = run(write, options).finally(() => {
+        inFlight.current = null;
+      });
+      inFlight.current = pending;
+      return pending;
+    },
+    [run]
   );
 
   const fieldErrors = result?.status === "error" ? (result.fieldErrors ?? {}) : {};
