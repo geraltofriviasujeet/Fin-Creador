@@ -1,4 +1,4 @@
-import { type NextRequest, NextResponse, after } from "next/server"
+import { type NextRequest, NextResponse } from "next/server"
 import { type Json, userToday } from "@fin-creador/api"
 import { readKnowledgeConfig, readLlmConfig, readSearchConfig } from "@/lib/ai/config"
 import type { ChatTiming } from "@/lib/ai/chat"
@@ -62,24 +62,19 @@ export async function POST(request: NextRequest) {
       if (error || !row) return null
       return { outcome: row.outcome as BeginOutcome, requestId: row.request_id }
     },
-    async settle(requestId, inputTokens, outputTokens, costUsd) {
+    async settle(requestId, inputTokens, outputTokens, costUsd, outcome) {
       const { data, error } = await supabase.rpc("roma_settle_request", {
         p_request_id: requestId,
         p_input_tokens: inputTokens,
         p_output_tokens: outputTokens,
         p_cost_usd: costUsd,
+        p_outcome: outcome,
       })
       return !error && data === true
     },
     async release(requestId) {
       const { data, error } = await supabase.rpc("roma_release_request", { p_request_id: requestId })
       return !error && data === true
-    },
-    // After the response (15a-2c): the outcome code never delays the answer.
-    outcome(requestId, outcome) {
-      after(async () => {
-        await supabase.rpc("roma_note_outcome", { p_request_id: requestId, p_outcome: outcome })
-      })
     },
   }
 

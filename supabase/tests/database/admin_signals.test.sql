@@ -4,7 +4,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(28);
+select plan(31);
 
 -- The admin (signed up long ago) and P1–P6, who signed up 3 days ago.
 insert into auth.users (id, email, created_at) values
@@ -24,8 +24,9 @@ select ok(not has_table_privilege('authenticated', 'public.account_deletions_dai
           and not has_table_privilege('anon', 'public.account_deletions_daily', 'SELECT'), 'nobody reads the deletion counts');
 select ok(not has_column_privilege('authenticated', 'public.profiles', 'welcome_finished_at', 'UPDATE'), 'clients cannot set welcome_finished_at');
 select ok(not has_function_privilege('anon', 'public.note_welcome_finished()', 'EXECUTE')
-          and not has_function_privilege('anon', 'public.roma_note_outcome(uuid, text)', 'EXECUTE')
           and not has_function_privilege('anon', 'public.admin_signals(integer)', 'EXECUTE'), 'signed out: none of the new functions');
+select hasnt_function('public', 'roma_note_outcome', 'no separate call can set an outcome');
+select hasnt_function('public', 'roma_settle_request', array['uuid', 'integer', 'integer', 'numeric'], 'the four-argument settle is replaced (no ambiguous overload)');
 
 -- ------------------------------------------------------------ welcome finished (P1–P5)
 select set_config('request.jwt.claims', pg_temp.as_user('50000000-0000-4000-8000-000000000001'), true);
@@ -64,21 +65,23 @@ insert into public.app_activity_days (user_id, platform, day, app_version, app_l
 select u.id, 'ios', public.user_local_today(u.id), '1.1.0', u.email !~ 'p6@', false
   from auth.users as u where u.email ~ '^signals-p[2-6]@';
 
--- ------------------------------------------------------------ Roma outcome
+-- ------------------------------------------------------------ Roma outcome, written with the settle
+insert into public.roma_usage (id, user_id, provider, model, status, reserved_usd) values
+  ('5a000000-0000-4000-8000-000000000001', '50000000-0000-4000-8000-000000000001', 'test', 'test-model', 'reserved', 0.01),
+  ('5a000000-0000-4000-8000-000000000002', '50000000-0000-4000-8000-000000000001', 'test', 'test-model', 'reserved', 0.01);
 insert into public.roma_usage (id, user_id, provider, model, status, reserved_usd, input_tokens, output_tokens, cost_usd, ended_at) values
-  ('5a000000-0000-4000-8000-000000000001', '50000000-0000-4000-8000-000000000001', 'test', 'test-model', 'settled', 0.01, 10, 5, 0.001, now()),
-  ('5a000000-0000-4000-8000-000000000002', '50000000-0000-4000-8000-000000000001', 'test', 'test-model', 'settled', 0.01, 10, 5, 0.001, now()),
   ('5a000000-0000-4000-8000-000000000003', '50000000-0000-4000-8000-000000000001', 'test', 'test-model', 'released', 0.01, null, null, null, now()),
   ('5a000000-0000-4000-8000-000000000004', '50000000-0000-4000-8000-000000000002', 'test', 'test-model', 'settled', 0.01, 10, 5, 0.001, now());
 select set_config('request.jwt.claims', pg_temp.as_user('50000000-0000-4000-8000-000000000001'), true);
 set local role authenticated;
-select is(public.roma_note_outcome('5a000000-0000-4000-8000-000000000001', 'answered'), true, 'an answered question');
-select is(public.roma_note_outcome('5a000000-0000-4000-8000-000000000001', 'error'), false, 'an outcome is written once');
-select is(public.roma_note_outcome('5a000000-0000-4000-8000-000000000002', 'held_back'), true, 'a held-back answer');
-select is(public.roma_note_outcome('5a000000-0000-4000-8000-000000000003', 'error'), false, 'a released question has none');
-select is(public.roma_note_outcome('5a000000-0000-4000-8000-000000000004', 'refused'), false, 'not someone else''s question');
-select is(public.roma_note_outcome('5a000000-0000-4000-8000-000000000002', 'the answer text'), false, 'a code only');
+select is(public.roma_settle_request('5a000000-0000-4000-8000-000000000001', 10, 5, 0.001, 'answered'), true, 'settled as answered');
+select is(public.roma_settle_request('5a000000-0000-4000-8000-000000000001', 10, 5, 0.001, 'error'), false, 'a question settles once: its outcome can''t be changed');
+select is(public.roma_settle_request('5a000000-0000-4000-8000-000000000002', 10, 5, 0.001, 'held_back'), true, 'settled as held back');
+select is(public.roma_settle_request('5a000000-0000-4000-8000-000000000003', 10, 5, 0.001, 'error'), false, 'a released question gets none');
+select is(public.roma_settle_request('5a000000-0000-4000-8000-000000000004', 10, 5, 0.001, 'refused'), false, 'not someone else''s question');
+select throws_ok($$ select public.roma_settle_request('5a000000-0000-4000-8000-000000000002', 10, 5, 0.001, 'the answer text') $$, '22023', null, 'a code only');
 reset role;
+select is((select outcome from public.roma_usage where id = '5a000000-0000-4000-8000-000000000001'), 'answered', 'the first outcome is kept');
 
 -- ------------------------------------------------------------ deletions
 select set_config('request.jwt.claims', pg_temp.as_user('50000000-0000-4000-8000-000000000006'), true);

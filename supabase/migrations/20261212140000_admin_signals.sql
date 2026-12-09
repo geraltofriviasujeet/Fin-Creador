@@ -13,14 +13,17 @@
 --    from the web and from phone builds before this change. No lock wait, reminder times or
 --    reminder types. Kept 90 days with the rest of the row.
 -- 5. roma_usage.outcome: answered, held_back (the figure check or Roma's rules kept the answer
---    back), refused (the model refused) or error, written once by roma_note_outcome() after a
---    question that reached the model ends. A code only: never the question, answer or figures.
+--    back), refused (the model refused) or error, written by the server in the same call that
+--    settles the question (roma_settle_request gains an optional p_outcome), so it is set once,
+--    with the request's own id, and never by a separate client call. A code only: never the
+--    question, answer or figures.
 --
 -- admin_signals(p_days) reads all five for /admin (same rules as 20261212120000: admin_assert,
 -- people counts 1–4 null, percentages of small groups null). It supersedes the "tracked": false
 -- placeholders the older readers still return.
 --
--- New error codes: none (note_* functions ignore calls they don't apply to).
+-- New error codes: none (note_welcome_finished ignores calls it doesn't apply to; an unknown
+-- outcome is refused by roma_settle_request with 22023, as its other bad inputs are).
 
 -- ---------------------------------------------------------------------------
 -- 1. Welcome finished
@@ -150,28 +153,52 @@ alter table public.roma_usage
   add constraint roma_usage_outcome check (outcome is null or (outcome in ('answered', 'held_back', 'refused', 'error') and status = 'settled'));
 
 comment on column public.roma_usage.outcome is
-  'How a question that reached the model ended: answered, held_back, refused or error. Written once by roma_note_outcome; null before 15a-2c.';
+  'How a question that reached the model ended: answered, held_back, refused or error. Set by roma_settle_request with the settle; null before 15a-2c.';
 
--- The caller's own settled question, once. false when it isn't one (or already has an outcome).
-create function public.roma_note_outcome(p_request_id uuid, p_outcome text)
+-- Replaces the 20261105180000 version: the same checks and update, plus the outcome. The old
+-- four-argument function is dropped (a second overload with a default would make four-argument
+-- calls ambiguous); four-argument calls still work and leave the outcome null.
+drop function public.roma_settle_request(uuid, integer, integer, numeric);
+
+create function public.roma_settle_request(
+  p_request_id uuid,
+  p_input_tokens integer,
+  p_output_tokens integer,
+  p_cost_usd numeric,
+  p_outcome text default null
+)
 returns boolean
 language plpgsql
 security definer
 set search_path = ''
 as $$
 begin
-  if p_outcome is null or p_outcome not in ('answered', 'held_back', 'refused', 'error') then
-    return false;
+  if p_input_tokens is null or p_input_tokens < 0
+     or p_output_tokens is null or p_output_tokens < 0
+     or p_cost_usd is null or p_cost_usd < 0 or p_cost_usd > 1
+     or (p_outcome is not null and p_outcome not in ('answered', 'held_back', 'refused', 'error')) then
+    raise exception 'Invalid Roma usage' using errcode = '22023';
   end if;
-  update public.roma_usage
-     set outcome = p_outcome
-   where id = p_request_id and user_id = auth.uid() and status = 'settled' and outcome is null;
+
+  update public.roma_usage as u
+     set status = 'settled',
+         input_tokens = p_input_tokens,
+         output_tokens = p_output_tokens,
+         cost_usd = p_cost_usd,
+         ended_at = pg_catalog.now(),
+         outcome = p_outcome
+   where u.id = p_request_id
+     and u.user_id = (select auth.uid())
+     and u.status = 'reserved';
   return found;
 end;
 $$;
 
-revoke execute on function public.roma_note_outcome(uuid, text) from public, anon;
-grant execute on function public.roma_note_outcome(uuid, text) to authenticated;
+comment on function public.roma_settle_request(uuid, integer, integer, numeric, text) is
+  'Ends the caller''s own reservation once a provider call was made: real tokens and cost, and (15a-2c) how the question ended. Only a reserved row, once.';
+
+revoke execute on function public.roma_settle_request(uuid, integer, integer, numeric, text) from public, anon;
+grant execute on function public.roma_settle_request(uuid, integer, integer, numeric, text) to authenticated;
 
 -- ---------------------------------------------------------------------------
 -- The admin reader

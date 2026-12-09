@@ -3999,7 +3999,6 @@ export type Database = {
           seq: number
         }[]
       }
-      roma_note_outcome: { Args: { p_outcome: string; p_request_id: string }; Returns: boolean }
       roma_release_request: { Args: { p_request_id: string }; Returns: boolean }
       roma_search_begin: {
         Args: { p_plan?: boolean; p_provider: string; p_request_id: string }
@@ -4031,6 +4030,7 @@ export type Database = {
         Args: {
           p_cost_usd: number
           p_input_tokens: number
+          p_outcome?: string
           p_output_tokens: number
           p_request_id: string
         }
