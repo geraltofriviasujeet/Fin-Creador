@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest"
 import { parsePublicEnv } from "../env"
 import { authCallbackUrl, googleOAuthOptions, rootCodeHandoff, safeNextPath } from "./redirect"
-import { answersSignedOutAction, decideRoute, routeKind } from "./routes"
+import { answersSignedOutAction, decideRoute, isAdminPath, routeKind } from "./routes"
 
 describe("safeNextPath (open-redirect guard)", () => {
   it.each([
@@ -169,6 +169,15 @@ describe("route rules", () => {
   it("has no sign-in exception for the removed recurring prototype", () => {
     expect(routeKind("/dev/recurring")).toBe("protected")
     expect(decideRoute("/recurring", "", false)).toEqual({ redirectTo: "/sign-in?next=%2Frecurring" })
+  })
+})
+
+describe("admin area (15a)", () => {
+  it.each(["/admin", "/admin/", "/admin/feedback", "/admin/errors"])("%j is admin", (p) => {
+    expect(isAdminPath(p)).toBe(true)
+  })
+  it.each(["/", "/administrator", "/settings/admin", "/api/admin"])("%j is not admin", (p) => {
+    expect(isAdminPath(p)).toBe(false)
   })
 })
 
