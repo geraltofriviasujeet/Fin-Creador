@@ -2706,10 +2706,13 @@ export type Database = {
           balance_minor: number
         }[]
       }
-      admin_errors: { Args: never; Returns: Json }
+      admin_engagement: { Args: { p_days: number }; Returns: Json }
+      admin_errors: { Args: { p_days: number }; Returns: Json }
+      admin_feedback_summary: { Args: { p_days: number }; Returns: Json }
       admin_feedback_list: {
         Args: {
           p_before?: string
+          p_days: number
           p_kind?: string
           p_limit?: number
           p_status?: string
@@ -2727,8 +2730,8 @@ export type Database = {
         }[]
       }
       admin_gate: { Args: never; Returns: string }
-      admin_overview: { Args: never; Returns: Json }
-      admin_roma_quality: { Args: never; Returns: Json }
+      admin_overview: { Args: { p_days: number }; Returns: Json }
+      admin_roma_quality: { Args: { p_days: number }; Returns: Json }
       admin_roma_shared: {
         Args: { p_limit?: number }
         Returns: {
@@ -2744,6 +2747,7 @@ export type Database = {
         Args: { p_id: string; p_status: string }
         Returns: undefined
       }
+      admin_users: { Args: { p_days: number }; Returns: Json }
       backfill_default_expense_categories: { Args: never; Returns: number }
       backfill_default_income_sources: { Args: never; Returns: number }
       backfill_missing_profiles: { Args: never; Returns: number }

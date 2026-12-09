@@ -1,21 +1,29 @@
 import type { Metadata } from "next"
 import { Suspense } from "react"
-import { DayBars, LoadError, MiniTable, Section, Skeleton, Stat, Stats, n, when } from "@/components/admin/parts"
+import { DayBars, LoadError, MiniTable, NotTracked, PageHeader, Section, Skeleton, StackedDayBars, Stat, Stats, n, ppl, when } from "@/components/admin/parts"
 import { Reauth } from "@/components/admin/reauth-step"
+import { csvFilename } from "@/lib/admin/csv"
 import { loadRomaQuality, loadSharedAnswers } from "@/lib/admin/data"
+import { type AdminRange, pickRange } from "@/lib/admin/range"
 import { THUMBS_DOWN_REASONS, happyPercent } from "@/lib/admin/schema"
+import { PROPOSED } from "@/lib/admin/tracking"
 
 export const metadata: Metadata = { title: "Roma" }
 
 const USD = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 4 })
 const pct = (v: number | null) => (v === null ? "—" : `${v}%`)
+const secs = (ms: number | null) => (ms === null ? "—" : `${(ms / 1000).toFixed(1)} s`)
+const RATING_SERIES = [
+  { key: "up", label: "👍" },
+  { key: "down", label: "👎" },
+] as const
 
-export default function AdminRomaPage() {
+export default async function AdminRomaPage({ searchParams }: PageProps<"/admin/roma">) {
+  const range = pickRange((await searchParams).range)
   return (
     <>
-      <h1 className="text-2xl font-semibold tracking-(--fc-tracking-heading)">Roma quality</h1>
-      <Suspense fallback={<Skeleton />}>
-        <Quality />
+      <Suspense key={range} fallback={<Skeleton />}>
+        <Quality range={range} />
       </Suspense>
       <Suspense fallback={<Skeleton />}>
         <Shared />
@@ -24,62 +32,77 @@ export default function AdminRomaPage() {
   )
 }
 
-async function Quality() {
-  const result = await loadRomaQuality()
+async function Quality({ range }: { range: AdminRange }) {
+  const result = await loadRomaQuality(range)
   if (result.status === "reauth") return <Reauth />
   if (result.status === "error") return <LoadError what="Roma quality" />
-  const { ratings: r, reasons, daily, spend } = result.data
-  const downTotal = reasons.reduce((s, x) => s + x.count, 0)
-  const capShare = spend.cap_usd ? Math.min(100, Math.round((spend.month_usd / spend.cap_usd) * 100)) : null
+  const q = result.data
+  const downTotal = q.reasons.reduce((s, x) => s + x.count, 0)
+  const capShare = q.spend.cap_usd ? Math.min(100, Math.round((q.spend.month_usd / q.spend.cap_usd) * 100)) : null
 
   return (
-    <div className="grid gap-4 lg:grid-cols-2">
-      <Section id="ratings" title="Ratings" description="👍 and 👎 on answers, by when they were last set.">
-        <Stats label="Ratings, last 7 days">
-          <Stat label="👍 7 days" value={n(r.up7)} />
-          <Stat label="👎 7 days" value={n(r.down7)} />
-          <Stat label="Happy, 7 days" value={pct(happyPercent(r.up7, r.down7))} />
-        </Stats>
-        <Stats label="Ratings, last 30 days">
-          <Stat label="👍 30 days" value={n(r.up30)} />
-          <Stat label="👎 30 days" value={n(r.down30)} />
-          <Stat label="Happy, 30 days" value={pct(happyPercent(r.up30, r.down30))} />
-        </Stats>
+    <>
+      <PageHeader title="Roma" path="/admin/roma" range={range} from={q.from} today={q.today} />
+      <Stats label="Roma in the range">
+        <Stat label="Questions" value={n(q.questions.asked)} hint={`From ${ppl(q.questions.people)} people`} />
+        <Stat label="👍 rate" value={pct(happyPercent(q.ratings.up, q.ratings.down))} hint={`${n(q.ratings.up)} 👍 · ${n(q.ratings.down)} 👎`} />
+        <Stat label="Answer time p50 · p90" value={`${secs(q.latency.p50_ms)} · ${secs(q.latency.p90_ms)}`} hint="Question start to end, on the server" />
+        <Stat label="Cost per answer" value={q.cost.avg_usd === null ? "—" : USD.format(q.cost.avg_usd)} hint={q.cost.p50_usd === null ? undefined : `Median ${USD.format(q.cost.p50_usd)}`} />
+      </Stats>
+
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Section id="ratings" title="👍 and 👎 per day" description="By when the rating was last set.">
+          <StackedDayBars label={`Roma ratings per day, last ${range} days`} series={RATING_SERIES} days={q.ratings_daily} />
+        </Section>
+        <Section id="reasons" title="Why 👎">
+          {q.reasons.length === 0 ? (
+            <p className="text-sm text-muted-foreground">No thumbs-down in the range.</p>
+          ) : (
+            <MiniTable
+              label="Thumbs-down reasons"
+              head={["Reason", "Count", "Share"]}
+              rows={q.reasons.map((x) => [THUMBS_DOWN_REASONS[x.reason] ?? x.reason, n(x.count), `${Math.round((x.count / downTotal) * 100)}%`])}
+              csv={{
+                filename: csvFilename("admin-roma-reasons", `${range}d`),
+                rows: q.reasons.map((x) => [THUMBS_DOWN_REASONS[x.reason] ?? x.reason, x.count, Math.round((x.count / downTotal) * 100)]),
+              }}
+            />
+          )}
+        </Section>
+        <Section id="questions" title="Questions per day">
+          <DayBars label={`Roma questions per day, last ${range} days`} days={q.daily} />
+          <p className="text-xs text-muted-foreground">
+            {n(q.questions.stopped_before_call)} more stopped before reaching the model (a limit, or Roma off).
+          </p>
+        </Section>
+        <Section id="spend" title="AI spend this month" description="UTC calendar month, as the provider bills and as the cap counts: Roma and UPI-import categorising.">
+          <p className="font-heading text-xl font-semibold tabular-nums">
+            {USD.format(q.spend.month_usd)}
+            <span className="text-sm font-normal text-muted-foreground"> of {q.spend.cap_usd === null ? "no cap set" : USD.format(q.spend.cap_usd)}</span>
+          </p>
+          {capShare !== null && (
+            <div
+              role="meter"
+              aria-label="Share of the monthly cap used"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={capShare}
+              aria-valuetext={`${capShare}% of the cap`}
+              className="h-2 overflow-hidden rounded-full bg-canvas"
+            >
+              <span className="block h-full rounded-full bg-brand-deep" style={{ width: `${capShare}%` }} />
+            </div>
+          )}
+          <p className="text-xs text-muted-foreground">
+            Roma {USD.format(q.spend.roma_usd)} · imports {USD.format(Math.max(0, q.spend.month_usd - q.spend.roma_usd))} · in the range, Roma answers cost{" "}
+            {USD.format(q.cost.total_usd)}
+          </p>
+        </Section>
+      </div>
+      <Section id="held-back" title="Held back and refused answers" description="Answers the figure check kept back (a number Roma couldn’t match), answers off her rules, and the model’s refusals.">
+        <NotTracked proposal={PROPOSED.roma_outcome} />
       </Section>
-      <Section id="reasons" title="Why 👎" description="Last 30 days.">
-        {reasons.length === 0 ? (
-          <p className="text-sm text-muted-foreground">No thumbs-down in the last 30 days.</p>
-        ) : (
-          <MiniTable
-            label="Thumbs-down reasons"
-            head={["Reason", "Count", "Share"]}
-            rows={reasons.map((x) => [THUMBS_DOWN_REASONS[x.reason] ?? x.reason, n(x.count), `${Math.round((x.count / downTotal) * 100)}%`])}
-          />
-        )}
-      </Section>
-      <Section id="questions" title="Questions per day, last 30 days">
-        <DayBars label="Roma questions per day, last 30 days" days={daily} />
-      </Section>
-      <Section id="spend" title="AI spend this month" description="UTC calendar month, as the provider bills; against the monthly cap for everyone.">
-        <p className="font-heading text-2xl font-semibold tabular-nums">
-          {USD.format(spend.month_usd)}
-          <span className="text-base font-normal text-muted-foreground"> of {spend.cap_usd === null ? "no cap set" : USD.format(spend.cap_usd)}</span>
-        </p>
-        {capShare !== null && (
-          <div
-            role="meter"
-            aria-label="Share of the monthly cap used"
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={capShare}
-            aria-valuetext={`${capShare}% of the cap`}
-            className="h-2 overflow-hidden rounded-full bg-canvas"
-          >
-            <span className="block h-full rounded-full bg-brand-deep" style={{ width: `${capShare}%` }} />
-          </div>
-        )}
-      </Section>
-    </div>
+    </>
   )
 }
 

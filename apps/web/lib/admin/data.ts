@@ -1,7 +1,8 @@
 import "server-only"
 import { notFound } from "next/navigation"
 import { createClient } from "@/lib/supabase/server"
-import { errorsSchema, overviewSchema, romaQualitySchema } from "./schema"
+import type { AdminRange } from "./range"
+import { engagementSchema, errorsSchema, feedbackSummarySchema, overviewSchema, romaQualitySchema, usersSchema } from "./schema"
 
 // Server-side readers for /admin (15a). Each is one SECURITY DEFINER function that checks the
 // caller in the database: FC087 (not an admin) becomes a 404 here, FC088 (this session signed in more
@@ -46,9 +47,13 @@ export async function adminGate(): Promise<"ok" | "reauth" | "error"> {
   return data === "reauth" ? "reauth" : "ok"
 }
 
-export const loadOverview = () => adminCall((s) => s.rpc("admin_overview"), zodParse(overviewSchema))
-export const loadRomaQuality = () => adminCall((s) => s.rpc("admin_roma_quality"), zodParse(romaQualitySchema))
-export const loadErrors = () => adminCall((s) => s.rpc("admin_errors"), zodParse(errorsSchema))
+export const loadOverview = (days: AdminRange) => adminCall((s) => s.rpc("admin_overview", { p_days: days }), zodParse(overviewSchema))
+export const loadUsers = (days: AdminRange) => adminCall((s) => s.rpc("admin_users", { p_days: days }), zodParse(usersSchema))
+export const loadEngagement = (days: AdminRange) => adminCall((s) => s.rpc("admin_engagement", { p_days: days }), zodParse(engagementSchema))
+export const loadFeedbackSummary = (days: AdminRange) =>
+  adminCall((s) => s.rpc("admin_feedback_summary", { p_days: days }), zodParse(feedbackSummarySchema))
+export const loadRomaQuality = (days: AdminRange) => adminCall((s) => s.rpc("admin_roma_quality", { p_days: days }), zodParse(romaQualitySchema))
+export const loadErrors = (days: AdminRange) => adminCall((s) => s.rpc("admin_errors", { p_days: days }), zodParse(errorsSchema))
 
 export const FEEDBACK_PAGE = 50
 
@@ -64,10 +69,11 @@ export type FeedbackRow = {
   email: string | null
 }
 
-export const loadFeedback = (filters: { kind: string | null; status: string | null; before: string | null }) =>
+export const loadFeedback = (days: AdminRange, filters: { kind: string | null; status: string | null; before: string | null }) =>
   adminCall(
     (s) =>
       s.rpc("admin_feedback_list", {
+        p_days: days,
         ...(filters.kind ? { p_kind: filters.kind } : {}),
         ...(filters.status ? { p_status: filters.status } : {}),
         ...(filters.before ? { p_before: filters.before } : {}),

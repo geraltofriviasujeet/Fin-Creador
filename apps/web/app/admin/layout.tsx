@@ -20,7 +20,7 @@ export const metadata: Metadata = {
 export default function AdminLayout({ children }: LayoutProps<"/admin">) {
   return (
     <div className="min-h-dvh bg-canvas">
-      <div className="mx-auto grid max-w-6xl gap-4 px-4 py-5 md:px-6">
+      <div className="mx-auto grid max-w-[90rem] gap-4 px-3 py-4 md:px-5">
         <Suspense fallback={<Skeleton />}>
           <AdminGate>{children}</AdminGate>
         </Suspense>
@@ -35,16 +35,21 @@ async function AdminGate({ children }: { children: React.ReactNode }) {
   if (gate === "reauth") return <Reauth />
   return (
     <>
-      <header className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-baseline gap-3">
-          <p className="font-heading text-lg font-semibold">Command Centre</p>
-          <Link href="/" className="text-sm text-muted-foreground underline underline-offset-4 hover:no-underline">
-            Back to the app
-          </Link>
-        </div>
-        <AdminNav />
+      <header className="flex flex-wrap items-baseline justify-between gap-3 border-b border-line pb-3">
+        <p className="font-heading text-lg font-semibold">Command Centre</p>
+        <Link href="/" className="text-sm text-muted-foreground underline underline-offset-4 hover:no-underline">
+          Back to the app
+        </Link>
       </header>
-      <main className="grid gap-4">{children}</main>
+      <div className="grid gap-4 md:grid-cols-[13rem_minmax(0,1fr)]">
+        <aside className="md:sticky md:top-4 md:self-start">
+          {/* useSearchParams: the nav renders on the client after the page's search params. */}
+          <Suspense fallback={null}>
+            <AdminNav />
+          </Suspense>
+        </aside>
+        <main className="grid content-start gap-4">{children}</main>
+      </div>
     </>
   )
 }

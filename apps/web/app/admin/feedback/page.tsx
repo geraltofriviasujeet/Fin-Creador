@@ -2,12 +2,14 @@ import type { Metadata } from "next"
 import { Suspense } from "react"
 import Link from "next/link"
 import { FeedbackStatus } from "@/components/admin/feedback-status"
-import { LoadError, Section, Skeleton, when } from "@/components/admin/parts"
+import { DayBars, LoadError, MiniTable, PageHeader, Section, Skeleton, Stat, Stats, n, ppl, when } from "@/components/admin/parts"
 import { Reauth } from "@/components/admin/reauth-step"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { SelectField } from "@/components/ui/field"
-import { FEEDBACK_PAGE, loadFeedback } from "@/lib/admin/data"
+import { csvFilename } from "@/lib/admin/csv"
+import { FEEDBACK_PAGE, loadFeedback, loadFeedbackSummary } from "@/lib/admin/data"
+import { type AdminRange, DEFAULT_RANGE, pickRange } from "@/lib/admin/range"
 import { FEEDBACK_KINDS, FEEDBACK_STATUSES, pickBefore, pickFilter } from "@/lib/admin/schema"
 
 export const metadata: Metadata = { title: "Feedback" }
@@ -16,32 +18,72 @@ const KIND: Record<string, string> = { bug: "Bug", idea: "Idea", praise: "Praise
 const STATUS: Record<string, string> = { new: "New", seen: "Seen", done: "Done" }
 const PLATFORM: Record<string, string> = { web: "Web", android: "Android", ios: "iOS" }
 
-export default function AdminFeedbackPage({ searchParams }: PageProps<"/admin/feedback">) {
+export default async function AdminFeedbackPage({ searchParams }: PageProps<"/admin/feedback">) {
+  const params = await searchParams
+  const range = pickRange(params.range)
+  const kind = pickFilter(params.kind, FEEDBACK_KINDS)
+  const status = pickFilter(params.status, FEEDBACK_STATUSES)
+  const before = pickBefore(params.before)
   return (
     <>
-      <h1 className="text-2xl font-semibold tracking-(--fc-tracking-heading)">Feedback</h1>
-      <Suspense fallback={<Skeleton />}>
-        <Inbox searchParams={searchParams} />
+      <PageHeader title="Feedback" path="/admin/feedback" range={range} keep={{ kind, status }} />
+      <Suspense key={`s${range}`} fallback={<Skeleton />}>
+        <Summary range={range} />
+      </Suspense>
+      <Suspense key={`i${range}${kind}${status}${before}`} fallback={<Skeleton />}>
+        <Inbox range={range} kind={kind} status={status} before={before} />
       </Suspense>
     </>
   )
 }
 
-async function Inbox({ searchParams }: { searchParams: PageProps<"/admin/feedback">["searchParams"] }) {
-  const params = await searchParams
-  const kind = pickFilter(params.kind, FEEDBACK_KINDS)
-  const status = pickFilter(params.status, FEEDBACK_STATUSES)
-  const before = pickBefore(params.before)
-  const result = await loadFeedback({ kind, status, before })
+async function Summary({ range }: { range: AdminRange }) {
+  const result = await loadFeedbackSummary(range)
   if (result.status === "reauth") return <Reauth />
+  if (result.status === "error") return <LoadError what="the feedback summary" />
+  const f = result.data
+  return (
+    <>
+      <Stats label="Feedback in the range">
+        <Stat label="Messages" value={n(f.messages)} />
+        <Stat label="People who sent one" value={ppl(f.senders)} />
+        <Stat label="Average rating" value={f.avg_rating === null ? "—" : `${f.avg_rating} ★`} hint={f.avg_rating === null ? "Shown from 5 senders" : undefined} />
+        <Stat label="Still new" value={n(f.statuses.find((s) => s.status === "new")?.count ?? 0)} />
+      </Stats>
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Section id="feedback-daily" title="Messages per day">
+          <DayBars label={`Feedback messages per day, last ${range} days`} days={f.daily} />
+        </Section>
+        <Section id="feedback-kinds" title="By kind">
+          {f.kinds.length === 0 ? (
+            <p className="text-sm text-muted-foreground">No feedback in the range.</p>
+          ) : (
+            <MiniTable
+              label="Feedback by kind"
+              head={["Kind", "Messages"]}
+              rows={f.kinds.map((k) => [KIND[k.kind] ?? k.kind, n(k.count)])}
+              csv={{ filename: csvFilename("admin-feedback-kinds", `${range}d`), rows: f.kinds.map((k) => [KIND[k.kind] ?? k.kind, k.count]) }}
+            />
+          )}
+        </Section>
+      </div>
+    </>
+  )
+}
+
+async function Inbox({ range, kind, status, before }: { range: AdminRange; kind: string | null; status: string | null; before: string | null }) {
+  const result = await loadFeedback(range, { kind, status, before })
+  // The summary above already shows the sign-in step.
+  if (result.status === "reauth") return null
   if (result.status === "error") return <LoadError what="feedback" />
   const rows = result.data
   const last = rows[rows.length - 1]
-  const older = rows.length === FEEDBACK_PAGE && last ? `?${new URLSearchParams({ ...(kind ? { kind } : {}), ...(status ? { status } : {}), before: last.created_at })}` : null
+  const older = rows.length === FEEDBACK_PAGE && last ? `?${new URLSearchParams({ ...(range !== DEFAULT_RANGE ? { range: String(range) } : {}), ...(kind ? { kind } : {}), ...(status ? { status } : {}), before: last.created_at })}` : null
 
   return (
-    <Section id="inbox" title="Inbox" description="What people sent from Settings → Send feedback, newest first.">
+    <Section id="inbox" title="Inbox" description="What people sent from Settings → Send feedback in the range, newest first. Each message is shown as sent, with the sender’s email to reply.">
       <form method="get" className="flex flex-wrap items-end gap-3">
+        {range !== DEFAULT_RANGE && <input type="hidden" name="range" value={range} />}
         <SelectField name="kind" label="Kind" defaultValue={kind ?? ""} className="w-36">
           <option value="">All kinds</option>
           {FEEDBACK_KINDS.map((k) => (
@@ -99,7 +141,7 @@ async function Inbox({ searchParams }: { searchParams: PageProps<"/admin/feedbac
       {(older || before) && (
         <div className="flex gap-3 text-sm">
           {before && (
-            <Link href={`/admin/feedback?${new URLSearchParams({ ...(kind ? { kind } : {}), ...(status ? { status } : {}) })}`} className="underline underline-offset-4">
+            <Link href={`/admin/feedback?${new URLSearchParams({ ...(range !== DEFAULT_RANGE ? { range: String(range) } : {}), ...(kind ? { kind } : {}), ...(status ? { status } : {}) })}`} className="underline underline-offset-4">
               Newest
             </Link>
           )}

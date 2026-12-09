@@ -1,36 +1,102 @@
 import { z } from "zod"
 
-// Shapes of the admin functions' JSON results (migration 20261210120000_admin.sql). Parsed
-// before rendering, so a changed function shows "couldn't load" instead of wrong numbers.
+// Shapes of the admin functions' JSON results (migrations 20261210120000_admin.sql and
+// 20261212120000_admin_analytics.sql). Parsed before rendering, so a changed function shows
+// "couldn't load" instead of wrong numbers. A count of people is null when it is 1 to 4 (shown
+// as "<5"); a percentage of people is null when its group is that small.
 
 const count = z.number().int().nonnegative()
+/** People: null is 1 to 4. */
+const people = count.nullable()
+const pct = z.number().min(0).max(100).nullable()
+const usd = z.number().nonnegative()
 const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/)
 const series = z.array(z.object({ day, count }))
+const peopleSeries = z.array(z.object({ day, count: people }))
+const untracked = z.object({ tracked: z.literal(false) })
+const range = { today: day, from: day }
 
 export const overviewSchema = z.object({
-  today: day,
-  signups: z.object({ total: count, last7: count, last30: count }),
-  active: z.object({ today: count, last7: count, last30: count }),
-  platforms: z.array(z.object({ platform: z.string(), today: count, last7: count, last30: count })),
-  versions: z.array(z.object({ platform: z.string(), app_version: z.string(), users: count })),
-  daily: series,
+  ...range,
+  people: z.object({ total: people, new: people }),
+  active: z.object({ dau: people, wau: people, mau: people, range: people }),
+  daily: peopleSeries,
+  platforms: z.array(z.object({ platform: z.string(), people })),
+  versions: z.array(z.object({ platform: z.string(), app_version: z.string(), people })),
+  events: z.object({ errors: count, roma_questions: count, feedback: count, feedback_new: count }),
 })
 export type AdminOverview = z.infer<typeof overviewSchema>
 
-export const romaQualitySchema = z.object({
-  ratings: z.object({ up7: count, down7: count, up30: count, down30: count }),
-  reasons: z.array(z.object({ reason: z.string(), count })),
+const step = z.object({ people, pct })
+const cell = z.object({ ready: z.boolean(), pct })
+
+export const usersSchema = z.object({
+  ...range,
+  signups: z.object({
+    total: people,
+    daily: z.array(z.object({ day, total: people, email: people, google: people, apple: people, other: people })),
+    methods: z.array(z.object({ method: z.string(), people })),
+    platforms: z.array(z.object({ platform: z.string(), people })),
+  }),
+  funnel: z.object({
+    signed_up: people,
+    tour: untracked,
+    account: step,
+    expense_24h: step,
+    active_day7: step.extend({ base: people }),
+  }),
+  cohorts: z.array(z.object({ week: day, size: people, d1: cell, d7: cell, d30: cell })),
+  active: z.object({ dau: people, wau: people, mau: people, stickiness: pct, daily: peopleSeries }),
+  deletions: untracked,
+  inactive_14d: people,
+})
+export type AdminUsers = z.infer<typeof usersSchema>
+
+export const engagementSchema = z.object({
+  ...range,
+  active: people,
+  features: z.array(
+    z.union([
+      z.object({ feature: z.string(), tracked: z.literal(true), people, pct }),
+      z.object({ feature: z.string(), tracked: z.literal(false) }),
+    ])
+  ),
+  entries: z.array(z.object({ day, expense: count, income: count, transfer: count })),
+})
+export type AdminEngagement = z.infer<typeof engagementSchema>
+
+export const feedbackSummarySchema = z.object({
+  ...range,
+  messages: count,
+  senders: people,
+  avg_rating: z.number().min(1).max(5).nullable(),
+  kinds: z.array(z.object({ kind: z.string(), count })),
+  statuses: z.array(z.object({ status: z.string(), count })),
   daily: series,
-  spend: z.object({ month_usd: z.number().nonnegative(), cap_usd: z.number().nonnegative().nullable() }),
+})
+export type AdminFeedbackSummary = z.infer<typeof feedbackSummarySchema>
+
+export const romaQualitySchema = z.object({
+  ...range,
+  ratings: z.object({ up: count, down: count, raters: people }),
+  ratings_daily: z.array(z.object({ day, up: count, down: count })),
+  reasons: z.array(z.object({ reason: z.string(), count })),
+  questions: z.object({ asked: count, answered_or_failed_after_call: count, stopped_before_call: count, people }),
+  daily: series,
+  latency: z.object({ answers: count, p50_ms: count.nullable(), p90_ms: count.nullable() }),
+  cost: z.object({ answers: count, total_usd: usd, avg_usd: usd.nullable(), p50_usd: usd.nullable() }),
+  spend: z.object({ month_usd: usd, roma_usd: usd, cap_usd: usd.nullable() }),
+  held_back: untracked,
+  refusals: untracked,
 })
 export type AdminRomaQuality = z.infer<typeof romaQualitySchema>
 
 export const errorsSchema = z.object({
-  totals: z.object({ last7: count, last30: count }),
-  platforms: z.array(z.object({ platform: z.string(), last7: count, last30: count })),
-  groups: z.array(
-    z.object({ error_code: z.string(), screen: z.string(), platform: z.string(), app_version: z.string(), last7: count, last30: count })
-  ),
+  ...range,
+  total: count,
+  people,
+  platforms: z.array(z.object({ platform: z.string(), count })),
+  groups: z.array(z.object({ error_code: z.string(), screen: z.string(), platform: z.string(), app_version: z.string(), count })),
   daily: series,
 })
 export type AdminErrors = z.infer<typeof errorsSchema>
