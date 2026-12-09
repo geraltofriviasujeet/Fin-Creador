@@ -253,12 +253,15 @@ test("error: a server failure shows Retry, and Retry loads Home", async ({ page 
 test("offline: keeps what was loaded with the time; a cold start offline shows Try again", async ({ page }) => {
   const errors = collectErrors(page, { allowBlocked: true });
   const { email, password } = await newUser("offline", (d) => seedNormal(d));
+  // A controllable clock: Home reloads on focus only when it is over 30 s old (lib/data-changed.ts).
+  await page.clock.install();
   await signIn(page, email, password);
   await expect(page.getByText("₹3,675 left today", { exact: true })).toBeVisible();
 
-  // Network to the backend blocked; coming back to Home refreshes it.
+  // Network to the backend blocked; coming back to Home over 30 s later refreshes it.
   await page.route(SUPABASE, (route) => route.abort("internetdisconnected"));
   await tab(page, "Activity").click();
+  await page.clock.fastForward("00:31");
   await tab(page, "Home").click();
   const banner = page.getByRole("alert", { name: /^You're offline\. Showing what was loaded at \d{1,2}:\d{2} (AM|PM)\.$/ });
   await expect(banner).toBeVisible();

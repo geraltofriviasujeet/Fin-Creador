@@ -1,15 +1,13 @@
 import { useState } from "react";
 
-// One press at a time (FC020 "This date was already handled" came from double taps): a second
-// tap is ignored while the first press is still running. A handler that returns a promise holds
-// the button until it settles; one that returns at once holds it briefly, until the screen's
-// own saving state (loading / disabled) has rendered.
-
-export const PRESS_LOCK_MS = 400;
+// One press at a time (FC020 "This date was already handled" came from double taps): while a
+// press whose handler returned a promise is still running, another tap is ignored. A handler
+// that returns at once (a form error, a cancelled confirm) holds nothing, so the person can fix
+// the field and tap again straight away; its writes are guarded by useSave (one save in flight).
 
 export type PressGuard = <A extends unknown[]>(handler: ((...args: A) => unknown) | null | undefined) => ((...args: A) => void) | undefined;
 
-export function createPressGuard(lockMs = PRESS_LOCK_MS): PressGuard {
+export function createPressGuard(): PressGuard {
   let busy = false;
   const release = () => {
     busy = false;
@@ -27,7 +25,7 @@ export function createPressGuard(lockMs = PRESS_LOCK_MS): PressGuard {
         throw e;
       }
       if (result && typeof (result as PromiseLike<unknown>).then === "function") (result as PromiseLike<unknown>).then(release, release);
-      else setTimeout(release, lockMs);
+      else release();
     };
   };
 }

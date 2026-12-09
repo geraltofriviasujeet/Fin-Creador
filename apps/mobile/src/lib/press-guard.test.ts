@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { PRESS_LOCK_MS, createPressGuard } from "./press-guard";
+import { createPressGuard } from "./press-guard";
 
 describe("createPressGuard (one press at a time)", () => {
   beforeEach(() => vi.useFakeTimers());
@@ -27,13 +27,10 @@ describe("createPressGuard (one press at a time)", () => {
     expect(save).toHaveBeenCalledTimes(2);
   });
 
-  it("holds a handler that returns at once for a moment (a double tap is one press)", () => {
+  it("never holds a handler that returns at once (fix the field, tap Save again)", () => {
     const tap = vi.fn();
     const press = createPressGuard()(tap)!;
     press();
-    press();
-    expect(tap).toHaveBeenCalledTimes(1);
-    vi.advanceTimersByTime(PRESS_LOCK_MS);
     press();
     expect(tap).toHaveBeenCalledTimes(2);
   });
