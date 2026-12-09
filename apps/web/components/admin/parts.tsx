@@ -27,7 +27,7 @@ export function Stat({ label, value, hint }: { label: string; value: React.React
 
 export function Stats({ children, label }: { children: React.ReactNode; label: string }) {
   return (
-    <div role="group" aria-label={label} className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+    <div role="group" aria-label={label} className="grid grid-cols-2 gap-2 md:grid-cols-3">
       {children}
     </div>
   )

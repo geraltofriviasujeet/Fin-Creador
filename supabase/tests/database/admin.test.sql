@@ -8,10 +8,10 @@ select plan(53);
 -- A: admin. B: a person, not an admin. C: admin whose web session is old. Every account's
 -- last_sign_in_at is fresh (as after a sign-in on another device): only the session's own
 -- sign-in time (the JWT's amr) counts.
-insert into auth.users (id, email, last_sign_in_at) values
-  ('11111111-1111-4111-8111-111111111111', 'asha@example.test', now()),
-  ('22222222-2222-4222-8222-222222222222', 'bala@example.test', now()),
-  ('33333333-3333-4333-8333-333333333333', 'chen@example.test', now());
+insert into auth.users (id, email, last_sign_in_at, created_at) values
+  ('11111111-1111-4111-8111-111111111111', 'asha@example.test', now(), now()),
+  ('22222222-2222-4222-8222-222222222222', 'bala@example.test', now(), now()),
+  ('33333333-3333-4333-8333-333333333333', 'chen@example.test', now(), now());
 
 -- JWT claims for a session of p_user that signed in p_ago ago (null: no amr in the token).
 create function pg_temp.session(p_user uuid, p_ago interval) returns text language sql as $$
