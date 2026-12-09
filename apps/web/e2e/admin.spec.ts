@@ -6,7 +6,20 @@ import { PASSWORD, signIn, signUpConfirmed, uniqueEmail } from "./helpers"
 // runner's throwaway database (E2E_DB_URL, set only by the CI step; never a hosted database).
 
 const DB_URL = process.env.E2E_DB_URL ?? ""
-const ADMIN_PAGES = ["/admin", "/admin/feedback", "/admin/roma", "/admin/errors"]
+const ADMIN_PAGES = [
+  "/admin",
+  "/admin/users",
+  "/admin/engagement",
+  "/admin/feedback",
+  "/admin/roma",
+  "/admin/errors",
+  "/admin/crashes",
+  "/admin/performance",
+  "/admin/infrastructure",
+  "/admin/downloads",
+  "/admin/marketing",
+  "/admin/acquisition",
+]
 
 function sql(email: string, script: string) {
   execFileSync("psql", [DB_URL, "-q", "-v", "ON_ERROR_STOP=1", "-v", `email=${email}`], { input: script, stdio: ["pipe", "pipe", "pipe"] })
@@ -64,8 +77,25 @@ test("a person who isn't an admin gets a 404; an admin sees the Command Centre",
   const overview = await page.goto("/admin")
   expect(overview?.status()).toBe(200)
   await expect(page.getByRole("heading", { level: 1, name: "Overview" })).toBeVisible()
-  await expect(page.getByRole("group", { name: "Sign-ups" })).toBeVisible()
+  await expect(page.getByRole("group", { name: "People" })).toBeVisible()
   await expect(page.getByRole("navigation", { name: "Admin" })).toBeVisible()
+
+  // The date range: 7 days, kept when moving to another page.
+  await page.getByRole("navigation", { name: "Date range" }).getByRole("link", { name: "7 days" }).click()
+  await expect(page).toHaveURL(/\/admin\?range=7$/)
+  await expect(page.getByRole("navigation", { name: "Date range" }).getByRole("link", { name: "7 days" })).toHaveAttribute("aria-current", "true")
+  await page.getByRole("navigation", { name: "Admin" }).getByRole("link", { name: "Users & retention" }).click()
+  await expect(page).toHaveURL(/\/admin\/users\?range=7$/)
+  await expect(page.getByRole("heading", { level: 1, name: "Users & retention" })).toBeVisible()
+  await expect(page.getByRole("heading", { name: "Activation funnel" })).toBeVisible()
+  await expect(page.getByRole("button", { name: "Download Activation funnel as CSV" })).toBeVisible()
+
+  await page.goto("/admin/engagement")
+  await expect(page.getByRole("heading", { level: 1, name: "Engagement & features" })).toBeVisible()
+  await expect(page.getByRole("region", { name: "Feature use" })).toContainText("Not tracked")
+
+  await page.goto("/admin/crashes")
+  await expect(page.getByText("Connect in 15b")).toBeVisible()
 
   // Feedback: shown with the sender's email; marked done.
   await page.getByRole("navigation", { name: "Admin" }).getByRole("link", { name: "Feedback" }).click()
@@ -79,7 +109,7 @@ test("a person who isn't an admin gets a 404; an admin sees the Command Centre",
 
   // Roma and Errors load.
   await page.goto("/admin/roma")
-  await expect(page.getByRole("heading", { level: 1, name: "Roma quality" })).toBeVisible()
+  await expect(page.getByRole("heading", { level: 1, name: "Roma" })).toBeVisible()
   await expect(page.getByRole("heading", { name: "AI spend this month" })).toBeVisible()
   await page.goto("/admin/errors")
   await expect(page.getByRole("heading", { level: 1, name: "Errors" })).toBeVisible()
