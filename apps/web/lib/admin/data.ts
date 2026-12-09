@@ -2,7 +2,7 @@ import "server-only"
 import { notFound } from "next/navigation"
 import { createClient } from "@/lib/supabase/server"
 import type { AdminRange } from "./range"
-import { engagementSchema, errorsSchema, feedbackSummarySchema, overviewSchema, romaQualitySchema, usersSchema } from "./schema"
+import { engagementSchema, errorsSchema, feedbackSummarySchema, overviewSchema, romaEvalsSchema, romaQualitySchema, usersSchema } from "./schema"
 
 // Server-side readers for /admin (15a). Each is one SECURITY DEFINER function that checks the
 // caller in the database: FC087 (not an admin) becomes a 404 here, FC088 (this session signed in more
@@ -53,6 +53,7 @@ export const loadEngagement = (days: AdminRange) => adminCall((s) => s.rpc("admi
 export const loadFeedbackSummary = (days: AdminRange) =>
   adminCall((s) => s.rpc("admin_feedback_summary", { p_days: days }), zodParse(feedbackSummarySchema))
 export const loadRomaQuality = (days: AdminRange) => adminCall((s) => s.rpc("admin_roma_quality", { p_days: days }), zodParse(romaQualitySchema))
+export const loadRomaEvals = (days: AdminRange) => adminCall((s) => s.rpc("admin_roma_evals", { p_days: days }), zodParse(romaEvalsSchema))
 export const loadErrors = (days: AdminRange) => adminCall((s) => s.rpc("admin_errors", { p_days: days }), zodParse(errorsSchema))
 
 export const FEEDBACK_PAGE = 50

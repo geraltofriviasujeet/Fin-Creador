@@ -1,0 +1,99 @@
+# Roma evals (Sprint 15a-2b): the 40-case eval set (apps/web/lib/ai/evals) against the real
+# model and demo records, weekly and on any change to Roma's code. Each run is stored in
+# roma_eval_runs through roma_eval_record (the public key plus a dedicated eval secret; no
+# service-role key here) and shown on /admin/roma.
+#
+# Repository secrets (Settings → Secrets and variables → Actions):
+#   ANTHROPIC_API_KEY                   the model key for evals (the run is skipped without it)
+#   ROMA_EVAL_SECRET                    the eval secret; its SHA-256 is in roma_eval_writers
+#   ROMA_EVAL_SUPABASE_URL              the project's https URL (where /admin reads)
+#   ROMA_EVAL_SUPABASE_PUBLISHABLE_KEY  the project's publishable (public) key
+# Without the last three the run still happens and its result is kept as a workflow artifact.
+#
+# Cost: capped at $0.50 a run (ROMA_EVAL_MAX_USD); expected about $0.05–0.10 with Claude Haiku 5.5.
+name: Roma evals
+
+on:
+  schedule:
+    - cron: "30 3 * * 1" # Mondays 03:30 UTC (09:00 IST)
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "apps/web/lib/ai/**"
+      - "apps/web/app/api/ai/**"
+      - ".github/workflows/roma-evals.yml"
+  pull_request:
+    paths:
+      - "apps/web/lib/ai/**"
+      - "apps/web/app/api/ai/**"
+      - ".github/workflows/roma-evals.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: roma-evals-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  evals:
+    name: Roma evals
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    # Pull requests from forks get no secrets: nothing to run.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    steps:
+      - name: Model key present?
+        id: key
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: |
+          if [ -z "$ANTHROPIC_API_KEY" ]; then
+            echo "::notice::ANTHROPIC_API_KEY is not set: Roma evals skipped."
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.key.outputs.run == 'true'
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        if: steps.key.outputs.run == 'true'
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        if: steps.key.outputs.run == 'true'
+        run: npm ci
+
+      - name: Run the evals
+        if: steps.key.outputs.run == 'true'
+        run: npx vitest run apps/web/lib/ai/evals/roma-eval.live.test.ts
+        env:
+          ROMA_EVAL: "1"
+          ROMA_EVAL_MAX_USD: "0.50"
+          ROMA_EVAL_OUT: ${{ runner.temp }}/roma-eval-run.json
+          ROMA_EVAL_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+
+      - name: Store the run
+        if: steps.key.outputs.run == 'true'
+        run: node scripts/roma-eval-upload.mjs "$RUNNER_TEMP/roma-eval-run.json"
+        env:
+          ROMA_EVAL_SUPABASE_URL: ${{ secrets.ROMA_EVAL_SUPABASE_URL }}
+          ROMA_EVAL_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.ROMA_EVAL_SUPABASE_PUBLISHABLE_KEY }}
+          ROMA_EVAL_SECRET: ${{ secrets.ROMA_EVAL_SECRET }}
+
+      # Scores, case ids and reasons only (no answers).
+      - name: Keep the run as an artifact
+        if: steps.key.outputs.run == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: roma-eval-run
+          path: ${{ runner.temp }}/roma-eval-run.json
+          retention-days: 30
