@@ -98,6 +98,18 @@ export type RomaDb = {
   begin(provider: string, model: string): Promise<{ outcome: BeginOutcome; requestId: string | null } | null>
   settle(requestId: string, inputTokens: number, outputTokens: number, costUsd: number): Promise<boolean>
   release(requestId: string): Promise<boolean>
+  /** How a question that reached the model ended (15a-2c, roma_note_outcome): a code only. Must not throw or wait long. */
+  outcome?(requestId: string, outcome: RomaOutcome): void
+}
+
+export type RomaOutcome = "answered" | "held_back" | "refused" | "error"
+
+/** The outcome code of a finished question: held back = the figure check or Roma's rules kept the answer back. */
+export function romaOutcome(body: ChatResponseBody): RomaOutcome {
+  if (body.status === "answer") return "answered"
+  if (body.code === "unverified" || body.code === "tone") return "held_back"
+  if (body.code === "refusal") return "refused"
+  return "error"
 }
 
 export type RecordedTurn = { conversationId: string; seq: number; /** The stored turn (rated with 👍 / 👎; a goal added from a plan links to it); absent when it couldn't be read back. */ messageId?: string }
@@ -254,7 +266,39 @@ const STATUS: Record<ChatErrorCode, number> = {
 
 const error = (code: ChatErrorCode) => ({ status: STATUS[code], body: { status: "error" as const, code, message: CHAT_MESSAGES[code] } })
 
+/**
+ * One question, then (15a-2c) its outcome code when it reached the model: a reservation that
+ * was released (no model call) has none. The code is written by deps.db.outcome, never awaited.
+ */
 export async function handleChat(body: unknown, deps: ChatDeps): Promise<{ status: number; body: ChatResponseBody }> {
+  const note = deps.db.outcome
+  if (!note) return answerQuestion(body, deps)
+  let requestId: string | null = null
+  let released = false
+  const db: RomaDb = {
+    begin: async (provider, model) => {
+      const begun = await deps.db.begin(provider, model)
+      requestId = begun?.outcome === "ok" ? begun.requestId : null
+      return begun
+    },
+    settle: (...args) => deps.db.settle(...args),
+    release: async (id) => {
+      released = true
+      return deps.db.release(id)
+    },
+  }
+  const out = await answerQuestion(body, { ...deps, db })
+  if (requestId && !released) {
+    try {
+      note.call(deps.db, requestId, romaOutcome(out.body))
+    } catch {
+      // A signal never changes the answer.
+    }
+  }
+  return out
+}
+
+async function answerQuestion(body: unknown, deps: ChatDeps): Promise<{ status: number; body: ChatResponseBody }> {
   if (!deps.signedIn) return error("signed_out")
   if (deps.config.status !== "on") return error("off")
   const parsed = questionSchema.safeParse(body)

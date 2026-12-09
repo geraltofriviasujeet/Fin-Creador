@@ -297,15 +297,6 @@ export function Skeleton() {
   )
 }
 
-/** A metric the app doesn't record yet; `proposal` is the smallest privacy-safe signal that would. */
-export function NotTracked({ proposal }: { proposal: string }) {
-  return (
-    <p className="rounded-lg border border-dashed border-line px-2.5 py-2 text-xs text-muted-foreground">
-      <span className="font-semibold text-ink">Not tracked yet.</span> {proposal}
-    </p>
-  )
-}
-
 /** A compact table; with `csv`, a CSV download of the same rows. */
 export function MiniTable({
   label,

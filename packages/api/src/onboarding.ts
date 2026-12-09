@@ -18,6 +18,18 @@ export async function setWelcomeHidden(supabase: UserClient, userId: string, hid
 }
 
 /**
+ * The person reached the last welcome card (web) or the last "How FinCreador works" page (phone).
+ * The database keeps the first time only (note_welcome_finished, 15a-2c). Never throws.
+ */
+export async function noteWelcomeFinished(supabase: UserClient): Promise<void> {
+  try {
+    await supabase.rpc("note_welcome_finished")
+  } catch {
+    // A signal never breaks the welcome.
+  }
+}
+
+/**
  * Records a UPI import that saved at least one entry (the checklist's "import a statement").
  * Never fails the import: a failed insert is logged (no data) and ignored.
  */

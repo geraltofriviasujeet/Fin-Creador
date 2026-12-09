@@ -1,6 +1,6 @@
 "use server"
 
-import { setWelcomeHidden } from "@fin-creador/api"
+import { noteWelcomeFinished, setWelcomeHidden } from "@fin-creador/api"
 import { clearWelcome } from "@/lib/auth/welcome-cookie"
 import { createClient } from "@/lib/supabase/server"
 
@@ -25,6 +25,12 @@ export async function closeWelcomeAction(hide: boolean): Promise<{ ok: boolean }
   const s = await signedIn()
   if (!s) return { ok: false }
   return setWelcomeHidden(s.supabase, s.userId, true)
+}
+
+/** The last welcome slide was reached (15a-2c, the admin funnel); the database keeps the first time only. */
+export async function noteWelcomeFinishedAction(): Promise<void> {
+  const s = await signedIn()
+  if (s) await noteWelcomeFinished(s.supabase)
 }
 
 /**

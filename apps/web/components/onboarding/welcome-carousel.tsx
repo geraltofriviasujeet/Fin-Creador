@@ -91,11 +91,14 @@ export function WelcomeCarousel({
   onTour,
   onClosed,
   onClose,
+  onFinished,
 }: {
   onTour: () => void
   onClosed: () => void
   /** Clears this sign-in's welcome cookie; `hide` also saves "Don't show this again". */
   onClose: (hide: boolean) => Promise<{ ok: boolean }>
+  /** The last slide was reached (once per opening): the admin funnel's "finished the tour". */
+  onFinished?: () => Promise<void>
 }) {
   const [index, setIndex] = useState(0)
   const [direction, setDirection] = useState<1 | -1>(1)
@@ -109,6 +112,13 @@ export function WelcomeCarousel({
   const last = index === count - 1
   const slide = WELCOME_SLIDES[index]!
   const upcoming = WELCOME_SLIDES[index + 1]
+
+  const finished = useRef(false)
+  useEffect(() => {
+    if (!last || finished.current || !onFinished) return
+    finished.current = true
+    void onFinished().catch(() => undefined)
+  }, [last, onFinished])
 
   const go = (to: number) => {
     if (to < 0 || to >= count || to === index) return

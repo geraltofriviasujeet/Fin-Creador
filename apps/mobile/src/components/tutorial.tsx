@@ -3,9 +3,11 @@ import { ArrowRight } from "lucide-react-native";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { BackHandler, FlatList, type NativeScrollEvent, type NativeSyntheticEvent, Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { noteWelcomeFinished } from "@fin-creador/api";
 import { Text } from "@/components/app-text";
 import { useReducedMotion } from "@/components/ds/motion";
 import { TutorialCollage } from "@/components/tutorial-collage";
+import { getSupabase } from "@/lib/supabase";
 import { TUTORIAL_CARDS, TUTORIAL_TITLE, type TutorialCard, tutorialPageAt, tutorialStep } from "@/lib/tutorial";
 import { colors, dsText, fontFamily, mobile, spacing } from "@/theme";
 
@@ -25,6 +27,14 @@ export function Tutorial({ onClose, onShowMe }: { onClose: () => void; onShowMe:
   const last = index === TUTORIAL_CARDS.length - 1;
   // About 55% of the screen for the picture, a bit less on short phones (iPhone SE).
   const collageHeight = Math.round(height * (height < 700 ? 0.46 : 0.52));
+
+  // The last page was reached (15a-2c, the admin funnel): the database keeps the first time only.
+  const noted = useRef(false);
+  useEffect(() => {
+    if (!last || noted.current) return;
+    noted.current = true;
+    void noteWelcomeFinished(getSupabase());
+  }, [last]);
 
   const goTo = useCallback(
     (i: number) => {

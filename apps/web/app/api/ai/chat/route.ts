@@ -1,4 +1,4 @@
-import { type NextRequest, NextResponse } from "next/server"
+import { type NextRequest, NextResponse, after } from "next/server"
 import { type Json, userToday } from "@fin-creador/api"
 import { readKnowledgeConfig, readLlmConfig, readSearchConfig } from "@/lib/ai/config"
 import type { ChatTiming } from "@/lib/ai/chat"
@@ -74,6 +74,12 @@ export async function POST(request: NextRequest) {
     async release(requestId) {
       const { data, error } = await supabase.rpc("roma_release_request", { p_request_id: requestId })
       return !error && data === true
+    },
+    // After the response (15a-2c): the outcome code never delays the answer.
+    outcome(requestId, outcome) {
+      after(async () => {
+        await supabase.rpc("roma_note_outcome", { p_request_id: requestId, p_outcome: outcome })
+      })
     },
   }
 

@@ -92,7 +92,7 @@ test("a person who isn't an admin gets a 404; an admin sees the Command Centre",
 
   await page.goto("/admin/engagement")
   await expect(page.getByRole("heading", { level: 1, name: "Engagement & features" })).toBeVisible()
-  await expect(page.getByRole("region", { name: "Feature use" })).toContainText("Not tracked")
+  await expect(page.getByRole("region", { name: "Feature use" })).toContainText("App lock on")
 
   await page.goto("/admin/crashes")
   await expect(page.getByText("Connect in 15b")).toBeVisible()

@@ -9,6 +9,7 @@ import { notedOn } from "@/lib/app-open-memory";
 import { useAuth } from "@/lib/auth";
 import { IncomeDataProvider } from "@/lib/income-store";
 import { setUpNotifications } from "@/lib/reminders-store";
+import { readSettingsSignal } from "@/lib/settings-signal";
 import { getSupabase } from "@/lib/supabase";
 import { markTutorialSeen, tutorialSeen } from "@/lib/tutorial-store";
 import { TransactionsProvider } from "@/lib/transactions-store";
@@ -77,7 +78,8 @@ function FirstTimeTutorial({ onOpenChange }: { onOpenChange: (open: boolean) => 
 /**
  * Usage signal (14.0e): the app was opened today, on start and on each return to the
  * foreground, at most once a day from this run. The database keeps one row per day per person
- * per platform and records only the platform and version. Not on Expo web (the mobile E2E).
+ * per platform and records only the platform and version, and (15a-2c) whether app lock and
+ * reminders are on. Not on Expo web (the mobile E2E).
  */
 function useAppOpen() {
   const auth = useAuth();
@@ -88,9 +90,11 @@ function useAppOpen() {
       const today = appOpenStamp(APP_VERSION);
       if (notedOn.get(userId) === today) return;
       notedOn.set(userId, today);
-      void noteAppOpen(getSupabase(), { platform: APP_PLATFORM, appVersion: APP_VERSION }).then((ok) => {
-        if (!ok) notedOn.delete(userId);
-      });
+      void readSettingsSignal(userId)
+        .then((settings) => noteAppOpen(getSupabase(), { platform: APP_PLATFORM, appVersion: APP_VERSION }, settings ?? undefined))
+        .then((ok) => {
+          if (!ok) notedOn.delete(userId);
+        });
     };
     note();
     const sub = AppState.addEventListener("change", (state) => {

@@ -3,7 +3,7 @@ import { basisLabels } from "./wording"
 import type { UserClient } from "@fin-creador/api"
 import type { ChatRun } from "./chat"
 import type { LlmConfig } from "./config"
-import { type BeginOutcome, type ChatDeps, type RomaDb, type RomaHistory, type TurnToRecord, handleChat, mayNeedWeb } from "./handle"
+import { type BeginOutcome, type ChatDeps, type RomaDb, type RomaHistory, type TurnToRecord, handleChat, mayNeedWeb, romaOutcome } from "./handle"
 import { MAX_TURNS, type StoredTurn } from "./history"
 import { mockProvider, mockText, mockToolCall } from "./llm/mock"
 import { LlmError, type LlmProvider, NO_USAGE } from "./llm/types"
@@ -520,5 +520,32 @@ describe("knowledge base routing (10.6c)", () => {
     const res = await handleChat({ question: "What is crypto staking?" }, deps(knowledge([])))
     expect(res.body).toMatchObject({ status: "answer", answer: "I don't have vetted material on this, so I won't answer it from general knowledge." })
     expect(JSON.stringify(res.body)).not.toContain("50,00,000")
+  })
+})
+
+describe("Roma outcome code (15a-2c)", () => {
+  it("maps each ending to a code, never the text", () => {
+    expect(romaOutcome({ status: "error", code: "unverified", message: "x" })).toBe("held_back")
+    expect(romaOutcome({ status: "error", code: "tone", message: "x" })).toBe("held_back")
+    expect(romaOutcome({ status: "error", code: "refusal", message: "x" })).toBe("refused")
+    expect(romaOutcome({ status: "error", code: "timeout", message: "x" })).toBe("error")
+  })
+
+  it("notes the outcome of a question that reached the model, once", async () => {
+    const notes: [string, string][] = []
+    const db = { ...fakeDb(), outcome: (id: string, o: string) => void notes.push([id, o]) }
+    const out = await handleChat(ask, deps({ db }))
+    expect(notes).toEqual([["req-1", romaOutcome(out.body)]])
+    expect(db.ledger.settled).toHaveLength(1)
+  })
+
+  it("notes nothing when no model call was made (released) or nothing was reserved", async () => {
+    const notes: unknown[] = []
+    const released = { ...fakeDb(), outcome: () => void notes.push(1) }
+    await handleChat(ask, deps({ db: released, loadContext: async () => Promise.reject(new Error("down")) }))
+    expect(released.ledger.released).toEqual(["req-1"])
+    const capped = { ...fakeDb("daily_limit"), outcome: () => void notes.push(1) }
+    await handleChat(ask, deps({ db: capped }))
+    expect(notes).toEqual([])
   })
 })
