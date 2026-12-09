@@ -10,8 +10,8 @@ select ok(exists (select 1 from pg_extension where extname = 'pg_cron'), 'pg_cro
 select ok(exists (select 1 from pg_extension where extname = 'pg_net'), 'pg_net is installed');
 select results_eq(
   $$ select schedule, active from cron.job where jobname = 'refresh-prices-daily' $$,
-  $$ values ('30 1 * * *'::text, true) $$,
-  'one active job refresh-prices-daily at 01:30 UTC (07:00 IST)'
+  $$ values ('30 21 * * *'::text, true) $$,
+  'one active job refresh-prices-daily at 21:30 UTC (03:00 IST, migration 20261211130000)'
 );
 select is((select count(*)::int from cron.job where jobname = 'refresh-prices-daily'), 1, 'the job exists once');
 select ok(

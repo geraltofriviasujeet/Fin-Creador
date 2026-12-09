@@ -232,7 +232,7 @@ async function refreshSource(deps: Deps, source: Source): Promise<RunRecord> {
   let error: string | null = null;
 
   try {
-    // BSE: the previous day's closes in India (the job runs at 07:00 IST).
+    // BSE: the previous day's closes in India (the job runs at 03:00 IST; the India date decides).
     const fetched =
       source === "amfi" ? await fetchFile(deps, AMFI_URL, REQUEST_HEADERS) : await fetchFile(deps, bseUrl(shiftDate(today, -1)), BSE_HEADERS);
     if (fetched.kind === "no_file") {

@@ -132,7 +132,8 @@ and then that a backup restores into a scratch database (`pg_restore`).
 ## 4a. Daily price refresh (Sprint 7)
 
 The `refresh-prices` Edge Function loads AMFI NAVs and BSE closes into `instruments`; a
-`pg_cron` job (migration `20261027180000`) calls it at 07:00 IST. Per project, dev first:
+`pg_cron` job (migration `20261027180000`, moved by `20261211130000`) calls it at 03:00 IST
+(21:30 UTC), away from app use. Per project, dev first:
 
 1. **Make a secret** in a private file, not on the command line:
    `umask 077; printf 'REFRESH_PRICES_SECRET=%s\n' "$(openssl rand -hex 32)" > ~/refresh.env`
