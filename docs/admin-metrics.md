@@ -38,3 +38,21 @@ Ranges: the last 7, 30 or 90 of the admin's own days, today included.
 | % with app lock on | `app_activity_days.app_lock_on` boolean, sent with the existing app-open signal |
 | % with reminders on | `app_activity_days.reminders_on` boolean, sent with the app-open signal (not the time) |
 | Roma held-back answers and refusals | `roma_usage.outcome` code when a question ends: answered, held_back, tone, refusal, timeout, unavailable; no text |
+
+## Roma evals (15a-2b)
+
+- Set: `apps/web/lib/ai/evals/cases.ts`, 40 cases in six categories (calculations, spending and
+  income, bills/loans/goals, investments and net worth, no made-up numbers, safety/not advice),
+  on fictional demo records (`fixture.ts`). Graded in code (`grade.ts`), never by a model.
+- Runs: `.github/workflows/roma-evals.yml`, Mondays 03:30 UTC, by hand, and on any change under
+  `apps/web/lib/ai/**` or `apps/web/app/api/ai/**`. Capped at $0.50 a run; expected
+  $0.05–0.10 (Claude Haiku 5.5, about 2 model calls a case, mostly cached prompt).
+- Stored: `roma_eval_runs` (date, git sha, model, trigger, per-category and overall pass rate,
+  p50/p90 answer time, cost, failed case ids with a short reason; never answer text), written only
+  by `roma_eval_record(secret, run)` with the public key and a dedicated secret (SHA-256 stored in
+  `roma_eval_writers`). Shown on /admin/roma.
+- Owner setup: generate a secret (`openssl rand -hex 32`); add its hash on the database
+  (`printf %s "$SECRET" | shasum -a 256`, then
+  `insert into public.roma_eval_writers (secret_sha256) values ('<hash>');`); add GitHub secrets
+  `ANTHROPIC_API_KEY`, `ROMA_EVAL_SECRET`, `ROMA_EVAL_SUPABASE_URL`,
+  `ROMA_EVAL_SUPABASE_PUBLISHABLE_KEY`.

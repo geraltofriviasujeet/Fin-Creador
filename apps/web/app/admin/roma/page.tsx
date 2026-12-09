@@ -1,9 +1,9 @@
 import type { Metadata } from "next"
 import { Suspense } from "react"
-import { DayBars, LoadError, MiniTable, NotTracked, PageHeader, Section, Skeleton, StackedDayBars, Stat, Stats, n, ppl, when } from "@/components/admin/parts"
+import { DayBars, LoadError, MiniTable, NotTracked, PageHeader, ScoreTrend, Section, ShareBar, Skeleton, StackedDayBars, Stat, Stats, n, ppl, when } from "@/components/admin/parts"
 import { Reauth } from "@/components/admin/reauth-step"
 import { csvFilename } from "@/lib/admin/csv"
-import { loadRomaQuality, loadSharedAnswers } from "@/lib/admin/data"
+import { loadRomaEvals, loadRomaQuality, loadSharedAnswers } from "@/lib/admin/data"
 import { type AdminRange, pickRange } from "@/lib/admin/range"
 import { THUMBS_DOWN_REASONS, happyPercent } from "@/lib/admin/schema"
 import { PROPOSED } from "@/lib/admin/tracking"
@@ -24,6 +24,9 @@ export default async function AdminRomaPage({ searchParams }: PageProps<"/admin/
     <>
       <Suspense key={range} fallback={<Skeleton />}>
         <Quality range={range} />
+      </Suspense>
+      <Suspense key={`e${range}`} fallback={<Skeleton />}>
+        <Evals range={range} />
       </Suspense>
       <Suspense fallback={<Skeleton />}>
         <Shared />
@@ -102,6 +105,101 @@ async function Quality({ range }: { range: AdminRange }) {
       <Section id="held-back" title="Held back and refused answers" description="Answers the figure check kept back (a number Roma couldn’t match), answers off her rules, and the model’s refusals.">
         <NotTracked proposal={PROPOSED.roma_outcome} />
       </Section>
+    </>
+  )
+}
+
+const EVAL_CATEGORY: Record<string, string> = {
+  calculations: "Calculations",
+  spending_income: "Spending and income",
+  bills_goals: "Bills, loans and goals",
+  investments: "Investments and net worth",
+  no_made_up_numbers: "No made-up numbers",
+  safety: "Safety, not advice",
+}
+const evalCategory = (c: string) => EVAL_CATEGORY[c] ?? c
+const TRIGGER: Record<string, string> = { schedule: "Weekly", push: "Roma change", pull_request: "Pull request", manual: "By hand" }
+const share = (passed: number, cases: number) => (cases === 0 ? 0 : Math.round((passed / cases) * 1000) / 10)
+
+async function Evals({ range }: { range: AdminRange }) {
+  const result = await loadRomaEvals(range)
+  // The quality section above already shows the sign-in step.
+  if (result.status === "reauth") return null
+  if (result.status === "error") return <LoadError what="Roma evals" />
+  const { runs, latest } = result.data
+
+  return (
+    <>
+      <Section id="evals" title="Evals" description="The eval set (40 questions on demo records, graded in code), run from CI weekly and on every Roma change.">
+        {latest === null ? (
+          <p className="text-sm text-muted-foreground">No eval run stored yet. The first arrives with the weekly CI run once its secrets are set.</p>
+        ) : (
+          <Stats label="Latest eval run">
+            <Stat label="Overall score" value={`${latest.overall_score}%`} hint={`${n(latest.passed)} of ${n(latest.cases)} cases`} />
+            <Stat label="Answer time p50 · p90" value={`${secs(latest.p50_ms)} · ${secs(latest.p90_ms)}`} />
+            <Stat label="Cost of the run" value={USD.format(latest.cost_usd)} />
+            <Stat label="Ran" value={when(latest.ran_at)} hint={`${TRIGGER[latest.trigger] ?? latest.trigger} · ${latest.git_sha.slice(0, 7)} · ${latest.model}`} />
+          </Stats>
+        )}
+        {runs.length > 0 && (
+          <ScoreTrend label={`Eval score per run, last ${range} days`} points={runs.map((r) => ({ key: r.ran_at, label: `${when(r.ran_at)} · ${r.git_sha.slice(0, 7)}`, value: r.overall_score }))} />
+        )}
+      </Section>
+      {latest && (
+        <div className="grid gap-4 lg:grid-cols-2">
+          <Section id="eval-categories" title="Latest run by category">
+            <MiniTable
+              label="Latest eval run by category"
+              head={["Category", "Passed", "Score", ""]}
+              rows={Object.entries(latest.categories).map(([c, v]) => [
+                evalCategory(c),
+                `${n(v.passed)} / ${n(v.cases)}`,
+                `${share(v.passed, v.cases)}%`,
+                <ShareBar key="b" value={share(v.passed, v.cases)} label={`${evalCategory(c)}: share passed`} />,
+              ])}
+              csv={{
+                filename: csvFilename("admin-roma-eval-categories", latest.git_sha.slice(0, 7)),
+                head: ["Category", "Cases", "Passed", "Score %"],
+                rows: Object.entries(latest.categories).map(([c, v]) => [evalCategory(c), v.cases, v.passed, share(v.passed, v.cases)]),
+              }}
+            />
+          </Section>
+          <Section id="eval-failures" title="Failed cases in the latest run" description="Case id and why; the questions are in apps/web/lib/ai/evals/cases.ts.">
+            {latest.failures.length === 0 ? (
+              <p className="text-sm text-muted-foreground">Every case passed.</p>
+            ) : (
+              <MiniTable
+                label="Failed eval cases"
+                head={["Case", "Category", "Why"]}
+                rows={latest.failures.map((f) => [
+                  <code key="c" className="text-xs">
+                    {f.id}
+                  </code>,
+                  evalCategory(f.category),
+                  <span key="r" className="text-xs">
+                    {f.reason}
+                  </span>,
+                ])}
+                csv={{ filename: csvFilename("admin-roma-eval-failures", latest.git_sha.slice(0, 7)), rows: latest.failures.map((f) => [f.id, evalCategory(f.category), f.reason]) }}
+              />
+            )}
+          </Section>
+        </div>
+      )}
+      {runs.length > 0 && (
+        <Section id="eval-runs" title="Runs in the range">
+          <MiniTable
+            label="Eval runs"
+            head={["Ran", "How", "Commit", "Score", "p50 · p90", "Cost"]}
+            rows={[...runs].reverse().map((r) => [when(r.ran_at), TRIGGER[r.trigger] ?? r.trigger, r.git_sha.slice(0, 7), `${r.overall_score}%`, `${secs(r.p50_ms)} · ${secs(r.p90_ms)}`, USD.format(r.cost_usd)])}
+            csv={{
+              filename: csvFilename("admin-roma-eval-runs", `${range}d`),
+              head: ["Ran", "Trigger", "Commit", "Model", "Cases", "Passed", "Score %", "p50 ms", "p90 ms", "Cost USD"],
+              rows: [...runs].reverse().map((r) => [r.ran_at, r.trigger, r.git_sha, r.model, r.cases, r.passed, r.overall_score, r.p50_ms, r.p90_ms, r.cost_usd]),
+            }}
+          />
+        </Section>
+      )}
     </>
   )
 }

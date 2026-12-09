@@ -2731,6 +2731,7 @@ export type Database = {
       }
       admin_gate: { Args: never; Returns: string }
       admin_overview: { Args: { p_days: number }; Returns: Json }
+      admin_roma_evals: { Args: { p_days: number }; Returns: Json }
       admin_roma_quality: { Args: { p_days: number }; Returns: Json }
       admin_roma_shared: {
         Args: { p_limit?: number }
@@ -3947,6 +3948,7 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      roma_eval_record: { Args: { p_run: Json; p_secret: string }; Returns: string }
       roma_begin_request: {
         Args: { p_model: string; p_provider: string }
         Returns: {

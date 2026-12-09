@@ -91,6 +91,27 @@ export const romaQualitySchema = z.object({
 })
 export type AdminRomaQuality = z.infer<typeof romaQualitySchema>
 
+const evalCategories = z.record(z.string(), z.object({ cases: count, passed: count }))
+const evalRun = z.object({
+  ran_at: z.string(),
+  git_sha: z.string().regex(/^[0-9a-f]{7,40}$/),
+  model: z.string(),
+  trigger: z.string(),
+  cases: count,
+  passed: count,
+  overall_score: z.number().min(0).max(100),
+  categories: evalCategories,
+  p50_ms: count,
+  p90_ms: count,
+  cost_usd: usd,
+})
+
+export const romaEvalsSchema = z.object({
+  runs: z.array(evalRun),
+  latest: evalRun.extend({ failures: z.array(z.object({ id: z.string(), category: z.string(), reason: z.string() })) }).nullable(),
+})
+export type AdminRomaEvals = z.infer<typeof romaEvalsSchema>
+
 export const errorsSchema = z.object({
   ...range,
   total: count,

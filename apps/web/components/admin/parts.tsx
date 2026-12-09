@@ -262,6 +262,55 @@ export function StackedDayBars<K extends string>({
   )
 }
 
+/** A 0–100 score over time: one point per item, oldest first, 2px line, markers with their value on hover. */
+export function ScoreTrend({ label, points }: { label: string; points: { key: string; label: string; value: number }[] }) {
+  const W = 600
+  const H = 120
+  const x = (i: number) => (points.length === 1 ? W / 2 : 8 + (i * (W - 16)) / (points.length - 1))
+  const y = (v: number) => 4 + ((100 - v) / 100) * (H - 8)
+  const path = points.map((p, i) => `${i === 0 ? "M" : "L"}${x(i).toFixed(1)},${y(p.value).toFixed(1)}`).join(" ")
+  return (
+    <figure className="grid gap-1">
+      <div className="grid grid-cols-[2rem_minmax(0,1fr)] gap-1">
+        <div aria-hidden="true" className="flex flex-col justify-between text-right text-xs text-muted-foreground">
+          <span>100</span>
+          <span>50</span>
+          <span>0</span>
+        </div>
+        <svg aria-hidden="true" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className="h-28 w-full overflow-visible">
+          {[0, 50, 100].map((g) => (
+            <line key={g} x1={0} x2={W} y1={y(g)} y2={y(g)} className="stroke-line" strokeWidth={1} vectorEffect="non-scaling-stroke" />
+          ))}
+          <path d={path} fill="none" className="stroke-brand-deep" strokeWidth={2} vectorEffect="non-scaling-stroke" />
+          {points.map((p, i) => (
+            <circle key={p.key} cx={x(i)} cy={y(p.value)} r={4} className="fill-brand-deep stroke-surface" strokeWidth={2} vectorEffect="non-scaling-stroke">
+              <title>{`${p.label}: ${p.value}%`}</title>
+            </circle>
+          ))}
+        </svg>
+      </div>
+      <figcaption className="sr-only">{label}</figcaption>
+      <table className="sr-only">
+        <caption>{label}</caption>
+        <thead>
+          <tr>
+            <th scope="col">Run</th>
+            <th scope="col">Score</th>
+          </tr>
+        </thead>
+        <tbody>
+          {points.map((p) => (
+            <tr key={p.key}>
+              <td>{p.label}</td>
+              <td>{p.value}%</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </figure>
+  )
+}
+
 /** A horizontal share bar (0–100) for a percentage; nothing when the share is hidden. */
 export function ShareBar({ value, label }: { value: number | null; label: string }) {
   if (value === null) return null
