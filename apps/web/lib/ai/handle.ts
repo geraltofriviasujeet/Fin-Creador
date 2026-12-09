@@ -96,8 +96,25 @@ export type BeginOutcome = "ok" | "disabled" | "not_enabled" | "global_budget" |
 
 export type RomaDb = {
   begin(provider: string, model: string): Promise<{ outcome: BeginOutcome; requestId: string | null } | null>
-  settle(requestId: string, inputTokens: number, outputTokens: number, costUsd: number): Promise<boolean>
+  /** `outcome` (15a-2c): how the question ended, stored with the settle (a code only). */
+  settle(requestId: string, inputTokens: number, outputTokens: number, costUsd: number, outcome: RomaOutcome): Promise<boolean>
   release(requestId: string): Promise<boolean>
+}
+
+export type RomaOutcome = "answered" | "held_back" | "refused" | "error"
+
+/** How a run ended: held back = the figure check or Roma's rules kept the answer back. */
+export function romaOutcome(result: ChatRun["result"]): RomaOutcome {
+  switch (result.kind) {
+    case "answer":
+      return "answered"
+    case "unverified":
+    case "tone":
+    case "invalid":
+      return "held_back"
+    case "failed":
+      return result.reason === "refusal" ? "refused" : "error"
+  }
 }
 
 export type RecordedTurn = { conversationId: string; seq: number; /** The stored turn (rated with 👍 / 👎; a goal added from a plan links to it); absent when it couldn't be read back. */ messageId?: string }
@@ -342,7 +359,7 @@ export async function handleChat(body: unknown, deps: ChatDeps): Promise<{ statu
   } catch {
     await finishWeb(web)
     // An unexpected failure mid-way: calls may have been sent, so charge the worst case.
-    await deps.db.settle(requestId, 0, 0, microToUsd(worstCaseQuestionMicroUsd(model)))
+    await deps.db.settle(requestId, 0, 0, microToUsd(worstCaseQuestionMicroUsd(model)), "error")
     return lookupsNoted(error("unavailable"), web)
   }
   // No answer shown, but web lookups were spent: the message says so (10.8).
@@ -355,7 +372,7 @@ export async function handleChat(body: unknown, deps: ChatDeps): Promise<{ statu
     const micro = callCostMicroUsd(model, run.usage) + run.unknownCalls * unknownCallMicroUsd(model)
     const inputTokens = run.usage.inputTokens + run.usage.cacheReadTokens + run.usage.cacheWriteTokens
     // A failed settle leaves the reservation counting at its reserved cost: the safe side.
-    await deps.db.settle(requestId, inputTokens, run.usage.outputTokens, microToUsd(micro))
+    await deps.db.settle(requestId, inputTokens, run.usage.outputTokens, microToUsd(micro), romaOutcome(run.result))
   }
 
   const result = run.result
@@ -458,7 +475,7 @@ async function answerPlan(
     run = await (deps.runPlan ?? ((r, ctx, provider) => runPlan(r, { ctx, provider, records: (req) => loadPlanRecords(ctx, req) })))(a.request, context, a.provider)
   } catch {
     await finishWeb(web)
-    await deps.db.settle(requestId, 0, 0, microToUsd(2 * unknownPlanCallMicroUsd(model)))
+    await deps.db.settle(requestId, 0, 0, microToUsd(2 * unknownPlanCallMicroUsd(model)), "error")
     return lookupsNoted(error("unavailable"), web)
   }
   await finishWeb(web)
@@ -466,9 +483,16 @@ async function answerPlan(
   // recorded (roma_record_turn takes a settled one), and a plan that can't be saved can't be
   // reopened. Settled at its real cost, nothing when no call was sent.
   const micro = callCostMicroUsd(model, run.usage) + run.unknownCalls * unknownPlanCallMicroUsd(model)
-  await deps.db.settle(requestId, run.usage.inputTokens + run.usage.cacheReadTokens + run.usage.cacheWriteTokens, run.usage.outputTokens, microToUsd(micro))
-  // The plan is checked against the stored shape before it is shown or kept.
+  // The plan is checked against the stored shape before it is shown or kept (and before the
+  // settle, which records how the question ended).
   const checked = checkedPlanSchema.safeParse(run.plan)
+  await deps.db.settle(
+    requestId,
+    run.usage.inputTokens + run.usage.cacheReadTokens + run.usage.cacheWriteTokens,
+    run.usage.outputTokens,
+    microToUsd(micro),
+    checked.success ? "answered" : "error",
+  )
   if (!checked.success) return lookupsNoted(error("unavailable"), web)
   const plan = checked.data
   const turn: TurnToRecord = {

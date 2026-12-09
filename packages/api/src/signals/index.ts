@@ -132,10 +132,20 @@ export async function logClientError(supabase: UserClient, app: AppInfo, screen:
   }
 }
 
-/** Records that the app was opened today (the database keeps one row per day per platform). Never throws. */
-export async function noteAppOpen(supabase: UserClient, app: AppInfo): Promise<boolean> {
+/** Phone only (15a-2c): whether app lock is on, and whether any reminder is on with notifications allowed. Nothing else. */
+export type AppSettingsSignal = { appLockOn: boolean; remindersOn: boolean }
+
+/**
+ * Records that the app was opened today (the database keeps one row per day per platform), with
+ * the phone's two settings when given. Never throws.
+ */
+export async function noteAppOpen(supabase: UserClient, app: AppInfo, settings?: AppSettingsSignal): Promise<boolean> {
   try {
-    const { error } = await supabase.rpc("note_app_open", { p_platform: app.platform, p_app_version: safeVersion(app.appVersion) })
+    const { error } = await supabase.rpc("note_app_open", {
+      p_platform: app.platform,
+      p_app_version: safeVersion(app.appVersion),
+      ...(settings ? { p_app_lock_on: settings.appLockOn, p_reminders_on: settings.remindersOn } : {}),
+    })
     return !error
   } catch {
     return false

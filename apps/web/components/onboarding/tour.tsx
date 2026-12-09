@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react"
 import { createPortal } from "react-dom"
-import { closeWelcomeAction } from "@/app/(app)/onboarding/actions"
+import { closeWelcomeAction, noteWelcomeFinishedAction } from "@/app/(app)/onboarding/actions"
 import { NAV_ITEMS } from "@/components/shell/nav-items"
 import { Button } from "@/components/ui/button"
 import { REPLAY_WELCOME_EVENT, WelcomeCarousel } from "@/components/onboarding/welcome-carousel"
@@ -87,7 +87,7 @@ export function Onboarding({ show }: { show: boolean }) {
     return () => window.removeEventListener(REPLAY_WELCOME_EVENT, open)
   }, [])
   const close = useCallback(() => setStage("closed"), [])
-  if (stage === "welcome") return <WelcomeCarousel onTour={() => setStage("tour")} onClosed={close} onClose={closeWelcomeAction} />
+  if (stage === "welcome") return <WelcomeCarousel onTour={() => setStage("tour")} onClosed={close} onClose={closeWelcomeAction} onFinished={noteWelcomeFinishedAction} />
   if (stage === "tour") return <TourSteps onClosed={close} />
   return null
 }

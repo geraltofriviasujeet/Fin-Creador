@@ -1,12 +1,11 @@
 import type { Metadata } from "next"
 import { Suspense } from "react"
-import { LoadError, MiniTable, NotTracked, PageHeader, Section, ShareBar, Skeleton, Stat, Stats, StackedDayBars, csvPpl, n, pc, ppl } from "@/components/admin/parts"
+import { LoadError, MiniTable, PageHeader, Section, ShareBar, Skeleton, Stat, Stats, StackedDayBars, csvPpl, n, pc, ppl } from "@/components/admin/parts"
 import { CsvButton } from "@/components/admin/csv-button"
 import { Reauth } from "@/components/admin/reauth-step"
 import { csvFilename } from "@/lib/admin/csv"
-import { loadEngagement } from "@/lib/admin/data"
+import { loadEngagement, loadSignals } from "@/lib/admin/data"
 import { type AdminRange, pickRange } from "@/lib/admin/range"
-import { PROPOSED } from "@/lib/admin/tracking"
 
 export const metadata: Metadata = { title: "Engagement & features" }
 
@@ -21,8 +20,8 @@ const FEATURE: Record<string, { label: string; source: string }> = {
   sip: { label: "SIP", source: "a new SIP" },
   roma: { label: "Roma", source: "a question that reached the model" },
   feedback: { label: "Sent feedback", source: "Settings → Send feedback" },
-  app_lock: { label: "App lock on", source: "" },
-  reminders: { label: "Reminders on", source: "" },
+  app_lock: { label: "App lock on", source: "of phones that reported it" },
+  reminders: { label: "Reminders on", source: "of phones that reported it" },
 }
 
 const ENTRY_SERIES = [
@@ -41,12 +40,19 @@ export default async function AdminEngagementPage({ searchParams }: PageProps<"/
 }
 
 async function Engagement({ range }: { range: AdminRange }) {
-  const result = await loadEngagement(range)
+  const [result, signals] = await Promise.all([loadEngagement(range), loadSignals(range)])
   if (result.status === "reauth") return <Reauth />
   if (result.status === "error") return <LoadError what="engagement" />
   const e = result.data
   const totals = e.entries.reduce((t, d) => ({ expense: t.expense + d.expense, income: t.income + d.income, transfer: t.transfer + d.transfer }), { expense: 0, income: 0, transfer: 0 })
   const label = (key: string) => FEATURE[key]?.label ?? key
+  // App lock and reminders (15a-2c): a share of phone users who reported them, not of everyone active.
+  const settings = signals.status === "ok" ? signals.data.settings : null
+  const features = e.features.map((f) =>
+    !f.tracked && settings && (f.feature === "app_lock" || f.feature === "reminders")
+      ? { feature: f.feature, tracked: true as const, people: settings[f.feature].people, pct: settings[f.feature].pct }
+      : f,
+  )
 
   return (
     <>
@@ -62,7 +68,7 @@ async function Engagement({ range }: { range: AdminRange }) {
         <MiniTable
           label="Feature use"
           head={["Feature", "People", "Share of active", ""]}
-          rows={e.features.map((f) =>
+          rows={features.map((f) =>
             f.tracked
               ? [
                   <span key="l">
@@ -72,16 +78,18 @@ async function Engagement({ range }: { range: AdminRange }) {
                   pc(f.pct),
                   <ShareBar key="b" value={f.pct} label={`${label(f.feature)}: share of active people`} />,
                 ]
-              : [label(f.feature), "—", "Not tracked", ""]
+              : [label(f.feature), "—", "Couldn’t load", ""]
           )}
           csv={{
             filename: csvFilename("admin-feature-use", `${range}d`),
             head: ["Feature", "People", "Share of active %"],
-            rows: e.features.map((f) => (f.tracked ? [label(f.feature), csvPpl(f.people), f.pct] : [label(f.feature), "not tracked", null])),
+            rows: features.map((f) => (f.tracked ? [label(f.feature), csvPpl(f.people), f.pct] : [label(f.feature), null, null])),
           }}
         />
-        <NotTracked proposal={PROPOSED.app_lock} />
-        <NotTracked proposal={PROPOSED.reminders} />
+        <p className="text-xs text-muted-foreground">
+          App lock and reminders are phone settings: a share of the {settings ? ppl(settings.reporting) : "—"} people whose phone reported them in the range (from the 15a-2c
+          build on), by each one’s latest report. Reminders on: at least one reminder on and notifications allowed.
+        </p>
       </Section>
 
       <Section

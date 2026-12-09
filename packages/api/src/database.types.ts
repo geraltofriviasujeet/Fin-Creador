@@ -256,21 +256,27 @@ export type Database = {
       }
       app_activity_days: {
         Row: {
+          app_lock_on: boolean | null
           app_version: string
           day: string
           platform: string
+          reminders_on: boolean | null
           user_id: string
         }
         Insert: {
+          app_lock_on?: boolean | null
           app_version: string
           day: string
           platform: string
+          reminders_on?: boolean | null
           user_id: string
         }
         Update: {
+          app_lock_on?: boolean | null
           app_version?: string
           day?: string
           platform?: string
+          reminders_on?: boolean | null
           user_id?: string
         }
         Relationships: []
@@ -1866,6 +1872,7 @@ export type Database = {
           roma_enabled: boolean
           time_zone: string
           updated_at: string
+          welcome_finished_at: string | null
           welcome_hidden_at: string | null
         }
         Insert: {
@@ -1882,6 +1889,7 @@ export type Database = {
           roma_enabled?: boolean
           time_zone?: string
           updated_at?: string
+          welcome_finished_at?: string | null
           welcome_hidden_at?: string | null
         }
         Update: {
@@ -1898,6 +1906,7 @@ export type Database = {
           roma_enabled?: boolean
           time_zone?: string
           updated_at?: string
+          welcome_finished_at?: string | null
           welcome_hidden_at?: string | null
         }
         Relationships: []
@@ -2197,6 +2206,7 @@ export type Database = {
           input_tokens: number | null
           knowledge_embeds: number
           model: string
+          outcome: string | null
           output_tokens: number | null
           provider: string
           reserved_usd: number
@@ -2211,6 +2221,7 @@ export type Database = {
           input_tokens?: number | null
           knowledge_embeds?: number
           model: string
+          outcome?: string | null
           output_tokens?: number | null
           provider: string
           reserved_usd: number
@@ -2225,6 +2236,7 @@ export type Database = {
           input_tokens?: number | null
           knowledge_embeds?: number
           model?: string
+          outcome?: string | null
           output_tokens?: number | null
           provider?: string
           reserved_usd?: number
@@ -2743,6 +2755,7 @@ export type Database = {
           shared_at: string
         }[]
       }
+      admin_signals: { Args: { p_days: number }; Returns: Json }
       admin_set_feedback_status: {
         Args: { p_id: string; p_status: string }
         Returns: undefined
@@ -3544,9 +3557,15 @@ export type Database = {
         }
       }
       note_app_open: {
-        Args: { p_app_version: string; p_platform: string }
+        Args: {
+          p_app_lock_on?: boolean
+          p_app_version: string
+          p_platform: string
+          p_reminders_on?: boolean
+        }
         Returns: undefined
       }
+      note_welcome_finished: { Args: never; Returns: undefined }
       pay_card: {
         Args: {
           p_account_id: string
@@ -4011,6 +4030,7 @@ export type Database = {
         Args: {
           p_cost_usd: number
           p_input_tokens: number
+          p_outcome?: string
           p_output_tokens: number
           p_request_id: string
         }

@@ -32,6 +32,11 @@ export type ReminderMemory = {
 export const REMINDERS_ON: ReminderSettings = { bill: true, short: true, limit: true, daily: true };
 export const EMPTY_MEMORY: ReminderMemory = { settings: REMINDERS_ON, introAnswered: false, shortSent: [], limitSentOn: null };
 
+/** The admin signal's "reminders on" (15a-2c): at least one reminder type on and notifications allowed. */
+export function remindersOnSignal(settings: ReminderSettings, permission: "granted" | "undetermined" | "denied"): boolean {
+  return permission === "granted" && Object.values(settings).some(Boolean);
+}
+
 export const remindersKey = (userId: string) => `fincreador.reminders.${userId}`;
 
 /** The hour (profile time zone) of the bill reminder on the day before. */

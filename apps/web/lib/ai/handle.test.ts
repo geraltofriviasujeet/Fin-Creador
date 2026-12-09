@@ -3,7 +3,7 @@ import { basisLabels } from "./wording"
 import type { UserClient } from "@fin-creador/api"
 import type { ChatRun } from "./chat"
 import type { LlmConfig } from "./config"
-import { type BeginOutcome, type ChatDeps, type RomaDb, type RomaHistory, type TurnToRecord, handleChat, mayNeedWeb } from "./handle"
+import { type BeginOutcome, type ChatDeps, type RomaDb, type RomaHistory, type TurnToRecord, handleChat, mayNeedWeb, romaOutcome } from "./handle"
 import { MAX_TURNS, type StoredTurn } from "./history"
 import { mockProvider, mockText, mockToolCall } from "./llm/mock"
 import { LlmError, type LlmProvider, NO_USAGE } from "./llm/types"
@@ -13,18 +13,19 @@ import { NOT_COVERED } from "./tools/tax"
 
 // The request flow with a fake ledger: what is reserved, settled and released. Mock provider only.
 
-type Ledger = { begun: number; settled: { id: string; inputTokens: number; outputTokens: number; costUsd: number }[]; released: string[] }
+type Ledger = { begun: number; settled: { id: string; inputTokens: number; outputTokens: number; costUsd: number }[]; released: string[]; outcomes: string[] }
 
 function fakeDb(outcome: BeginOutcome = "ok"): RomaDb & { ledger: Ledger } {
-  const ledger: Ledger = { begun: 0, settled: [], released: [] }
+  const ledger: Ledger = { begun: 0, settled: [], released: [], outcomes: [] }
   return {
     ledger,
     async begin() {
       ledger.begun++
       return { outcome, requestId: outcome === "ok" ? "req-1" : null }
     },
-    async settle(id, inputTokens, outputTokens, costUsd) {
+    async settle(id, inputTokens, outputTokens, costUsd, outcome) {
       ledger.settled.push({ id, inputTokens, outputTokens, costUsd })
+      ledger.outcomes.push(outcome)
       return true
     },
     async release(id) {
@@ -116,7 +117,7 @@ describe("POST /api/ai/chat flow", () => {
   ] as const)("a %s refusal from the database is passed on, with nothing to settle or release", async (outcome, status, code) => {
     const d = deps({ db: fakeDb(outcome) })
     expect(await handleChat(ask, d)).toMatchObject({ status, body: { code } })
-    expect(d.db.ledger).toEqual({ begun: 1, settled: [], released: [] })
+    expect(d.db.ledger).toEqual({ begun: 1, settled: [], released: [], outcomes: [] })
   })
 
   it("answers and settles a real call with its cost", async () => {
@@ -150,7 +151,7 @@ describe("POST /api/ai/chat flow", () => {
   it("releases the reservation when building the provider fails: no call was made", async () => {
     const d = deps({ makeProvider: () => { throw new Error("no provider") } })
     expect(await handleChat(ask, d)).toMatchObject({ status: 502, body: { code: "unavailable" } })
-    expect(d.db.ledger).toEqual({ begun: 1, settled: [], released: ["req-1"] })
+    expect(d.db.ledger).toEqual({ begun: 1, settled: [], released: ["req-1"], outcomes: [] })
   })
 
   it("releases the reservation when the person's context can't be loaded", async () => {
@@ -520,5 +521,36 @@ describe("knowledge base routing (10.6c)", () => {
     const res = await handleChat({ question: "What is crypto staking?" }, deps(knowledge([])))
     expect(res.body).toMatchObject({ status: "answer", answer: "I don't have vetted material on this, so I won't answer it from general knowledge." })
     expect(JSON.stringify(res.body)).not.toContain("50,00,000")
+  })
+})
+
+describe("Roma outcome code (15a-2c)", () => {
+  it("maps each ending to a code, never the text", () => {
+    expect(romaOutcome({ kind: "unverified", unmatched: ["₹1"] })).toBe("held_back")
+    expect(romaOutcome({ kind: "tone" })).toBe("held_back")
+    expect(romaOutcome({ kind: "failed", reason: "refusal" })).toBe("refused")
+    expect(romaOutcome({ kind: "failed", reason: "timeout" })).toBe("error")
+  })
+
+  it("is stored with the settle of a question that reached the model", async () => {
+    const d = deps()
+    const out = await handleChat(ask, d)
+    expect(d.db.ledger.settled).toHaveLength(1)
+    expect(d.db.ledger.outcomes).toEqual([out.body.status === "answer" ? "answered" : expect.any(String)])
+  })
+
+  it("a refusal is stored as refused", async () => {
+    const refusing: LlmProvider = { ...mockProvider(), complete: async () => ({ stop: "refusal", text: "", toolCalls: [], usage: { ...NO_USAGE, inputTokens: 10 } }) } as unknown as LlmProvider
+    const d = deps({ makeProvider: () => refusing })
+    const out = await handleChat(ask, d)
+    expect(out.body).toMatchObject({ status: "error", code: "refusal" })
+    expect(d.db.ledger.outcomes).toEqual(["refused"])
+  })
+
+  it("nothing is stored when no model call was made (released)", async () => {
+    const d = deps({ loadContext: async () => Promise.reject(new Error("down")) })
+    await handleChat(ask, d)
+    expect(d.db.ledger.released).toEqual(["req-1"])
+    expect(d.db.ledger.outcomes).toEqual([])
   })
 })

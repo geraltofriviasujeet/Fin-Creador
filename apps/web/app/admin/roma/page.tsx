@@ -1,12 +1,11 @@
 import type { Metadata } from "next"
 import { Suspense } from "react"
-import { DayBars, LoadError, MiniTable, NotTracked, PageHeader, Section, Skeleton, StackedDayBars, Stat, Stats, n, ppl, when } from "@/components/admin/parts"
+import { DayBars, LoadError, MiniTable, PageHeader, Section, Skeleton, StackedDayBars, Stat, Stats, n, ppl, when } from "@/components/admin/parts"
 import { Reauth } from "@/components/admin/reauth-step"
 import { csvFilename } from "@/lib/admin/csv"
-import { loadRomaQuality, loadSharedAnswers } from "@/lib/admin/data"
+import { loadRomaQuality, loadSharedAnswers, loadSignals } from "@/lib/admin/data"
 import { type AdminRange, pickRange } from "@/lib/admin/range"
 import { THUMBS_DOWN_REASONS, happyPercent } from "@/lib/admin/schema"
-import { PROPOSED } from "@/lib/admin/tracking"
 
 export const metadata: Metadata = { title: "Roma" }
 
@@ -33,11 +32,14 @@ export default async function AdminRomaPage({ searchParams }: PageProps<"/admin/
 }
 
 async function Quality({ range }: { range: AdminRange }) {
-  const result = await loadRomaQuality(range)
+  const [result, signals] = await Promise.all([loadRomaQuality(range), loadSignals(range)])
   if (result.status === "reauth") return <Reauth />
   if (result.status === "error") return <LoadError what="Roma quality" />
   const q = result.data
   const downTotal = q.reasons.reduce((s, x) => s + x.count, 0)
+  const outcomes = signals.status === "ok" ? signals.data.roma : null
+  const ended = outcomes ? outcomes.answered + outcomes.held_back + outcomes.refused + outcomes.error : 0
+  const ofEnded = (v: number) => (ended === 0 ? "—" : `${Math.round((v / ended) * 1000) / 10}%`)
   const capShare = q.spend.cap_usd ? Math.min(100, Math.round((q.spend.month_usd / q.spend.cap_usd) * 100)) : null
 
   return (
@@ -99,8 +101,37 @@ async function Quality({ range }: { range: AdminRange }) {
           </p>
         </Section>
       </div>
-      <Section id="held-back" title="Held back and refused answers" description="Answers the figure check kept back (a number Roma couldn’t match), answers off her rules, and the model’s refusals.">
-        <NotTracked proposal={PROPOSED.roma_outcome} />
+      <Section
+        id="held-back"
+        title="How questions ended"
+        description="Questions that reached the model. Held back: the figure check (a number Roma couldn’t match) or her rules kept the answer back. Refused: the model refused."
+      >
+        {outcomes === null ? (
+          <LoadError what="Roma outcomes" />
+        ) : (
+          <MiniTable
+            label="How Roma questions ended"
+            head={["Outcome", "Questions", "Share"]}
+            rows={[
+              ["Answered", n(outcomes.answered), ofEnded(outcomes.answered)],
+              ["Held back", n(outcomes.held_back), ofEnded(outcomes.held_back)],
+              ["Refused", n(outcomes.refused), ofEnded(outcomes.refused)],
+              ["Error", n(outcomes.error), ofEnded(outcomes.error)],
+              ["Not recorded (before 15a-2c)", n(outcomes.not_recorded), ""],
+            ]}
+            csv={{
+              filename: csvFilename("admin-roma-outcomes", `${range}d`),
+              head: ["Outcome", "Questions"],
+              rows: [
+                ["answered", outcomes.answered],
+                ["held_back", outcomes.held_back],
+                ["refused", outcomes.refused],
+                ["error", outcomes.error],
+                ["not_recorded", outcomes.not_recorded],
+              ],
+            }}
+          />
+        )}
       </Section>
     </>
   )

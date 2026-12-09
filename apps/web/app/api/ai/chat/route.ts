@@ -62,12 +62,13 @@ export async function POST(request: NextRequest) {
       if (error || !row) return null
       return { outcome: row.outcome as BeginOutcome, requestId: row.request_id }
     },
-    async settle(requestId, inputTokens, outputTokens, costUsd) {
+    async settle(requestId, inputTokens, outputTokens, costUsd, outcome) {
       const { data, error } = await supabase.rpc("roma_settle_request", {
         p_request_id: requestId,
         p_input_tokens: inputTokens,
         p_output_tokens: outputTokens,
         p_cost_usd: costUsd,
+        p_outcome: outcome,
       })
       return !error && data === true
     },

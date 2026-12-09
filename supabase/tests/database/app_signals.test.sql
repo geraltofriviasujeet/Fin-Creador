@@ -19,7 +19,7 @@ select ok(not has_table_privilege('authenticated', 'public.app_activity_days', '
 select ok(not has_table_privilege('authenticated', 'public.client_errors', 'SELECT')
           and not has_table_privilege('anon', 'public.client_errors', 'SELECT')
           and not has_table_privilege('authenticated', 'public.client_errors', 'DELETE'), 'nobody can read client_errors');
-select ok(not has_function_privilege('anon', 'public.note_app_open(text, text)', 'EXECUTE'), 'anon cannot note an app open');
+select ok(not has_function_privilege('anon', 'public.note_app_open(text, text, boolean, boolean)', 'EXECUTE'), 'anon cannot note an app open');
 select ok(has_function_privilege('anon', 'public.log_client_error(text, text, text, text)', 'EXECUTE'), 'a failed sign-in can be logged signed out');
 select ok(not has_function_privilege('authenticated', 'public.prune_app_signals()', 'EXECUTE'), 'users cannot prune');
 

@@ -91,6 +91,15 @@ export const romaQualitySchema = z.object({
 })
 export type AdminRomaQuality = z.infer<typeof romaQualitySchema>
 
+export const signalsSchema = z.object({
+  ...range,
+  tour: step,
+  settings: z.object({ reporting: people, app_lock: step, reminders: step }),
+  deletions: z.array(z.object({ week: day, count: people })),
+  roma: z.object({ answered: count, held_back: count, refused: count, error: count, not_recorded: count }),
+})
+export type AdminSignals = z.infer<typeof signalsSchema>
+
 export const errorsSchema = z.object({
   ...range,
   total: count,

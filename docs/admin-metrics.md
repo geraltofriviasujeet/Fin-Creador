@@ -29,12 +29,17 @@ Ranges: the last 7, 30 or 90 of the admin's own days, today included.
 | AI spend this month vs cap | `model_spend_since()` (Roma + UPI-import categorising, as the cap counts) vs `roma_settings.monthly_budget_usd` |
 | Errors | `client_errors` (platform, version, screen, code) |
 
-## Needs a new privacy-safe signal (proposed, not added)
+## Signals added in 15a-2c (owner approved 2026-12-10)
 
-| Metric | Smallest signal |
+Migration `20261212140000_admin_signals.sql`, read by `admin_signals(p_days)`.
+
+| Metric | Signal |
 |---|---|
-| Finished the tour | `profiles.welcome_finished_at`: database time the person first reaches the last welcome card |
-| Account deletions per week | `account_deletions_daily (day, count)`, counted on delete; no user id or email |
-| % with app lock on | `app_activity_days.app_lock_on` boolean, sent with the existing app-open signal |
-| % with reminders on | `app_activity_days.reminders_on` boolean, sent with the app-open signal (not the time) |
-| Roma held-back answers and refusals | `roma_usage.outcome` code when a question ends: answered, held_back, tone, refusal, timeout, unavailable; no text |
+| Funnel: finished the tour | `profiles.welcome_finished_at`, set once by `note_welcome_finished()` when the last welcome card (web) or last "How FinCreador works" page (phone) is reached |
+| Account deletions per week | `account_deletions_daily (day, count)`, +1 inside `delete_my_account()`; no user id or email |
+| % with app lock on | `app_activity_days.app_lock_on`, sent by the phone with the daily app-open signal |
+| % with reminders on | `app_activity_days.reminders_on` (at least one reminder on and notifications allowed), same signal; no times or types |
+| Roma held back / refused | `roma_usage.outcome` (answered, held_back, refused, error), stored by `roma_settle_request()` in the same call that settles the question (no separate client call) |
+
+App lock and reminders are shares of the phones that reported them (each person's latest report in the range); web rows and older phone builds send none.
+

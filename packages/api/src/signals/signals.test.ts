@@ -141,6 +141,14 @@ describe("logClientError and noteAppOpen", () => {
     expect(rpcs).toEqual([{ fn: "note_app_open", args: { p_platform: "android", p_app_version: "1.0.0" } }])
     expect(await noteAppOpen(fakeClient({ code: "500" }).client, app)).toBe(false)
   })
+
+  it("sends the phone's two settings only when given (15a-2c)", async () => {
+    const { client, rpcs } = fakeClient()
+    await noteAppOpen(client, app, { appLockOn: true, remindersOn: false })
+    expect(rpcs).toEqual([
+      { fn: "note_app_open", args: { p_platform: "android", p_app_version: "1.0.0", p_app_lock_on: true, p_reminders_on: false } },
+    ])
+  })
 })
 
 describe("romaFailureToLog", () => {

@@ -35,10 +35,10 @@ select ok(
   'clients have no access to roma_settings or roma_usage');
 select ok(
   not has_function_privilege('anon', 'public.roma_begin_request(text, text)', 'EXECUTE')
-  and not has_function_privilege('anon', 'public.roma_settle_request(uuid, integer, integer, numeric)', 'EXECUTE')
+  and not has_function_privilege('anon', 'public.roma_settle_request(uuid, integer, integer, numeric, text)', 'EXECUTE')
   and not has_function_privilege('anon', 'public.roma_release_request(uuid)', 'EXECUTE')
   and has_function_privilege('authenticated', 'public.roma_begin_request(text, text)', 'EXECUTE')
-  and has_function_privilege('authenticated', 'public.roma_settle_request(uuid, integer, integer, numeric)', 'EXECUTE')
+  and has_function_privilege('authenticated', 'public.roma_settle_request(uuid, integer, integer, numeric, text)', 'EXECUTE')
   and has_function_privilege('authenticated', 'public.roma_release_request(uuid)', 'EXECUTE'),
   'begin, settle and release: signed-in users only');
 select ok(
