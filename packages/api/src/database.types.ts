@@ -3315,6 +3315,7 @@ export type Database = {
         Args: { p_min_run?: number; p_text: string }
         Returns: boolean
       }
+      home_summary: { Args: never; Returns: Json }
       import_categories_begin: {
         Args: { p_model: string; p_provider: string }
         Returns: {

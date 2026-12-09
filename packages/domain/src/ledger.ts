@@ -129,3 +129,14 @@ export function versionHistory<E extends LedgerEntry>(entries: readonly E[], id:
   }
   return chain;
 }
+
+/**
+ * The accounts a transfer from `fromId` can go to: any other account in the same currency
+ * (the database refuses a transfer between currencies, FC015). With no "from" chosen yet,
+ * every account.
+ */
+export function transferTargets<A extends { id: string; currency: string }>(accounts: readonly A[], fromId: string | null | undefined): A[] {
+  const from = fromId ? accounts.find((a) => a.id === fromId) : undefined;
+  if (!from) return accounts.filter((a) => a.id !== fromId);
+  return accounts.filter((a) => a.id !== from.id && a.currency === from.currency);
+}

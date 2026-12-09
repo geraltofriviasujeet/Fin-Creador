@@ -6,7 +6,7 @@ import type { ExpenseCategoryItem } from "@fin-creador/api"
 import { EXPENSE_ICON_OPTIONS } from "@fin-creador/schemas"
 import { saveExpenseCategoryAction, setExpenseCategoryArchivedAction } from "@/app/(app)/settings/actions"
 import { FormActions } from "@/components/income/form-actions"
-import { submitWithoutReset } from "@/components/income/submit-without-reset"
+import { useSubmitWithoutReset } from "@/components/income/submit-without-reset"
 import { useFormSuccess } from "@/components/income/use-form-success"
 import { CategoryIcon } from "@/components/transactions/display"
 import { Badge } from "@/components/ui/badge"
@@ -111,11 +111,12 @@ export function ExpenseCategories({ categories }: { categories: ExpenseCategoryI
 
 function CategoryForm({ category, onDone }: { category?: ExpenseCategoryItem; onDone: () => void }) {
   const [state, action, pending] = useActionState(saveExpenseCategoryAction, initialFormState)
+  const submit = useSubmitWithoutReset(action, pending)
   useFormSuccess(state, onDone)
   const v = state.values ?? {}
   const errors = state.fieldErrors ?? {}
   return (
-    <form onSubmit={submitWithoutReset(action)} noValidate className="grid gap-5">
+    <form onSubmit={submit} noValidate className="grid gap-5">
       {state.status === "error" && state.message && <FormMessage tone="error">{state.message}</FormMessage>}
       <input type="hidden" name="id" value={category?.id ?? ""} />
       <TextField name="name" label="Name" placeholder="e.g. Pets" maxLength={60} defaultValue={v.name ?? category?.name} error={errors.name} autoFocus />
@@ -134,9 +135,10 @@ function CategoryForm({ category, onDone }: { category?: ExpenseCategoryItem; on
 
 function ArchiveForm({ category, onDone }: { category: ExpenseCategoryItem; onDone: () => void }) {
   const [state, action, pending] = useActionState(setExpenseCategoryArchivedAction, initialFormState)
+  const submit = useSubmitWithoutReset(action, pending)
   useFormSuccess(state, onDone)
   return (
-    <form onSubmit={submitWithoutReset(action)} className="grid gap-5">
+    <form onSubmit={submit} className="grid gap-5">
       <input type="hidden" name="id" value={category.id} />
       <input type="hidden" name="archived" value="true" />
       <ul className="grid list-disc gap-1.5 pl-5 text-sm text-muted-foreground">

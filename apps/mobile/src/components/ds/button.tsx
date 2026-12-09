@@ -1,6 +1,7 @@
 import type { LucideIcon } from "lucide-react-native";
 import { ActivityIndicator, Pressable, type PressableProps, StyleSheet, View } from "react-native";
 import { Text } from "@/components/app-text";
+import { usePressGuard } from "@/lib/press-guard";
 import { colors, fontFamily, mobile, spacing } from "@/theme";
 import { hitSlopFor } from "./logic";
 
@@ -40,8 +41,11 @@ export function Button({
   fullWidth,
   disabled,
   forcePressed,
+  onPress,
   ...props
 }: ButtonProps) {
+  // A second tap while the first press is still running is ignored (lib/press-guard.ts).
+  const guard = usePressGuard();
   const inactive = !!disabled || !!loading;
   // Loading keeps the normal look with a spinner; only a disabled primary turns grey.
   const greyed = variant === "primary" && !!disabled && !loading;
@@ -62,6 +66,7 @@ export function Button({
         inactive && !greyed && styles.inactive,
       ]}
       {...props}
+      onPress={guard(onPress)}
     >
       {loading ? (
         <ActivityIndicator color={p.fg} />

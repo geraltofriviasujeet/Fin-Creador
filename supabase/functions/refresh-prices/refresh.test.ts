@@ -15,7 +15,7 @@ import {
 } from "./refresh.ts";
 
 // Tiny made-up files in the real layouts. "Now" is 2026-10-27 07:00 IST (01:30 UTC), so the
-// BSE file asked for is 2026-10-26's.
+// BSE file asked for is 2026-10-26's (the job runs at 03:00 IST since 20261211130000; same file).
 const NOW = new Date("2026-10-27T01:30:00Z");
 const BSE_URL = bseUrl("2026-10-26");
 const SECRET = "s".repeat(40);
@@ -78,6 +78,14 @@ function setup(replies: Record<string, Reply>, opts: { failUpsertAt?: number; ba
 const both = { [AMFI_URL]: { body: AMFI }, [BSE_URL]: { body: BSE } };
 
 describe("runRefresh", () => {
+  it("at 03:00 IST (21:30 UTC, the night run) asks for the same BSE file as at 07:00: the previous India day's", async () => {
+    const { deps, fetched, runs } = setup(both);
+    deps.now = () => new Date("2026-10-26T21:30:00Z"); // 2026-10-27 03:00 IST
+    await runRefresh(deps);
+    expect(fetched.map((f) => f.url)).toEqual([AMFI_URL, BSE_URL]);
+    expect(runs.map((r) => r.status)).toEqual(["ok", "ok"]);
+  });
+
   it("loads valid rows from both files and logs one run per source", async () => {
     const { deps, fetched, batches, runs } = setup(both);
     const result = await runRefresh(deps);

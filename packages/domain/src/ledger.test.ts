@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { monthRange } from "./dates";
 import { accountBalance, summarizeHoldings } from "./holdings";
 import {
+  transferTargets,
   type LedgerEntry,
   currentVersions,
   periodTotals,
@@ -175,5 +176,25 @@ describe("edit history (void and replace)", () => {
     expect(versionHistory([v3, other, v1, v2], "v3").map((e) => e.id)).toEqual(["v1", "v2", "v3"]);
     expect(versionHistory([v1], "v1").map((e) => e.id)).toEqual(["v1"]);
     expect(versionHistory([v1], "missing")).toEqual([]);
+  });
+});
+
+describe("transferTargets (FC015: same currency only)", () => {
+  const accounts = [
+    { id: "hdfc", currency: "INR" },
+    { id: "cash", currency: "INR" },
+    { id: "wise", currency: "USD" },
+    { id: "chase", currency: "USD" },
+  ];
+  it("offers only other accounts in the from account's currency", () => {
+    expect(transferTargets(accounts, "hdfc").map((a) => a.id)).toEqual(["cash"]);
+    expect(transferTargets(accounts, "wise").map((a) => a.id)).toEqual(["chase"]);
+  });
+  it("offers every account before a from account is chosen", () => {
+    expect(transferTargets(accounts, "").map((a) => a.id)).toEqual(["hdfc", "cash", "wise", "chase"]);
+    expect(transferTargets(accounts, null)).toHaveLength(4);
+  });
+  it("an only account in its currency has nowhere to go", () => {
+    expect(transferTargets([{ id: "hdfc", currency: "INR" }, { id: "wise", currency: "USD" }], "hdfc")).toEqual([]);
   });
 });

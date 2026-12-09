@@ -27,6 +27,7 @@ import { initialFormState } from "@/lib/form-state"
 import { useAddDeepLink } from "@/lib/use-add-deep-link"
 import type { IncomeAccount, IncomePageData } from "@/lib/income/types"
 import type { AccountRowView, IncomePageView, PeriodView, SourceRowView } from "@/lib/income/view"
+import { useSubmitWithoutReset } from "@/components/income/submit-without-reset"
 
 type Open =
   | { type: "income"; accountId?: string }
@@ -457,9 +458,10 @@ export function IncomeView({
 
 function ArchiveForm({ account, onDone }: { account: IncomeAccount; onDone: () => void }) {
   const [state, action, pending] = useActionState(setAccountArchivedAction, initialFormState)
+  const submit = useSubmitWithoutReset(action, pending)
   useFormSuccess(state, onDone)
   return (
-    <form action={action} className="grid gap-5">
+    <form onSubmit={submit} className="grid gap-5">
       <input type="hidden" name="id" value={account.id} />
       <input type="hidden" name="archived" value="true" />
       <p className="text-sm">

@@ -1,8 +1,9 @@
 import "./crypto-polyfill"; // must run before supabase-js generates PKCE values
-import { type Database, withFailureLog } from "@fin-creador/api";
+import { type Database, readSessionLocally, withFailureLog, withReadRetry } from "@fin-creador/api";
 import { type SupabaseClient, createClient } from "@supabase/supabase-js";
 import { AppState } from "react-native";
 import { APP_PLATFORM, APP_VERSION } from "./app-info";
+import { withWriteNotes } from "./data-changed";
 import { getPublicEnv } from "./env";
 import { sessionStorage } from "./session-storage";
 
@@ -21,9 +22,15 @@ export function getSupabase(): SupabaseClient<Database> {
       detectSessionInUrl: false, // no URL bar on native; OAuth codes are exchanged explicitly
       flowType: "pkce",
     },
-    // A failed write, sign-in or sign-up is logged as its code only (14.0e, client_errors).
-    global: { fetch: withFailureLog((input, init) => fetch(input, init), { platform: APP_PLATFORM, appVersion: APP_VERSION }) },
+    // A read that hits a gateway timeout is retried once (never a write); a failed write,
+    // sign-in or sign-up, or a function read that still fails, is logged as its code only
+    // (14.0e, client_errors); a successful write tells Home to reload (data-changed.ts).
+    global: {
+      fetch: withWriteNotes(withFailureLog(withReadRetry((input, init) => fetch(input, init)), { platform: APP_PLATFORM, appVersion: APP_VERSION })),
+    },
   });
+  // The session is on this phone: reads take the user id from it (RLS still checks the token).
+  readSessionLocally(created);
   // Refresh tokens only while the app is in the foreground.
   AppState.addEventListener("change", (state) => {
     if (state === "active") void created.auth.startAutoRefresh();

@@ -1,7 +1,7 @@
 import { createServerClient } from "@supabase/ssr"
 import { cookies } from "next/headers"
 import { connection } from "next/server"
-import { type Database, withFailureLog } from "@fin-creador/api"
+import { type Database, withFailureLog, withReadRetry } from "@fin-creador/api"
 import { getPublicEnv } from "@/lib/env"
 
 /**
@@ -18,7 +18,8 @@ export async function createClient() {
 
   return createServerClient<Database>(env.supabaseUrl, env.supabasePublishableKey, {
     // A failed write, sign-in or sign-up is logged as its code only (14.0e, client_errors).
-    global: { fetch: withFailureLog((input, init) => fetch(input, init), WEB_APP) },
+    // A read that hits a gateway timeout (502/503/504) is retried once; writes never are.
+    global: { fetch: withFailureLog(withReadRetry((input, init) => fetch(input, init)), WEB_APP) },
     cookies: {
       getAll: () => cookieStore.getAll(),
       setAll(cookiesToSet) {

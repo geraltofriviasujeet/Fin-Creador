@@ -2,7 +2,7 @@
 
 import { useState } from "react"
 import { type LedgerAccount, type LedgerCategory, type LedgerItem, balancesWithout, cardLimitWarning, previewDraft } from "@fin-creador/api"
-import { AMOUNT_ERROR_MESSAGES, type IsoDate, minorToInputString, parseAmount } from "@fin-creador/domain"
+import { AMOUNT_ERROR_MESSAGES, type IsoDate, minorToInputString, parseAmount, transferTargets } from "@fin-creador/domain"
 import { PAYMENT_MODES, type PaymentModeValue } from "@fin-creador/schemas"
 import { cn } from "cn"
 import { AmountField } from "@/components/income/amount-field"
@@ -262,7 +262,11 @@ export function TransactionForm({ mode, accounts: moneyAccounts, cardAccounts = 
             label="From"
             accounts={usableAccounts}
             value={accountId}
-            onChange={setAccountId}
+            onChange={(id) => {
+              setAccountId(id)
+              // "To" offers only the same currency: a choice the new "from" rules out is cleared.
+              if (counterAccountId && !transferTargets(usableAccounts, id).some((a) => a.id === counterAccountId)) setCounterAccountId("")
+            }}
             error={errors.accountId}
           />
         ) : (
@@ -300,7 +304,7 @@ export function TransactionForm({ mode, accounts: moneyAccounts, cardAccounts = 
           <AccountSelect
             name="counterAccountId"
             label="To"
-            accounts={usableAccounts.filter((a) => a.id !== accountId)}
+            accounts={transferTargets(usableAccounts, accountId)}
             value={counterAccountId}
             onChange={setCounterAccountId}
             error={errors.counterAccountId}

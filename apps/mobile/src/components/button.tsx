@@ -1,6 +1,7 @@
 import type { LucideIcon } from "lucide-react-native";
 import { ActivityIndicator, Pressable, type PressableProps, StyleSheet, View } from "react-native";
 import { Text } from "@/components/app-text";
+import { usePressGuard } from "@/lib/press-guard";
 import { TOUCH_TARGET, colors, fontFamily, fontSize, radius, spacing } from "@/theme";
 
 type Variant = "primary" | "secondary" | "ghost" | "brand" | "danger";
@@ -24,8 +25,10 @@ const palette: Record<Variant, { bg: string; fg: string; border: string; pressed
   danger: { bg: colors.danger, fg: colors.surface, border: colors.danger, pressed: colors.danger },
 };
 
-export function Button({ label, variant = "primary", icon: Icon, loading, iconOnly, fullWidth, disabled, ...props }: Props) {
+export function Button({ label, variant = "primary", icon: Icon, loading, iconOnly, fullWidth, disabled, onPress, ...props }: Props) {
   const p = palette[variant];
+  // A second tap while the first press is still running is ignored (lib/press-guard.ts).
+  const guard = usePressGuard();
   const inactive = disabled || loading;
   return (
     <Pressable
@@ -43,6 +46,7 @@ export function Button({ label, variant = "primary", icon: Icon, loading, iconOn
         inactive && styles.inactive,
       ]}
       {...props}
+      onPress={guard(onPress)}
     >
       {loading ? (
         <ActivityIndicator color={p.fg} />

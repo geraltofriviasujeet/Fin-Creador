@@ -1,5 +1,5 @@
 import { monthRange } from "@fin-creador/domain"
-import { type UserClient, userToday } from "../income/client"
+import { type TodayOk, type UserClient, userToday } from "../income/client"
 import { type GoalsData, budgetMonthFromParam } from "./view"
 
 // Loads what the Goals page and the Overview cards need, as the signed-in user (RLS).
@@ -9,8 +9,8 @@ import { type GoalsData, budgetMonthFromParam } from "./view"
 
 export type GoalsDataLoad = { ok: true; data: GoalsData } | { ok: false; reason: "unauthenticated" | "unavailable" }
 
-export async function loadGoalsData(supabase: UserClient, budgetMonth?: string): Promise<GoalsDataLoad> {
-  const day = await userToday(supabase)
+export async function loadGoalsData(supabase: UserClient, budgetMonth?: string, known?: TodayOk): Promise<GoalsDataLoad> {
+  const day = known ?? (await userToday(supabase))
   if (!day.ok) return day
   const shown = budgetMonthFromParam(budgetMonth, day.today)
   const month = monthRange(shown)
@@ -22,7 +22,7 @@ export async function loadGoalsData(supabase: UserClient, budgetMonth?: string):
       .select("id, type, name, target_amount_minor, saved_amount_minor, currency, target_date, details, archived_at, created_at"),
     supabase.from("budgets").select("category_id, effective_from, amount_minor, currency"),
     supabase.from("categories").select("id, name, icon, archived_at").eq("kind", "expense").order("name"),
-    later ? null : supabase.rpc("dashboard_breakdown", { p_from: month.start, p_to: month.end }),
+    later ? null : supabase.rpc("dashboard_breakdown", { p_from: month.start, p_to: month.end }, { get: true }),
   ])
   if (profile.error || goals.error || budgets.error || categories.error || (breakdown && (breakdown.error || !Array.isArray(breakdown.data)))) {
     return { ok: false, reason: "unavailable" }

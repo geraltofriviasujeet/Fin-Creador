@@ -12,6 +12,7 @@ import { SHEET_ACTIONS } from "@/components/ui/dialog"
 import { FormMessage, TextField } from "@/components/ui/field"
 import { initialFormState } from "@/lib/form-state"
 import type { IncomeAccount, IncomeEntryItem } from "@/lib/income/types"
+import { useSubmitWithoutReset } from "@/components/income/submit-without-reset"
 
 /** This year's entries for one source: edit (with history) or a one-way void for mistakes. */
 export function SourceEntries({
@@ -77,11 +78,12 @@ export function SourceEntries({
 
 function VoidForm({ id, onCancel, onDone }: { id: string; onCancel: () => void; onDone: () => void }) {
   const [state, action, pending] = useActionState(voidIncomeAction, initialFormState)
+  const submit = useSubmitWithoutReset(action, pending)
   // One key per opened form; a retry after a failure reuses it, so the entry is voided once.
   const [requestKey] = useState(newRequestKey)
   useFormSuccess(state, onDone)
   return (
-    <form action={action} className="mt-3 grid gap-3 border-t border-line pt-3">
+    <form onSubmit={submit} className="mt-3 grid gap-3 border-t border-line pt-3">
       <input type="hidden" name="transactionId" value={id} />
       <input type="hidden" name="idempotencyKey" value={requestKey} />
       <p className="text-sm">Void this income? It stays in history but no longer counts. This can&apos;t be undone.</p>

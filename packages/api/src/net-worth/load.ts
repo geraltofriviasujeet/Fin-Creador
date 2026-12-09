@@ -11,7 +11,7 @@ import {
   isLiabilityKind,
   isMoneyAccountKind,
 } from "@fin-creador/domain"
-import { type UserClient, userToday } from "../income/client"
+import { type TodayOk, type UserClient, userToday } from "../income/client"
 import { buildInvestmentsView } from "../investments/view"
 import { loadInvestmentsData } from "../investments/load"
 import { loadStatutoryData } from "../statutory/load"
@@ -64,8 +64,8 @@ async function loadAccountsPart(supabase: UserClient): Promise<NetWorthAccounts 
   }
 }
 
-async function loadInvestmentsPart(supabase: UserClient): Promise<NetWorthInvestments | null> {
-  const load = await loadInvestmentsData(supabase, { accounts: false })
+async function loadInvestmentsPart(supabase: UserClient, day: TodayOk): Promise<NetWorthInvestments | null> {
+  const load = await loadInvestmentsData(supabase, { accounts: false, day })
   if (!load.ok) return null
   const view = buildInvestmentsView(load.data)
   return {
@@ -92,15 +92,15 @@ async function loadStatutoryPart(supabase: UserClient, ctx: { today: IsoDate; cu
   return buildStatutoryView(data, { ...ctx, accounts: [] }).dues.map((d) => ({ name: d.name, currency: d.due.currency, leftMinor: d.leftMinor }))
 }
 
-export async function loadNetWorthData(supabase: UserClient): Promise<NetWorthLoad> {
-  const day = await userToday(supabase)
+export async function loadNetWorthData(supabase: UserClient, known?: TodayOk): Promise<NetWorthLoad> {
+  const day = known ?? (await userToday(supabase))
   if (!day.ok) return day
   const profile = await supabase.from("profiles").select("currency, time_zone").eq("id", day.userId).maybeSingle()
   if (profile.error || !profile.data) return { ok: false, reason: "unavailable" }
   const currency = profile.data.currency
   const [accounts, investments, statutory] = await Promise.all([
     loadAccountsPart(supabase).catch(() => null),
-    loadInvestmentsPart(supabase).catch(() => null),
+    loadInvestmentsPart(supabase, day).catch(() => null),
     loadStatutoryPart(supabase, { today: day.today, currency }).catch(() => null),
   ])
   return { ok: true, timeZone: profile.data.time_zone, data: { currency, today: day.today, accounts, investments, statutory } }

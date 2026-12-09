@@ -1,4 +1,4 @@
-import { type UserClient, userToday } from "../income/client"
+import { type TodayOk, type UserClient, userToday } from "../income/client"
 import type { Database } from "../database.types"
 import { type FdCompounding, MONEY_ACCOUNT_KINDS } from "@fin-creador/domain"
 import { SIP_COLUMNS, toSipRow, toSipSkip } from "./sips"
@@ -37,10 +37,13 @@ export function toInstrument(row: InstrumentRow): Instrument {
 
 /**
  * `accounts: false` (net worth, the Overview card) skips the "Paid from" / "Received in" accounts
- * and their balances; `accounts` is then empty.
+ * and their balances; `accounts` is then empty. `day`: today already read by the screen.
  */
-export async function loadInvestmentsData(supabase: UserClient, { accounts: withAccounts = true }: { accounts?: boolean } = {}): Promise<InvestmentsDataLoad> {
-  const day = await userToday(supabase)
+export async function loadInvestmentsData(
+  supabase: UserClient,
+  { accounts: withAccounts = true, day: known }: { accounts?: boolean; day?: TodayOk } = {},
+): Promise<InvestmentsDataLoad> {
+  const day = known ?? (await userToday(supabase))
   if (!day.ok) return day
   const [{ data, error }, sales, deposits, accounts, balances, sips, skips] = await Promise.all([
     supabase
