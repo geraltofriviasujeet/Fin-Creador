@@ -31,6 +31,7 @@ import { UpcomingSection } from "@/components/recurring/upcoming"
 import { PageHeader } from "@/components/shell/app-shell"
 import { FormMessage } from "@/components/ui/field"
 import { createClient } from "@/lib/supabase/server"
+import { requestToday } from "@/lib/supabase/today"
 
 export const metadata: Metadata = { title: "Overview" }
 
@@ -55,7 +56,11 @@ async function OverviewContent({ searchParams }: { searchParams: SearchParams })
   const params = new URLSearchParams(Object.entries(raw).flatMap(([k, v]) => (typeof v === "string" ? [[k, v]] : [])))
   const supabase = await createClient()
 
-  const context = await loadTransactionsContext(supabase)
+  // Today is read once for the whole page (the Net worth card shares it) and passed to every
+  // loader that needs it.
+  const day = await requestToday()
+  if (!day.ok) return day.reason === "unauthenticated" ? redirect("/sign-in") : <LoadError />
+  const context = await loadTransactionsContext(supabase, day)
   if (!context.ok && context.reason === "unauthenticated") redirect("/sign-in")
   if (!context.ok) return <LoadError />
 
@@ -79,9 +84,9 @@ async function OverviewContent({ searchParams }: { searchParams: SearchParams })
     loadTransactionPage(supabase, { from: ALL_TIME_START, to: today }, { currency, limit: 5 }),
     loadRecurringData(supabase),
     supabase.from("profiles").select("display_name").maybeSingle(),
-    loadGoalsData(supabase),
-    loadInvestmentsData(supabase, { accounts: false }),
-    loadLoansData(supabase),
+    loadGoalsData(supabase, undefined, day),
+    loadInvestmentsData(supabase, { accounts: false, day }),
+    loadLoansData(supabase, day),
     loadTodayEntries(supabase, today),
     loadSpendLimitInputs(supabase, today),
     // Money left on the same day last month, for the Money left card (optional: left out if it fails).
@@ -159,7 +164,8 @@ async function OverviewContent({ searchParams }: { searchParams: SearchParams })
 
 /** Net worth (8e): loaded on its own so it never slows the rest of the Overview. */
 async function NetWorthSection() {
-  const load = await loadNetWorthData(await createClient())
+  const day = await requestToday()
+  const load = day.ok ? await loadNetWorthData(await createClient(), day) : day
   return load.ok ? <NetWorthCard view={netWorth(load.data)} timeZone={load.timeZone} /> : <NetWorthCard view={null} timeZone={null} />
 }
 
